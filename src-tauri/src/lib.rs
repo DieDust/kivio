@@ -831,6 +831,7 @@ pub fn run() {
             notes::notes_open_folder,
             notes::notes_dir_path,
             automation::commands::automation_list,
+            automation::commands::automation_peer_bots,
             automation::commands::automation_get,
             automation::commands::automation_save,
             automation::commands::automation_delete,

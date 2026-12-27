@@ -2194,6 +2194,8 @@ export const api = {
 
   /** 扩展 → 自动化。图存在 `{app_data}/automations/`，传输类型归 `src/api/automationContracts.ts`。 */
   automationList: () => invokeEntity<AutomationMeta[]>('automation_list'),
+  automationPeerBots: () =>
+    invokeEntity<import('./automationContracts').AutomationPeerBotsSnapshot>('automation_peer_bots'),
   automationGet: (id: string) => invokeEntity<Automation>('automation_get', { id }),
   automationSave: (automation: Automation) =>
     invokeEntity<Automation>('automation_save', { automation }),
