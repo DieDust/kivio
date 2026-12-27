@@ -245,9 +245,12 @@ pub(crate) async fn ensure_child_conversation(
         }),
     };
     crate::chat::session_history::ensure_migrated(&mut child)?;
-    repo.create(app, child)
+    let created = repo
+        .create(app, child)
         .await
-        .map_err(crate::chat::repository::repository_error)
+        .map_err(crate::chat::repository::repository_error)?;
+    crate::bots::groups::on_subagent_spawned(app, root_conversation_id, &created.id);
+    Ok(created)
 }
 
 struct CompositeChildControl {

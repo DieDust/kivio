@@ -864,9 +864,23 @@ pub static NATIVE_TOOLS: &[NativeToolEntry] = &[
         arguments: ArgumentPolicy::Schema,
         bypasses_approval: true,
         read_only: false,
-        read_only_actions: &["list", "templates", "items", "chats"],
+        read_only_actions: &["list", "templates", "items", "chats", "list_groups"],
         requires_session_consent: false,
         call: NativeToolCall::Conversation(crate::bots::tools::call_native_bot_send),
+    },
+    NativeToolEntry {
+        load_mode: ToolLoadMode::OnDemand,
+        name: crate::bots::tools::BOT_GROUP_HISTORY_TOOL,
+        def: crate::bots::tools::bot_group_history_definition,
+        enabled: |_, _, _| false,
+        parallel_safe: true,
+        timeout: ToolTimeout::Default,
+        arguments: ArgumentPolicy::Schema,
+        bypasses_approval: true,
+        read_only: true,
+        read_only_actions: &[],
+        requires_session_consent: false,
+        call: NativeToolCall::Conversation(crate::bots::tools::call_native_bot_group_history),
     },
 ];
 
@@ -2031,6 +2045,7 @@ mod tests {
             "bot_items",
             "bot_memory_forget",
             "bot_send",
+            "bot_group_history",
         ];
         assert_eq!(NATIVE_TOOLS.len(), essential.len() + on_demand.len());
         for (mode, names) in [
@@ -2362,6 +2377,7 @@ mod tests {
         "bot_items",
         "bot_memory_forget",
         "bot_send",
+        "bot_group_history",
     ];
 
     #[test]
@@ -2405,6 +2421,7 @@ mod tests {
                 "task_status",
                 "kivio_thread_list",
                 "kivio_thread_read",
+                "bot_group_history",
             ],
             "parallel-safe set is intentionally narrow; task submissions are independent"
         );
@@ -2445,6 +2462,7 @@ mod tests {
                 "bot_items",
                 "bot_memory_forget",
                 "bot_send",
+                "bot_group_history",
             ]
         );
     }
@@ -2481,6 +2499,7 @@ mod tests {
                 "kivio_thread_list",
                 "kivio_thread_read",
                 "kivio_thread_wait",
+                "bot_group_history",
             ],
             "memory_read/memory_search are read-only but deliberately not parallel-safe"
         );

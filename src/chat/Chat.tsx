@@ -49,6 +49,7 @@ import {
   getRouteConversationId,
   getScheduleRoute,
   hashPath,
+  isChatBotGroupsPath,
   isChatKnowledgeCenterPath,
   isChatMcpCenterPath,
   isChatNotesPath,
@@ -419,6 +420,16 @@ const ChatEditor = memo(function ChatEditor({
   const [dockToolbarHost, setDockToolbarHost] = useState<HTMLDivElement | null>(null)
   const [imageViewerToolbarHost, setImageViewerToolbarHost] = useState<HTMLDivElement | null>(null)
   const [automationToolbarHost, setAutomationToolbarHost] = useState<HTMLDivElement | null>(null)
+  const [groupToolbarHost, setGroupToolbarHost] = useState<HTMLDivElement | null>(null)
+  const [groupDockToolbarHost, setGroupDockToolbarHost] = useState<HTMLDivElement | null>(null)
+  const [groupInspectorOpen, setGroupInspectorOpen] = useState(false)
+  const [groupInspectorWidth, setGroupInspectorWidth] = useState(360)
+  const handleToggleGroupInspector = useCallback(() => {
+    setGroupInspectorOpen((prev) => !prev)
+  }, [])
+  const handleCloseGroupInspector = useCallback(() => {
+    setGroupInspectorOpen(false)
+  }, [])
   const [chatView, setChatView] = useState<ChatView>(() => {
     const path = hashPath()
     if (isChatOnboardingRoute(path)) return 'onboarding'
@@ -433,6 +444,7 @@ const ChatEditor = memo(function ChatEditor({
     if (isChatMediaPath(path)) return 'media'
     if (isChatAutomationsPath(path)) return 'automations'
     if (isChatSchedulesPath(path)) return 'schedules'
+    if (isChatBotGroupsPath(path)) return 'groups'
     return 'conversation'
   })
   const tasksLeaveGuardRef = useRef<(() => Promise<boolean>) | null>(null)
@@ -3401,11 +3413,12 @@ const ChatEditor = memo(function ChatEditor({
     if (warmedRightDock || dockMounted) return
     return scheduleIdleTask(() => { void loadRightDock().catch(() => {}) }, 600)
   }, [dockMounted])
+  const showGroupDock = chatView === 'groups'
   const mobileDrawerVisible = useMobileSidebarDrawer({
     isMobileViewport,
     sidebarCollapsed,
     drawerDisabled: settingsPanelActive || chatView === 'onboarding',
-    swipeDisabled: (showConversationDock && dockOpen) || Boolean(activeImageViewerItem),
+    swipeDisabled: (showConversationDock && dockOpen) || (showGroupDock && groupInspectorOpen) || Boolean(activeImageViewerItem),
     onOpen: handleExpandSidebar,
     onClose: closeMobileDrawer,
   })
@@ -3415,7 +3428,7 @@ const ChatEditor = memo(function ChatEditor({
     panelRow,
     isMobileViewport
       ? '00'
-      : `${sidebarCollapsed || settingsPanelActive ? 0 : 1}${showConversationDock && dockOpen ? 1 : 0}`,
+      : `${sidebarCollapsed || settingsPanelActive ? 0 : 1}${(showConversationDock && dockOpen) || (showGroupDock && groupInspectorOpen) ? 1 : 0}`,
     chatView,
   )
   const sidebarSnapshot: ChatSidebarPaneProps = {
@@ -3543,10 +3556,10 @@ const ChatEditor = memo(function ChatEditor({
           settingsMode={settingsPanelActive}
           onToggleSidebar={handleTitlebarToggleSidebar}
           onNewConversation={handleTitlebarNewConversation}
-          dockVisible={showConversationDock && dockOpen}
-          dockWidth={dock.width}
-          dockToolbarRef={setDockToolbarHost}
-          onToggleDock={showConversationDock ? handleToggleDock : undefined}
+          dockVisible={(showConversationDock && dockOpen) || (showGroupDock && groupInspectorOpen)}
+          dockWidth={showGroupDock ? groupInspectorWidth : dock.width}
+          dockToolbarRef={showGroupDock ? setGroupDockToolbarHost : setDockToolbarHost}
+          onToggleDock={showConversationDock ? handleToggleDock : showGroupDock ? handleToggleGroupInspector : undefined}
         >
           {chatView === 'conversation'
             ? (activeImageViewerItem
@@ -3554,7 +3567,9 @@ const ChatEditor = memo(function ChatEditor({
               : <BotDirectHistoryTitlebar>{conversationTitlebarControls}</BotDirectHistoryTitlebar>)
             : chatView === 'automations'
               ? <div ref={setAutomationToolbarHost} className="flex min-w-0 flex-1 items-center pr-2" data-tauri-drag-region />
-              : null}
+              : chatView === 'groups'
+                ? <div ref={setGroupToolbarHost} className="flex min-w-0 flex-1 items-center pr-2" data-tauri-drag-region />
+                : null}
         </ChatTitlebar>, titlebar,
       )}
         {mobileDrawerVisible && (
@@ -3613,6 +3628,13 @@ const ChatEditor = memo(function ChatEditor({
             registerTasksLeaveGuard={registerTasksLeaveGuard}
             onCreateTaskByChat={handleCreateTaskByChat}
             automationToolbarHost={automationToolbarHost}
+            groupToolbarHost={groupToolbarHost}
+            groupDockToolbarHost={groupDockToolbarHost}
+            groupInspectorOpen={groupInspectorOpen}
+            groupInspectorWidth={groupInspectorWidth}
+            onToggleGroupInspector={handleToggleGroupInspector}
+            onGroupInspectorWidthChange={setGroupInspectorWidth}
+            onCloseGroupInspector={handleCloseGroupInspector}
           />
         ) : conversationOccupied ? (
           <PopoutOccupiedPlaceholder
