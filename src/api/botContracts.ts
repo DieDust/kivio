@@ -450,26 +450,6 @@ export interface BotTidyUpConfig {
   lastError?: string | null
 }
 
-export type BotConnectorKind =
-  | 'feishu'
-  | 'wechat'
-  | 'telegram'
-  | 'slack'
-  | 'discord'
-  | 'webhook_custom'
-
-export type BotConnectorSessionRouting = 'home_chat' | 'per_external_thread'
-
-export interface BotConnectorSlot {
-  kind: BotConnectorKind
-  enabled: boolean
-  displayName: string
-  credentialRef?: string | null
-  sessionRouting: BotConnectorSessionRouting
-  allowedSenders: string[]
-  requireApprovalForUnknown: boolean
-}
-
 export interface BotExclusiveSkill {
   id: string
   name: string
@@ -570,7 +550,6 @@ export interface BotSummary {
   itemsStaleDays: number
   itemsSeenEventId: number
   toolPolicy?: BotToolPolicy | null
-  connector?: BotConnectorSlot | null
   sortOrder: number
   createdAt: number
   updatedAt: number
@@ -856,10 +835,14 @@ export interface BotUpdateInput {
   tidyUp?: BotTidyUpConfig
   itemsStaleDays?: number
   toolPolicy?: BotToolPolicy
-  connector?: BotConnectorSlot | null
 }
 
-export type BotTemplateCategory = 'daily' | 'coding' | 'content'
+export type BotTemplateCategory =
+  | 'collaboration'
+  | 'engineering'
+  | 'research'
+  | 'content'
+  | 'operations'
 
 export interface BotTemplateSkill {
   id: string
@@ -886,6 +869,7 @@ export interface BotTemplate {
   watches: string
   does: string
   reports: string
+  boundaries?: string[]
   firstChat: string
   mascot: string
   color: string

@@ -5,7 +5,7 @@ import { persistLastChatModelToSettings, saveLastThinkingLevel, saveLastWebSearc
 import { saveLastModel, type ChatModelBinding } from '../../data/chatModelPreference'
 import { api } from '../../api/tauri'
 import { chatApi } from '../api'
-import { findBotById, getBotsSnapshotSync, refreshBotsSnapshot } from '../bots/botsStore'
+import { findBotById, getBotsSnapshotSync, refreshBotsSnapshot, saveBotRuntime } from '../bots/botsStore'
 import { conversationBotId } from '../conversationFields'
 import { useAgentSelection } from './useAgentSelection'
 import { withExternalModel, type ExternalModelChangeSource } from '../externalModelEffort'
@@ -106,18 +106,17 @@ export function useConversationMetaMutations({
         // mutating the user's global non-Bot chat default model.
         const bot = findBotById(getBotsSnapshotSync().bots, botId)
         if (bot && bot.homeConversationId === id && updatedConv) {
-          void api
-            .botsUpdate(botId, {
-              runtime: {
-                followDefault: false,
-                agentRuntime: updatedConv.agent_runtime ?? runtime,
-                providerId: updatedConv.provider_id ?? binding?.providerId ?? null,
-                model: updatedConv.model ?? binding?.model ?? null,
-                thinkingLevel: updatedConv.thinking_level ?? null,
-              },
+          try {
+            await saveBotRuntime(botId, {
+              followDefault: false,
+              agentRuntime: updatedConv.agent_runtime ?? runtime,
+              providerId: updatedConv.provider_id ?? binding?.providerId ?? null,
+              model: updatedConv.model ?? binding?.model ?? null,
+              thinkingLevel: updatedConv.thinking_level ?? null,
             })
-            .then(() => refreshBotsSnapshot())
-            .catch(() => {})
+          } catch (err) {
+            notifyError(errorMessage(err, '同步 Bot 大脑配置失败'))
+          }
         }
         return
       }
@@ -151,15 +150,14 @@ export function useConversationMetaMutations({
     if (botId && currentConv) {
       const bot = findBotById(getBotsSnapshotSync().bots, botId)
       if (bot && bot.homeConversationId === currentConv.id && !bot.runtime.followDefault) {
-        void api
-          .botsUpdate(botId, {
-            runtime: {
-              ...bot.runtime,
-              thinkingLevel: level,
-            },
+        try {
+          await saveBotRuntime(botId, {
+            ...bot.runtime,
+            thinkingLevel: level,
           })
-          .then(() => refreshBotsSnapshot())
-          .catch(() => {})
+        } catch (err) {
+          notifyError(errorMessage(err, '同步 Bot 思考等级失败'))
+        }
       }
     }
   }, [currentConversationRef, draft, updateMeta])

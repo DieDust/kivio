@@ -2971,6 +2971,8 @@ export const api = {
   botsCreate: (input: BotCreateInput) => invokeEntity<BotCreatedResult>('bots_create', { input }),
   botsOpenHomeChat: (botId: string) =>
     invokeEntity<{ conversation: BotConversationRef }>('bots_open_home_chat', { botId }),
+  botsNewHomeChat: (botId: string) =>
+    invokeEntity<{ conversation: BotConversationRef }>('bots_new_home_chat', { botId }),
   botsCreateTopicChat: (botId: string, title?: string) =>
     invokeEntity<{ conversation: BotConversationRef }>('bots_create_topic_chat', { botId, title }),
   botsUpdate: (botId: string, patch: BotUpdateInput) =>
