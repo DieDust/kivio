@@ -49,6 +49,9 @@ pub fn apply_mentioned_mcp_preferences(
                 .as_ref()
                 .is_some_and(|id| mentioned_server_ids.contains(id))
         {
+            tool.annotations
+                .get_or_insert_with(|| serde_json::json!({}))["kivioMentionedMcp"] =
+                serde_json::Value::Bool(true);
             tool.description.push_str(
                 "\nPrefer this tool — the user explicitly @-mentioned its plugin/MCP server for this turn.",
             );

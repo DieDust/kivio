@@ -246,6 +246,37 @@ impl ChatToolDefinition {
         if !self.read_only_actions().is_empty() {
             self.annotations
                 .get_or_insert_with(|| serde_json::json!({}))["kivioReadOnlyMode"] = mode.into();
+            if self.source == "native" {
+                match self.name.as_str() {
+                    "automation" => {
+                        self.description =
+                            "Inspect Kivio workflow graphs and run history (read-only: list, get, runs)."
+                                .into();
+                        if let Some(props) = self
+                            .input_schema
+                            .get_mut("properties")
+                            .and_then(serde_json::Value::as_object_mut)
+                        {
+                            props.retain(|key, _| {
+                                matches!(key.as_str(), "action" | "id" | "run_id")
+                            });
+                        }
+                    }
+                    "schedule" => {
+                        self.description =
+                            "List scheduled tasks in this conversation (read-only: action=list)."
+                                .into();
+                        if let Some(props) = self
+                            .input_schema
+                            .get_mut("properties")
+                            .and_then(serde_json::Value::as_object_mut)
+                        {
+                            props.retain(|key, _| key == "action");
+                        }
+                    }
+                    _ => {}
+                }
+            }
         }
     }
 
@@ -756,6 +787,63 @@ pub fn native_html_render_tool() -> ChatToolDefinition {
 
 pub fn native_html_preview_tool() -> ChatToolDefinition {
     native_html_tool("html_preview")
+}
+
+pub const TOOL_SEARCH_NAME: &str = "tool_search";
+pub const TOOL_CALL_NAME: &str = "tool_call";
+
+pub fn native_tool_search_tool() -> ChatToolDefinition {
+    ChatToolDefinition {
+        id: "native__tool_search".to_string(),
+        name: TOOL_SEARCH_NAME.to_string(),
+        description: "Search on-demand builtin or MCP tools by name, server, or keyword and return their full descriptions and input JSON schemas.".to_string(),
+        source: "native".to_string(),
+        server_id: None,
+        server_name: Some("Kivio".to_string()),
+        input_schema: serde_json::json!({
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": "Tool name, MCP server name, or capability keywords (empty lists all on-demand tools)."
+                }
+            },
+            "required": ["query"],
+            "additionalProperties": false
+        }),
+        sensitive: false,
+        annotations: None,
+        output_schema: None,
+    }
+}
+
+pub fn native_tool_call_tool() -> ChatToolDefinition {
+    ChatToolDefinition {
+        id: "native__tool_call".to_string(),
+        name: TOOL_CALL_NAME.to_string(),
+        description: "Execute an on-demand builtin or MCP tool by exact name with a JSON object of arguments matching its input schema.".to_string(),
+        source: "native".to_string(),
+        server_id: None,
+        server_name: Some("Kivio".to_string()),
+        input_schema: serde_json::json!({
+            "type": "object",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "description": "Exact tool name (e.g. `html_render`, `schedule`, or `mcp__server__tool`)."
+                },
+                "arguments": {
+                    "type": "object",
+                    "description": "JSON object arguments matching the target tool's input schema."
+                }
+            },
+            "required": ["name", "arguments"],
+            "additionalProperties": false
+        }),
+        sensitive: false,
+        annotations: None,
+        output_schema: None,
+    }
 }
 
 pub fn native_memory_read_tool() -> ChatToolDefinition {

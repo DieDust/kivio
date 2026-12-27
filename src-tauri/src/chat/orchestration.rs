@@ -4522,6 +4522,7 @@ mod kivio_agent_delegation_tests {
             vault_environment: &[],
             vault_redactions: None,
             interactive_host: true,
+            allow_secret_env: true,
         };
 
         let ctx = make_ctx(&kivio_parent.id);

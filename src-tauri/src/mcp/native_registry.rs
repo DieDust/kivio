@@ -617,6 +617,48 @@ pub static NATIVE_TOOLS: &[NativeToolEntry] = &[
         call: NativeToolCall::SubAgent(crate::chat::sub_agent::task::dispatch),
     },
     NativeToolEntry {
+        load_mode: ToolLoadMode::Essential,
+        name: crate::chat::code_exec::CODE_EXEC_NAME,
+        def: crate::chat::code_exec::native_code_exec_tool,
+        enabled: |_, _, _| false,
+        parallel_safe: false,
+        timeout: ToolTimeout::Managed,
+        arguments: ArgumentPolicy::Schema,
+        bypasses_approval: true,
+        read_only: true,
+        read_only_actions: &[],
+        requires_session_consent: false,
+        call: NativeToolCall::HostMediated,
+    },
+    NativeToolEntry {
+        load_mode: ToolLoadMode::Essential,
+        name: crate::mcp::types::TOOL_SEARCH_NAME,
+        def: crate::mcp::types::native_tool_search_tool,
+        enabled: |_, _, _| false,
+        parallel_safe: true,
+        timeout: ToolTimeout::Default,
+        arguments: ArgumentPolicy::Schema,
+        bypasses_approval: true,
+        read_only: true,
+        read_only_actions: &[],
+        requires_session_consent: false,
+        call: NativeToolCall::Conversation(crate::chat::tool_on_demand::call_tool_search),
+    },
+    NativeToolEntry {
+        load_mode: ToolLoadMode::Essential,
+        name: crate::mcp::types::TOOL_CALL_NAME,
+        def: crate::mcp::types::native_tool_call_tool,
+        enabled: |_, _, _| false,
+        parallel_safe: false,
+        timeout: ToolTimeout::Default,
+        arguments: ArgumentPolicy::Schema,
+        bypasses_approval: false,
+        read_only: false,
+        read_only_actions: &[],
+        requires_session_consent: false,
+        call: NativeToolCall::Conversation(crate::chat::tool_on_demand::call_tool_call_fallback),
+    },
+    NativeToolEntry {
         load_mode: ToolLoadMode::OnDemand,
         name: crate::chat::orchestration::Tool::Capabilities.name(),
         def: || crate::chat::orchestration::Tool::Capabilities.native_definition(),
@@ -875,10 +917,7 @@ fn shell_tool_result(
     content: String,
     outcome: ShellToolOutcome,
 ) -> Result<McpToolCallResult, String> {
-    let mut result = text_tool_result(content);
-    result.structured_content =
-        Some(serde_json::to_value(outcome).map_err(|error| error.to_string())?);
-    Ok(result)
+    super::registry::shell_tool_result(content, outcome)
 }
 
 fn call_html_tool<'a>(
@@ -1710,15 +1749,30 @@ fn call_run_command(ctx: NativeCallCtx<'_>) -> NativeToolFuture<'_> {
             .native_ctx
             .filter(|context| context.depth == 0)
             .map(|context| crate::chat::goal::workspace_busy(ctx.state, &context.conversation_id));
-        let (content, mut outcome) = crate::native_tools::run_command_with_outcome(
-            ctx.workspace,
-            ctx.arguments,
-            Some(ctx.state),
-            owner.as_deref(),
-            ctx.native_ctx
-                .map_or(&[], |context| context.vault_environment),
-        )
-        .await?;
+        let allow_secret_env = ctx
+            .native_ctx
+            .map_or(true, |context| context.allow_secret_env);
+        let (content, mut outcome) = if allow_secret_env {
+            crate::native_tools::run_command_with_outcome(
+                ctx.workspace,
+                ctx.arguments,
+                Some(ctx.state),
+                owner.as_deref(),
+                ctx.native_ctx
+                    .map_or(&[], |context| context.vault_environment),
+            )
+            .await?
+        } else {
+            let restricted = kivio_tools::NoSecretEnvShellRuntime(ctx.state);
+            crate::native_tools::run_command_with_exit_outcome(
+                ctx.workspace,
+                ctx.arguments,
+                Some(&restricted),
+                owner.as_deref(),
+                &[],
+            )
+            .await?
+        };
         outcome.workspace_busy_at_start = workspace_busy_at_start;
         shell_tool_result(content, outcome)
     })
@@ -1866,13 +1920,13 @@ mod tests {
             assert!(direct.content.contains("KIVIO_FG_STATUS"));
             assert_eq!(
                 direct.structured_content,
-                Some(json!({"status":"exited","code":0})),
+                Some(json!({"status":"exited","code":0,"exit_code":0,"truncated":false})),
             );
             let projected = crate::chat::tool_output::from_mcp(&bash, direct).unwrap();
             assert!(projected.content.contains("exit_code: 0"));
             assert_eq!(
                 projected.structured_content,
-                Some(json!({"status":"exited","code":0})),
+                Some(json!({"status":"exited","code":0,"exit_code":0,"truncated":false})),
             );
 
             for code in [0, 7] {
@@ -1890,7 +1944,10 @@ mod tests {
                 .unwrap();
                 let started = started.structured_content.unwrap();
                 let job_id = started["job_id"].as_str().unwrap();
-                assert_eq!(started, json!({"status":"running","job_id":job_id}));
+                assert_eq!(
+                    started,
+                    json!({"status":"running","truncated":false,"job_id":job_id})
+                );
                 let finished = call_tool(
                     app,
                     &state,
@@ -1904,7 +1961,7 @@ mod tests {
                 assert!(finished.content.contains(&format!("exit_code: {code}")));
                 assert_eq!(
                     finished.structured_content,
-                    Some(json!({"status":"exited","code":code,"job_id":job_id})),
+                    Some(json!({"status":"exited","code":code,"exit_code":code,"truncated":false,"job_id":job_id})),
                 );
             }
             let jobs = call_tool(app, &state, &output, json!({}), None, None)
@@ -1938,6 +1995,9 @@ mod tests {
             "goal_wait",
             "ask_user",
             "task",
+            "code_exec",
+            "tool_search",
+            "tool_call",
         ];
         let on_demand = [
             "knowledge_search",
@@ -1987,6 +2047,7 @@ mod tests {
         for name in [
             "bash",
             "task",
+            "code_exec",
             "delegate_task",
             "create_threads",
             "kivio_thread_wait",
@@ -2281,6 +2342,9 @@ mod tests {
         "schedule",
         "ask_user",
         "task",
+        "code_exec",
+        "tool_search",
+        "tool_call",
         "orchestrator_capabilities",
         "delegate_task",
         "create_threads",
@@ -2333,6 +2397,7 @@ mod tests {
                 "glob",
                 "bash_output",
                 "task",
+                "tool_search",
                 "orchestrator_capabilities",
                 "delegate_task",
                 "task_status",
@@ -2369,6 +2434,8 @@ mod tests {
                 "goal_wait",
                 "schedule",
                 "ask_user",
+                "code_exec",
+                "tool_search",
                 "task_status",
                 "kivio_thread_wait",
                 "kivio_pending_request",
@@ -2405,6 +2472,8 @@ mod tests {
                 "memory_read",
                 "memory_search",
                 "get_goal",
+                "code_exec",
+                "tool_search",
                 "orchestrator_capabilities",
                 "task_status",
                 "kivio_thread_list",

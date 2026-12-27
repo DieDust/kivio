@@ -1386,6 +1386,7 @@ export const SettingsShell = forwardRef<SettingsShellHandle, SettingsShellProps>
                 chatMaxOutputSourceLabel={chatMaxOutputSourceLabel}
                 chatMaxOutputModelLabel={chatMaxOutputModelLabel}
                 onUpdateChat={updateChat}
+                onUpdateChatTools={updateChatTools}
                 onUpdateNativeTools={updateNativeTools}
               />
             )}

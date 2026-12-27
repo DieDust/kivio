@@ -782,6 +782,7 @@ export type ChatHookPayload = {
 
 export type ChatToolsConfig = {
   toolsOnDemand?: boolean
+  codeMode?: boolean
   lspServers?: { command: string; args: string[]; languageId: string; extensions: string[] }[]
   enabled: boolean
   servers: ChatMcpServer[]
