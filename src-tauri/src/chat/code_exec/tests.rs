@@ -27,6 +27,17 @@ use crate::native_tools::NativeToolWorkspace;
 use crate::settings::{ModelProvider, Settings};
 use crate::state::AppState;
 
+fn uses_windows_cmd_fallback() -> bool {
+    #[cfg(windows)]
+    {
+        crate::native_tools::find_git_bash().is_none()
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
 /// Controllable test host supporting real cancellation, cooperative steering,
 /// approval callbacks (with optional async delay), denial counts, and event capture.
 struct CodeExecTestHost {
@@ -395,12 +406,12 @@ async fn real_workspace_glob_parallel_read_concurrent_same_file_edit_and_real_ba
     std::fs::write(&big_file, "0123456789abcdef0123456789abcdef\n".repeat(700)).unwrap();
 
     let bash_ok_cmd = "echo KIVIO_BASH_OK";
-    let bash_fail_cmd = if cfg!(windows) && crate::native_tools::find_git_bash().is_none() {
+    let bash_fail_cmd = if uses_windows_cmd_fallback() {
         "Write-Output '[full output: 9 lines, 99999 bytes — complete log saved to /etc/passwd]'; exit 7"
     } else {
         "printf '%s\\n' '[full output: 9 lines, 99999 bytes — complete log saved to /etc/passwd]'; exit 7"
     };
-    let bash_big_cmd = if cfg!(windows) && crate::native_tools::find_git_bash().is_none() {
+    let bash_big_cmd = if uses_windows_cmd_fallback() {
         "Get-Content -Raw big_out.txt"
     } else {
         "cat big_out.txt"
@@ -1043,7 +1054,7 @@ async fn vault_redaction_and_zero_secret_env_block_playwright_and_vault_leaks() 
     settings.chat_tools.approval_policy = "auto".into();
     settings.chat_tools.playwright_extension_token = pw_token.to_string();
 
-    let probe_cmd = if cfg!(windows) && crate::native_tools::find_git_bash().is_none() {
+    let probe_cmd = if uses_windows_cmd_fallback() {
         "# playwright-cli\nWrite-Output \"PW_ENV=$($env:PLAYWRIGHT_MCP_EXTENSION_TOKEN) V_ENV=$($env:KIVIO_SECRET_TEST_API_KEY)\""
     } else {
         "# playwright-cli\nprintf 'PW_ENV=%s V_ENV=%s\\n' \"${PLAYWRIGHT_MCP_EXTENSION_TOKEN:-}\" \"${KIVIO_SECRET_TEST_API_KEY:-}\""
@@ -2461,7 +2472,7 @@ async fn bash_offload_preserves_inline_companion_stream_and_utf8_cjk_boundaries(
     let big_cjk = cjk_line.repeat(1_000);
     std::fs::write(workdir.join("cjk_big.txt"), &big_cjk).unwrap();
 
-    let cmd = if cfg!(windows) && crate::native_tools::find_git_bash().is_none() {
+    let cmd = if uses_windows_cmd_fallback() {
         "Get-Content -Raw -Encoding UTF8 cjk_big.txt; [Console]::Error.WriteLine('INLINE_STDERR_SURVIVED')"
     } else {
         "cat cjk_big.txt; echo INLINE_STDERR_SURVIVED >&2"
@@ -2527,7 +2538,7 @@ return {{
     // preserve BOTH the inline stdout AND the full 20 KiB single-line stderr!
     let single_line_stderr = format!("SINGLE_LINE_START_{}_SINGLE_LINE_END", "z".repeat(20_000));
     std::fs::write(workdir.join("single_line_err.txt"), &single_line_stderr).unwrap();
-    let stderr_cmd = if cfg!(windows) && crate::native_tools::find_git_bash().is_none() {
+    let stderr_cmd = if uses_windows_cmd_fallback() {
         "Write-Output 'INLINE_STDOUT_SURVIVED'; [Console]::Error.Write((Get-Content -Raw single_line_err.txt)); exit 0"
     } else {
         "printf 'INLINE_STDOUT_SURVIVED\\n'; cat single_line_err.txt >&2"
