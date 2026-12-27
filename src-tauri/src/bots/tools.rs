@@ -37,16 +37,17 @@ fn resolve_headless_bot_home_conversation(
     conversation_id: &str,
 ) -> Option<crate::chat::Conversation> {
     let bots = super::try_service(app)?;
-    let bot_id = if let Some((bot_id, _)) = crate::automation::parse_bot_conversation_id(conversation_id) {
-        bot_id.to_string()
-    } else if conversation_id.starts_with("conv_auto_") {
-        crate::chat::storage::load_conversation(app, conversation_id)
-            .ok()?
-            .bot_id
-            .filter(|id| !id.trim().is_empty())?
-    } else {
-        return None;
-    };
+    let bot_id =
+        if let Some((bot_id, _)) = crate::automation::parse_bot_conversation_id(conversation_id) {
+            bot_id.to_string()
+        } else if conversation_id.starts_with("conv_auto_") {
+            crate::chat::storage::load_conversation(app, conversation_id)
+                .ok()?
+                .bot_id
+                .filter(|id| !id.trim().is_empty())?
+        } else {
+            return None;
+        };
     let bot = bots.store.get_bot(&bot_id).ok().filter(|b| !b.paused)?;
     let home_id = bot.home_conversation_id.as_deref()?;
     crate::chat::storage::load_conversation(app, home_id).ok()

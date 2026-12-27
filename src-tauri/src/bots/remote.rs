@@ -850,9 +850,11 @@ fn sanitize_peer_id(raw: &str) -> String {
         .to_string()
 }
 
-/// Mirrors `OrchestrationQueue`'s 16 KiB per-message byte ceiling so remote replies never
-/// trigger permanent enqueue rejections and 15-second infinite polling loops.
-const REMOTE_REPLY_MAX_BYTES: usize = 16 * 1024;
+/// Mirrors `OrchestrationQueue::validate_peer_submission`'s 96 KiB per-message byte ceiling
+/// (preserving workbench envelopes that include up to 32 KiB original context plus the reply)
+/// while guaranteeing oversized remote replies never trigger permanent enqueue rejections and
+/// 15-second infinite polling loops.
+const REMOTE_REPLY_MAX_BYTES: usize = crate::chat::orchestration_queue::PEER_SUBMISSION_MAX_BYTES;
 
 fn truncate_utf8_bytes(input: &str, max_bytes: usize) -> &str {
     if input.len() <= max_bytes {
@@ -934,9 +936,9 @@ fn format_bounded_remote_reply_message(
     }
     let note = match overflow_path.map(str::trim).filter(|p| !p.is_empty()) {
         Some(path) => format!(
-            "\n\n…（远端回复超出 16 KiB 队列上限，已安全截断；完整原文已保存至 `{path}`，可按需使用 read 工具查看）"
+            "\n\n…（远端回复超出 96 KiB 队列上限，已安全截断；完整原文已保存至 `{path}`，可按需使用 read 工具查看）"
         ),
-        None => "\n\n…（远端回复超出 16 KiB 队列上限，已安全截断；完整原文已保存在协作回执记录中）"
+        None => "\n\n…（远端回复超出 96 KiB 队列上限，已安全截断；完整原文已保存在协作回执记录中）"
             .to_string(),
     };
     let mut bounded_context = context.to_string();
@@ -1590,8 +1592,30 @@ mod tests {
             )
         );
 
-        // 24 KiB multi-byte Chinese payload well beyond OrchestrationQueue's 16 KiB limit.
-        let huge_cjk = "测试远端长回复内容。".repeat(900);
+        // A 24 KiB workbench envelope (original context > 16 KiB ordinary queue limit) must pass
+        // through untruncated under the 96 KiB peer submission ceiling.
+        let workbench_context = format!(
+            "用户转交原文（仅供理解答复，请勿再次委派）：\n\n> {}\n\n",
+            "跨机引用".repeat(1700)
+        );
+        let workbench_msg = format_bounded_remote_reply_message(
+            "completed",
+            "env-1",
+            "op_wb",
+            Some("Overnight"),
+            Some("bot_worker"),
+            &workbench_context,
+            "Host result ok",
+            None,
+            REMOTE_REPLY_MAX_BYTES,
+        );
+        assert!(workbench_msg.len() > 16 * 1024);
+        assert!(workbench_msg.len() <= REMOTE_REPLY_MAX_BYTES);
+        assert!(workbench_msg.contains(&workbench_context));
+        assert!(!workbench_msg.contains("已安全截断"));
+
+        // >110 KiB multi-byte Chinese payload well beyond OrchestrationQueue's 96 KiB peer limit.
+        let huge_cjk = "测试远端长回复内容。".repeat(4_000);
         assert!(huge_cjk.len() > REMOTE_REPLY_MAX_BYTES);
         let bounded = format_bounded_remote_reply_message(
             "completed",
@@ -1610,13 +1634,16 @@ mod tests {
             REMOTE_REPLY_MAX_BYTES,
             bounded.len()
         );
-        assert!(bounded.starts_with("[跨设备 Bot 协作回执 · completed · 来自「远端研发」(id: `bot_remote`) · "));
+        assert!(bounded.starts_with(
+            "[跨设备 Bot 协作回执 · completed · 来自「远端研发」(id: `bot_remote`) · "
+        ));
         assert!(bounded.ends_with("</peer_bot_reply>"));
         assert!(bounded.contains("/tmp/bots/local/inbox/remote-reply-deadbeef00112233.md"));
         assert!(bounded.contains("已安全截断"));
 
-        // Huge context + huge body must still respect the exact ceiling.
-        let huge_context = "原始背景信息\n".repeat(1200);
+        // Huge context (>96 KiB) + huge body must still respect the exact ceiling.
+        let huge_context = "原始背景信息\n".repeat(5_500);
+        assert!(huge_context.len() > REMOTE_REPLY_MAX_BYTES);
         let bounded_with_ctx = format_bounded_remote_reply_message(
             "failed",
             "env-1",
@@ -1652,7 +1679,9 @@ mod tests {
             Some("failed")
         );
         assert_eq!(
-            classify_enqueue_error("Automated messages cannot execute slash commands or approve plans"),
+            classify_enqueue_error(
+                "Automated messages cannot execute slash commands or approve plans"
+            ),
             Some("failed")
         );
         // Transient errors remain retryable.

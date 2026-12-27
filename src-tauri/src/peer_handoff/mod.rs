@@ -1737,9 +1737,10 @@ mod app_tests {
 
         let completed_run = tokio::time::timeout(Duration::from_secs(25), async {
             loop {
-                let run = automation_run_get(app_a.clone(), saved.id.clone(), started.run_id.clone())
-                    .await
-                    .unwrap();
+                let run =
+                    automation_run_get(app_a.clone(), saved.id.clone(), started.run_id.clone())
+                        .await
+                        .unwrap();
                 if run.status != "running" {
                     return run;
                 }
@@ -1765,8 +1766,9 @@ mod app_tests {
                 let conv_b = load_conversation(&app_b, "conv_bot_home").unwrap();
                 if conv_b.messages.iter().any(|m| {
                     m.role == "user"
-                        && m.content
-                            .contains("Follow up after verification: Verified remote inline: Build 42 ready")
+                        && m.content.contains(
+                            "Follow up after verification: Verified remote inline: Build 42 ready",
+                        )
                 }) {
                     break;
                 }

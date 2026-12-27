@@ -1282,7 +1282,11 @@ mod tests {
 
         for tpl in &templates {
             assert!(!tpl.id.trim().is_empty());
-            assert!(ids.insert(tpl.id.as_str()), "duplicate template id: {}", tpl.id);
+            assert!(
+                ids.insert(tpl.id.as_str()),
+                "duplicate template id: {}",
+                tpl.id
+            );
             assert!(
                 names.insert(tpl.name.as_str()),
                 "duplicate template name: {}",
@@ -1296,17 +1300,17 @@ mod tests {
             );
             categories.insert(std::mem::discriminant(&tpl.category));
             assert!(!tpl.line.trim().is_empty(), "empty line on {}", tpl.id);
-            assert!(!tpl.purpose.trim().is_empty(), "empty purpose on {}", tpl.id);
+            assert!(
+                !tpl.purpose.trim().is_empty(),
+                "empty purpose on {}",
+                tpl.id
+            );
             assert!(
                 !tpl.boundaries.is_empty(),
                 "missing boundaries (anti-jobs) on {}",
                 tpl.id
             );
-            assert!(
-                !tpl.examples.is_empty(),
-                "missing examples on {}",
-                tpl.id
-            );
+            assert!(!tpl.examples.is_empty(), "missing examples on {}", tpl.id);
             assert!(!tpl.skills.is_empty(), "missing skills on {}", tpl.id);
 
             for skill in &tpl.skills {
@@ -1341,7 +1345,11 @@ mod tests {
             }
         }
 
-        assert_eq!(categories.len(), 5, "all 5 template categories must be populated");
+        assert_eq!(
+            categories.len(),
+            5,
+            "all 5 template categories must be populated"
+        );
         assert!(find_template("to-agent").is_some());
         assert!(find_template("maintainer").is_some());
         assert!(find_template("frontend-designer").is_some());

@@ -458,7 +458,8 @@ impl Automation {
                 }
                 continue;
             }
-            let candidate = if node.node_type == "agent.runtime" || node.node_type == "action.agent" {
+            let candidate = if node.node_type == "agent.runtime" || node.node_type == "action.agent"
+            {
                 node.data
                     .get("agent")
                     .filter(|a| a.get("runtimeKind").and_then(|v| v.as_str()) == Some("bot"))
@@ -586,7 +587,13 @@ pub fn is_json_schema_object(schema: &serde_json::Value) -> bool {
         && obj.keys().all(|k| {
             matches!(
                 k.as_str(),
-                "type" | "title" | "description" | "minimum" | "maximum" | "minLength" | "maxLength"
+                "type"
+                    | "title"
+                    | "description"
+                    | "minimum"
+                    | "maximum"
+                    | "minLength"
+                    | "maxLength"
             )
         })
     {
@@ -722,8 +729,8 @@ pub fn finalize_bot_inline_output(
     })?;
 
     if let Some(schema_raw) = output_schema.map(str::trim).filter(|s| !s.is_empty()) {
-        let schema_val: serde_json::Value = serde_json::from_str(schema_raw)
-            .map_err(|e| format!("输出结构 JSON 定义无效: {e}"))?;
+        let schema_val: serde_json::Value =
+            serde_json::from_str(schema_raw).map_err(|e| format!("输出结构 JSON 定义无效: {e}"))?;
         if !is_json_schema_object(&schema_val) {
             if let Some(example_obj) = schema_val.as_object() {
                 let actual_obj = parsed.as_object().ok_or_else(|| {
@@ -947,11 +954,15 @@ mod tests {
             meta.bot_refs[1].environment_id.as_deref(),
             Some("5dd3652c-3870-46c7-8000-c3ed6a33bd99")
         );
-        assert_eq!(meta.bot_refs[1].environment_label.as_deref(), Some("Mac Studio"));
+        assert_eq!(
+            meta.bot_refs[1].environment_label.as_deref(),
+            Some("Mac Studio")
+        );
         assert_eq!(meta.bot_refs[1].bot_name.as_deref(), Some("Builder"));
 
         // Silence Rule signals: NO_UPDATE, NO_UPDATE: reason, {"noUpdate": true}
-        let silent1 = finalize_bot_inline_output("NO_UPDATE: All green", true, Some("text"), None).unwrap();
+        let silent1 =
+            finalize_bot_inline_output("NO_UPDATE: All green", true, Some("text"), None).unwrap();
         assert_eq!(silent1.json["silenced"], true);
         assert_eq!(silent1.json["reason"], "All green");
 

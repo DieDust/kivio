@@ -365,7 +365,10 @@ async fn drain_on_cancel_error_output_becomes_cancelled_and_preserves_ledger_and
     let terminal_statuses = Mutex::new(Vec::new());
     let sink = |event: &AgentEvent<'_>| {
         if let AgentEventKind::ToolUpdated(record) = &event.kind {
-            terminal_statuses.lock().unwrap().push(record.status.clone());
+            terminal_statuses
+                .lock()
+                .unwrap()
+                .push(record.status.clone());
         }
         EventDelivery::Accepted
     };

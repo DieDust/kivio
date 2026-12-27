@@ -19,7 +19,10 @@ use rquickjs::context::{intrinsic, EvalOptions};
 use rquickjs::function::{Opt, Rest, This};
 use rquickjs::object::Property;
 use rquickjs::promise::PromiseState;
-use rquickjs::{qjs, Atom, Context, Ctx, Error as QjsError, Exception, Filter, Function, Object, Promise, Runtime, Type, Value};
+use rquickjs::{
+    qjs, Atom, Context, Ctx, Error as QjsError, Exception, Filter, Function, Object, Promise,
+    Runtime, Type, Value,
+};
 
 pub(super) const MAX_ACTIVE_SCRIPTS: usize = 8;
 pub(super) const VM_HEAP_LIMIT_BYTES: usize = 64 * 1024 * 1024;
@@ -452,8 +455,9 @@ fn send_done_best_effort(
     match req_tx.try_send(VmRequest::Done(result)) {
         Ok(()) | Err(tokio::sync::mpsc::error::TrySendError::Closed(_)) => {}
         Err(tokio::sync::mpsc::error::TrySendError::Full(msg)) => {
-            let _ = rt_handle
-                .block_on(async { tokio::time::timeout(DONE_SEND_TIMEOUT, req_tx.send(msg)).await });
+            let _ = rt_handle.block_on(async {
+                tokio::time::timeout(DONE_SEND_TIMEOUT, req_tx.send(msg)).await
+            });
         }
     }
 }
@@ -851,14 +855,9 @@ fn run_vm_blocking(
                     for resp in batch {
                         match resp {
                             VmResponse::ToolResult { id, ok, payload } => {
-                                if let Err(err) = deliver_tool_result(
-                                    &ctx,
-                                    &state,
-                                    &cpu,
-                                    id,
-                                    ok,
-                                    payload,
-                                ) {
+                                if let Err(err) =
+                                    deliver_tool_result(&ctx, &state, &cpu, id, ok, payload)
+                                {
                                     return build_err_from_qjs(
                                         &ctx,
                                         rt_ptr,
@@ -1034,7 +1033,10 @@ fn install_prelude<'js>(
     let state_for_call = Rc::clone(state);
     let host_call = Function::new(
         ctx.clone(),
-        move |ctx: Ctx<'js>, wire_name: String, raw_args: Opt<Value<'js>>| -> rquickjs::Result<Promise<'js>> {
+        move |ctx: Ctx<'js>,
+              wire_name: String,
+              raw_args: Opt<Value<'js>>|
+              -> rquickjs::Result<Promise<'js>> {
             let (promise, resolve, reject) = ctx.promise()?;
 
             // Enforce strict VM-side in-flight and total call caps so synchronous
@@ -1094,7 +1096,8 @@ fn install_prelude<'js>(
                             json
                         }
                         Err(walk_err) => {
-                            let err_obj = make_js_error(&ctx, walk_err.js_name(), &walk_err.to_string())?;
+                            let err_obj =
+                                make_js_error(&ctx, walk_err.js_name(), &walk_err.to_string())?;
                             let _ = reject.call::<_, ()>((err_obj,));
                             return Ok(promise);
                         }
@@ -1125,44 +1128,48 @@ fn install_prelude<'js>(
 
     // Build console methods & inspect directly as Rust Functions (immune to
     // Array.prototype[Symbol.iterator] = null, JSON.stringify = null, etc.).
-    let make_console_fn = |level: &'static str, label: &'static str| -> rquickjs::Result<Function<'js>> {
-        let st = Rc::clone(state);
-        Function::new(ctx.clone(), move |ctx: Ctx<'js>, args: Rest<Value<'js>>| -> rquickjs::Result<()> {
-            let (date_fn, bigint_fn) = {
-                let s = st.borrow();
-                (s.date_to_iso.clone(), s.bigint_to_str.clone())
-            };
-            let mut saw_promise = false;
-            let mut parts = Vec::with_capacity(args.0.len());
-            let mut remaining = MAX_FFI_VALUE_BYTES;
-            for val in &args.0 {
-                let (part, has_promise) = format_value_for_console(
-                    &ctx,
-                    val,
-                    remaining,
-                    date_fn.as_ref(),
-                    bigint_fn.as_ref(),
-                );
-                if has_promise {
-                    saw_promise = true;
-                }
-                remaining = remaining.saturating_sub(part.len().saturating_add(1));
-                parts.push(part);
-            }
-            let text = parts.join(" ");
-            let mut guard = st.borrow_mut();
-            guard.record_console(level, text);
-            if saw_promise {
-                guard.record_console(
-                    "warn",
-                    format!(
+    let make_console_fn =
+        |level: &'static str, label: &'static str| -> rquickjs::Result<Function<'js>> {
+            let st = Rc::clone(state);
+            Function::new(
+                ctx.clone(),
+                move |ctx: Ctx<'js>, args: Rest<Value<'js>>| -> rquickjs::Result<()> {
+                    let (date_fn, bigint_fn) = {
+                        let s = st.borrow();
+                        (s.date_to_iso.clone(), s.bigint_to_str.clone())
+                    };
+                    let mut saw_promise = false;
+                    let mut parts = Vec::with_capacity(args.0.len());
+                    let mut remaining = MAX_FFI_VALUE_BYTES;
+                    for val in &args.0 {
+                        let (part, has_promise) = format_value_for_console(
+                            &ctx,
+                            val,
+                            remaining,
+                            date_fn.as_ref(),
+                            bigint_fn.as_ref(),
+                        );
+                        if has_promise {
+                            saw_promise = true;
+                        }
+                        remaining = remaining.saturating_sub(part.len().saturating_add(1));
+                        parts.push(part);
+                    }
+                    let text = parts.join(" ");
+                    let mut guard = st.borrow_mut();
+                    guard.record_console(level, text);
+                    if saw_promise {
+                        guard.record_console(
+                            "warn",
+                            format!(
                         "Warning: unawaited Promise passed to {label}; did you forget `await`?"
                     ),
-                );
-            }
-            Ok(())
-        })
-    };
+                        );
+                    }
+                    Ok(())
+                },
+            )
+        };
 
     let console_obj = Object::new(ctx.clone())?;
     for (method, level, label) in [
@@ -1404,10 +1411,7 @@ fn payload_to_js_error<'js>(
 fn make_js_error<'js>(ctx: &Ctx<'js>, name: &str, message: &str) -> rquickjs::Result<Object<'js>> {
     let ex = Exception::from_message(ctx.clone(), message)?;
     let obj = ex.into_object();
-    obj.prop(
-        "name",
-        Property::from(name).writable().configurable(),
-    )?;
+    obj.prop("name", Property::from(name).writable().configurable())?;
     Ok(obj)
 }
 
@@ -1553,7 +1557,8 @@ fn build_err_from_value<'js>(
             // Read only plain data properties along the prototype chain (and invoke only
             // the pre-captured native Error.prototype.stack getter) so hostile user getters
             // on `err.message`/`err.name`/`err.stack` can never execute or hang.
-            let name = read_data_string_prop_safe(obj, "name").unwrap_or_else(|| "Error".to_string());
+            let name =
+                read_data_string_prop_safe(obj, "name").unwrap_or_else(|| "Error".to_string());
             let msg = read_data_string_prop_safe(obj, "message").unwrap_or_default();
             let native_stack_getter = state.borrow().error_stack_getter.clone();
             let stk = read_data_string_prop_safe(obj, "stack")
@@ -1955,7 +1960,8 @@ impl<'a, 'js> ValueWalker<'a, 'js> {
                     // polluted Object.prototype / Array.prototype indices.
                     let is_own = unsafe {
                         let atom = qjs::JS_NewAtomUInt32(ctx_ptr, idx as u32);
-                        let res = qjs::JS_GetOwnProperty(ctx_ptr, std::ptr::null_mut(), raw_arr, atom);
+                        let res =
+                            qjs::JS_GetOwnProperty(ctx_ptr, std::ptr::null_mut(), raw_arr, atom);
                         qjs::JS_FreeAtom(ctx_ptr, atom);
                         res
                     };
@@ -2053,11 +2059,8 @@ impl<'a, 'js> ValueWalker<'a, 'js> {
                     // Re-verify own property if not a Proxy (guards against earlier getters deleting later keys).
                     if !is_proxy {
                         let has_own = unsafe {
-                            let raw_atom = qjs::JS_NewAtomLen(
-                                ctx_ptr,
-                                key_cstr.as_ptr(),
-                                key_cstr.len() as _,
-                            );
+                            let raw_atom =
+                                qjs::JS_NewAtomLen(ctx_ptr, key_cstr.as_ptr(), key_cstr.len() as _);
                             if raw_atom == qjs::JS_ATOM_NULL {
                                 0
                             } else {
@@ -2254,8 +2257,13 @@ fn format_value_for_console<'js>(
                     return (format!("/{src}/{flags}"), false);
                 }
             }
-            let mut walker =
-                ValueWalker::new(MAX_FFI_DEPTH, MAX_FFI_NODES, cap, date_to_iso, bigint_to_str);
+            let mut walker = ValueWalker::new(
+                MAX_FFI_DEPTH,
+                MAX_FFI_NODES,
+                cap,
+                date_to_iso,
+                bigint_to_str,
+            );
             match walker.walk(ctx, val) {
                 Ok(json) => {
                     let s = serde_json::to_string(&json).unwrap_or_else(|_| "[Object]".to_string());
@@ -2267,7 +2275,10 @@ fn format_value_for_console<'js>(
                     };
                     (s, walker.saw_unawaited_promise)
                 }
-                Err(walk_err) => (format!("[unserializable: {walk_err}]"), walker.saw_unawaited_promise),
+                Err(walk_err) => (
+                    format!("[unserializable: {walk_err}]"),
+                    walker.saw_unawaited_promise,
+                ),
             }
         }
     }
@@ -2321,7 +2332,10 @@ fn json_to_js_value_depth<'js>(
                 }
                 return Ok(Value::new_float(ctx.clone(), u as f64));
             }
-            Ok(Value::new_float(ctx.clone(), n.as_f64().unwrap_or(f64::NAN)))
+            Ok(Value::new_float(
+                ctx.clone(),
+                n.as_f64().unwrap_or(f64::NAN),
+            ))
         }
         serde_json::Value::String(s) => {
             Ok(rquickjs::String::from_str(ctx.clone(), s)?.into_value())
@@ -2400,9 +2414,15 @@ mod tests {
                 console,
                 cpu_ms: _,
             } => {
-                assert_eq!(value, Some(json!({ "answer": 42, "bigIntSafe": 1735230000000i64 })));
+                assert_eq!(
+                    value,
+                    Some(json!({ "answer": 42, "bigIntSafe": 1735230000000i64 }))
+                );
                 assert_eq!(console.len(), 6);
-                assert_eq!(console[0], ("log".into(), "hello 42 {\"nested\":true}".into()));
+                assert_eq!(
+                    console[0],
+                    ("log".into(), "hello 42 {\"nested\":true}".into())
+                );
                 assert_eq!(console[1], ("info".into(), "info line".into()));
                 assert_eq!(console[2], ("warn".into(), "warn line".into()));
                 assert_eq!(console[3], ("error".into(), "err line".into()));
@@ -2523,8 +2543,14 @@ mod tests {
             ScriptResult::Ok { value, .. } => {
                 let v = value.expect("value");
                 assert_eq!(v["a"], json!({ "wire": "echo", "args": { "n": 1 } }));
-                assert_eq!(v["b"], json!({ "wire": "mcp__foo-bar", "args": { "n": 2 } }));
-                assert_eq!(v["c"], json!({ "wire": "mcp__foo-bar", "args": { "n": 3 } }));
+                assert_eq!(
+                    v["b"],
+                    json!({ "wire": "mcp__foo-bar", "args": { "n": 2 } })
+                );
+                assert_eq!(
+                    v["c"],
+                    json!({ "wire": "mcp__foo-bar", "args": { "n": 3 } })
+                );
                 assert_eq!(v["unknownErr"]["name"], "UnknownToolError");
                 assert!(v["unknownErr"]["message"]
                     .as_str()
@@ -2535,7 +2561,10 @@ mod tests {
                     .as_str()
                     .unwrap()
                     .contains("Ambiguous"));
-                assert_eq!(v["exactA"], json!({ "wire": "dup-tool", "args": { "k": "exact" } }));
+                assert_eq!(
+                    v["exactA"],
+                    json!({ "wire": "dup-tool", "args": { "k": "exact" } })
+                );
             }
             ScriptResult::Err { kind, message, .. } => panic!("unexpected err {kind}: {message}"),
         }
@@ -2769,7 +2798,9 @@ mod tests {
                 assert_eq!(v["sparse"], json!([null, "ok"]));
                 assert!(v.get("x").is_none(), "Object.prototype.x leaked: {v}");
                 assert_eq!(v["echoed"]["ok"], true);
-                assert!(console.iter().any(|(l, t)| l == "log" && t == "safe {\"k\":1}"));
+                assert!(console
+                    .iter()
+                    .any(|(l, t)| l == "log" && t == "safe {\"k\":1}"));
                 assert!(console.iter().any(|(l, t)| l == "log" && t == "still safe"));
             }
             ScriptResult::Err { kind, message, .. } => {
@@ -2904,7 +2935,10 @@ mod tests {
         match plain_err {
             ScriptResult::Err { kind, message, .. } => {
                 assert_eq!(kind, "SyntaxError");
-                assert!(!message.contains(TS_SYNTAX_HINT), "unexpected TS hint: {message}");
+                assert!(
+                    !message.contains(TS_SYNTAX_HINT),
+                    "unexpected TS hint: {message}"
+                );
             }
             other => panic!("expected SyntaxError, got {other:?}"),
         }
@@ -3000,7 +3034,10 @@ mod tests {
             other => panic!("expected Error on line 1, got {other:?}"),
         }
 
-        let err3 = run_simple(base_config("const a = 1;\nconst b = 2;\nthrow new Error('on_line_3');")).await;
+        let err3 = run_simple(base_config(
+            "const a = 1;\nconst b = 2;\nthrow new Error('on_line_3');",
+        ))
+        .await;
         match err3 {
             ScriptResult::Err { stack, .. } => {
                 let stk = stack.expect("stack trace");
@@ -3076,7 +3113,10 @@ mod tests {
             }
         }
         let _ = (&mut vm.join).await;
-        assert_eq!(host_calls, 0, "bounded FFI walker must reject bad args before sending to host");
+        assert_eq!(
+            host_calls, 0,
+            "bounded FFI walker must reject bad args before sending to host"
+        );
         match final_res.expect("Done") {
             ScriptResult::Ok { value, .. } => {
                 assert_eq!(
@@ -3088,10 +3128,8 @@ mod tests {
         }
 
         // 2. Giant sparse array rejected in O(1) without OOM.
-        let sparse_res = run_simple(base_config(
-            "const a = []; a[10_000_000] = 1; return a;",
-        ))
-        .await;
+        let sparse_res =
+            run_simple(base_config("const a = []; a[10_000_000] = 1; return a;")).await;
         match sparse_res {
             ScriptResult::Err { kind, .. } => assert_eq!(kind, "FfiLimitError"),
             other => panic!("expected FfiLimitError on giant sparse array, got {other:?}"),
@@ -3255,19 +3293,26 @@ mod tests {
                 !out.contains('\u{FFFD}'),
                 "cap={cap} produced replacement char in `{out}`"
             );
-            assert!(out.len() <= cap, "cap={cap} exceeded byte limit: {}", out.len());
-            assert!(sample.starts_with(&out), "cap={cap} not a clean prefix: `{out}`");
+            assert!(
+                out.len() <= cap,
+                "cap={cap} exceeded byte limit: {}",
+                out.len()
+            );
+            assert!(
+                sample.starts_with(&out),
+                "cap={cap} not a clean prefix: `{out}`"
+            );
         }
 
         // Throw an Error whose message is >16 KiB of 3-byte CJK chars (16384 % 3 != 0!).
-        let err_res = run_simple(base_config(
-            r#"throw new Error("中".repeat(7000));"#,
-        ))
-        .await;
+        let err_res = run_simple(base_config(r#"throw new Error("中".repeat(7000));"#)).await;
         match err_res {
             ScriptResult::Err { kind, message, .. } => {
                 assert_eq!(kind, "Error");
-                assert!(!message.contains('\u{FFFD}'), "error message split CJK char");
+                assert!(
+                    !message.contains('\u{FFFD}'),
+                    "error message split CJK char"
+                );
                 assert!(message.len() <= 16 * 1024);
                 assert!(message.starts_with("中中中"));
             }

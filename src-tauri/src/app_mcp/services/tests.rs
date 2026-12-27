@@ -454,8 +454,7 @@ fn workflow_bot_conv_auto_exposes_knowledge_and_bot_tools_without_opening_archiv
             let _ = bots_svc
                 .memory_turns
                 .finish_turn_guard(&bots_svc.store, &bot_id, auto_id);
-            let after_end =
-                mcp_call(&client, &lease, "bot_items", json!({"action": "list"})).await;
+            let after_end = mcp_call(&client, &lease, "bot_items", json!({"action": "list"})).await;
             assert_eq!(after_end["isError"].as_bool(), Some(true));
             drop(lease);
 

@@ -622,7 +622,11 @@ fn lint_node_data(issues: &mut Vec<ValidationIssue>, automation: &Automation, no
                 }
             }
             if mode == "inline"
-                && bot.get("outputFormat").and_then(Value::as_str).map(str::trim) == Some("json")
+                && bot
+                    .get("outputFormat")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    == Some("json")
             {
                 if let Some(schema_raw) = bot
                     .get("outputSchema")

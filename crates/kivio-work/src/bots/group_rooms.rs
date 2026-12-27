@@ -449,10 +449,10 @@ fn lookup_group_operation_key(
         .optional()
         .map_err(sql_err)?;
     match row {
-        Some((stored_hash, receipt_json)) if stored_hash == expected_hash => {
-            Ok(Some(receipt_json))
+        Some((stored_hash, receipt_json)) if stored_hash == expected_hash => Ok(Some(receipt_json)),
+        Some(_) => {
+            Err("operation_key 已被不同参数的群聊请求占用，请为新请求更换 operation_key".into())
         }
-        Some(_) => Err("operation_key 已被不同参数的群聊请求占用，请为新请求更换 operation_key".into()),
         None => Ok(None),
     }
 }
@@ -473,7 +473,14 @@ fn record_group_operation_key(
         "INSERT OR REPLACE INTO bot_group_operation_keys (
             scope, caller_id, operation_key, payload_hash, receipt_json, created_at
          ) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-        params![scope, caller_id, operation_key, payload_hash, receipt_json, now],
+        params![
+            scope,
+            caller_id,
+            operation_key,
+            payload_hash,
+            receipt_json,
+            now
+        ],
     )
     .map_err(sql_err)?;
     let cutoff = now.saturating_sub(GROUP_OP_KEY_TTL_SECS);
@@ -2878,7 +2885,8 @@ impl BotStore {
                 .active_members(binding.thread_id.as_deref())?
                 .to_vec();
             let Some(asker_seat) = seats.iter().find(|s| &s.bot_id == asker_bot_id).cloned() else {
-                let receipt = json!({ "status": "recorded_asker_left", "groupId": binding.room.id });
+                let receipt =
+                    json!({ "status": "recorded_asker_left", "groupId": binding.room.id });
                 if let Some(key) = op_key {
                     record_group_operation_key(
                         &tx,
@@ -3562,13 +3570,21 @@ mod tests {
             &long_body,
         );
         assert!(prompt.len() <= MAX_GROUP_PROMPT_UTF8_BYTES);
-        let start = prompt.find("<quoted_room_history>\n").unwrap() + "<quoted_room_history>\n".len();
+        let start =
+            prompt.find("<quoted_room_history>\n").unwrap() + "<quoted_room_history>\n".len();
         let end = prompt.find("\n</quoted_room_history>").unwrap();
         let ctx_slice = &prompt[start..end];
-        assert_ne!(ctx_slice.trim(), "[]", "must keep truncated recent context instead of wiping to []");
+        assert_ne!(
+            ctx_slice.trim(),
+            "[]",
+            "must keep truncated recent context instead of wiping to []"
+        );
         let parsed: Vec<Value> = serde_json::from_str(ctx_slice).expect("valid json array");
         assert_eq!(parsed.len(), 1);
-        assert!(parsed[0]["text"].as_str().unwrap().contains("核心接口字段定义"));
+        assert!(parsed[0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("核心接口字段定义"));
     }
 
     #[test]
@@ -3723,7 +3739,10 @@ mod tests {
             .unwrap();
         let ordered = store.list_group_rooms().unwrap();
         let ordered_ids: Vec<String> = ordered.iter().map(|r| r.id.clone()).collect();
-        assert_eq!(ordered_ids, vec![r1.id.clone(), r3.id.clone(), r2.id.clone()]);
+        assert_eq!(
+            ordered_ids,
+            vec![r1.id.clone(), r3.id.clone(), r2.id.clone()]
+        );
         assert_eq!(
             ordered.iter().map(|r| r.sidebar_order).collect::<Vec<_>>(),
             vec![0, 1, 2]

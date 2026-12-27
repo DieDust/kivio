@@ -396,18 +396,14 @@ mod tests {
         assert!(!aliased.worktree);
         assert_eq!(aliased.item_number, Some(12));
 
-        let bad_worktree = parse_task_arguments(
-            &json!({ "prompt": "Test", "worktree": "yes" }),
-            "general",
-        )
-        .unwrap_err();
+        let bad_worktree =
+            parse_task_arguments(&json!({ "prompt": "Test", "worktree": "yes" }), "general")
+                .unwrap_err();
         assert!(bad_worktree.contains("`worktree` must be a boolean"));
 
-        let bad_item = parse_task_arguments(
-            &json!({ "prompt": "Test", "item_number": 0 }),
-            "general",
-        )
-        .unwrap_err();
+        let bad_item =
+            parse_task_arguments(&json!({ "prompt": "Test", "item_number": 0 }), "general")
+                .unwrap_err();
         assert!(bad_item.contains("`item_number` must be a positive integer"));
     }
 

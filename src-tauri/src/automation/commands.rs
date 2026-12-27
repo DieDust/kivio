@@ -18,9 +18,12 @@ pub async fn automation_list(app: AppHandle) -> Result<Vec<AutomationMeta>, Stri
 
 #[cfg_attr(feature = "desktop", tauri::command)]
 pub async fn automation_peer_bots(app: AppHandle) -> Result<serde_json::Value, String> {
-    let local_env = crate::peer_handoff::ensure_service(&app)
-        .ok()
-        .map(|svc| (svc.store().environment_id().to_string(), svc.store().label()));
+    let local_env = crate::peer_handoff::ensure_service(&app).ok().map(|svc| {
+        (
+            svc.store().environment_id().to_string(),
+            svc.store().label(),
+        )
+    });
     let peers = crate::bots::remote::list_linked_environment_bots(&app).await?;
     Ok(serde_json::json!({
         "localEnvironmentId": local_env.as_ref().map(|(id, _)| id),

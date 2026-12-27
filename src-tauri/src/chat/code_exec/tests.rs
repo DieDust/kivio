@@ -5,9 +5,7 @@ use std::sync::Mutex;
 
 use crate::chat::agent::content::{AgentToolCall, AgentToolStatus, InputKind};
 use crate::chat::agent::context::AgentContext;
-use crate::chat::agent::control::{
-    AgentRunControl, AgentRunHandle, InputAdmission, StopAdmission,
-};
+use crate::chat::agent::control::{AgentRunControl, AgentRunHandle, InputAdmission, StopAdmission};
 use crate::chat::agent::events::{
     AgentEvent, AgentEventKind, AgentEventSink, AgentRunIdentity, EventDelivery,
 };
@@ -15,8 +13,7 @@ use crate::chat::agent::execute::{execute_tool_call, ToolExecutor as CoreToolExe
 use crate::chat::agent::host::{AgentHost, AgentHostFuture};
 use crate::chat::agent::steering::SteeringMessage;
 use crate::chat::tool_runtime::{
-    ApplicationHost, ApplicationToolExecutor, RunToolSnapshot, ToolDispatcher,
-    ToolExecutionContext,
+    ApplicationHost, ApplicationToolExecutor, RunToolSnapshot, ToolDispatcher, ToolExecutionContext,
 };
 use crate::chat::types::{AgentPlanMode, AgentPlanState, ToolCallRecord, ToolCallStatus};
 use crate::host::Manager;
@@ -204,9 +201,10 @@ impl RealWorkspaceDispatcher {
     fn new(dir: &Path, settings_mutator: impl FnOnce(&mut Settings)) -> Self {
         crate::host_wiring::install_all_hosts();
         let dir_str = dir.to_string_lossy().into_owned();
-        let workspace = crate::automation::workspace_for_conversation(&dir_str, "auto_code_exec_test")
-            .expect("auto_ conversation resolves automation workbench")
-            .expect("automation workbench created");
+        let workspace =
+            crate::automation::workspace_for_conversation(&dir_str, "auto_code_exec_test")
+                .expect("auto_ conversation resolves automation workbench")
+                .expect("automation workbench created");
         let app = crate::host::AppHandle::new(dir.to_path_buf());
         let state = crate::state::test_app_state();
         crate::state::update_settings_in_memory(&state, |s| {
@@ -716,8 +714,17 @@ return { p0, mcpErrCaught, ingressBudgetErrorName };
     )
     .await;
 
-    assert_eq!(result.record.status, AgentToolStatus::Success, "{}", result.content);
-    let body = result.content.split("\n\n<sub_calls_ledger").next().unwrap();
+    assert_eq!(
+        result.record.status,
+        AgentToolStatus::Success,
+        "{}",
+        result.content
+    );
+    let body = result
+        .content
+        .split("\n\n<sub_calls_ledger")
+        .next()
+        .unwrap();
     assert!(
         body.len() < 1024,
         "filtered output should be <1KB (down from >110KB raw): {} bytes",
@@ -745,7 +752,8 @@ async fn inner_denylist_virtual_uris_and_js_identifier_collisions_are_enforced()
                 crate::chat::tool_output::from_mcp(
                     tool,
                     McpToolCallResult {
-                        content: json!({ "tool": tool.openai_tool_name(), "args": arguments }).to_string(),
+                        content: json!({ "tool": tool.openai_tool_name(), "args": arguments })
+                            .to_string(),
                         is_error: false,
                         raw: Value::Null,
                         artifacts: Vec::new(),
@@ -852,7 +860,10 @@ async fn inner_denylist_virtual_uris_and_js_identifier_collisions_are_enforced()
 
     // Verify CallableCatalog preserves exact wire names without unqualified fuzzy matching.
     let catalog = CallableCatalog::build(&tools);
-    assert!(catalog.resolve("foo-bar").is_err(), "no unqualified cross-namespace fuzzy match");
+    assert!(
+        catalog.resolve("foo-bar").is_err(),
+        "no unqualified cross-namespace fuzzy match"
+    );
     assert_eq!(catalog.resolve("mcp__s__foo-bar").unwrap().name, "foo-bar");
     assert_eq!(catalog.resolve("mcp__s__foo_bar").unwrap().name, "foo_bar");
 
@@ -899,8 +910,17 @@ return checks;
     )
     .await;
 
-    assert_eq!(result.record.status, AgentToolStatus::Success, "{}", result.content);
-    let body = result.content.split("\n\n<sub_calls_ledger").next().unwrap();
+    assert_eq!(
+        result.record.status,
+        AgentToolStatus::Success,
+        "{}",
+        result.content
+    );
+    let body = result
+        .content
+        .split("\n\n<sub_calls_ledger")
+        .next()
+        .unwrap();
     let checks: Value = serde_json::from_str(body).unwrap();
     for (k, v) in checks.as_object().unwrap() {
         assert_eq!(v, &Value::Bool(true), "check `{k}` failed: {checks}");
@@ -953,8 +973,17 @@ return { content, writeBlocked };
     )
     .await;
 
-    assert_eq!(result.record.status, AgentToolStatus::Success, "{}", result.content);
-    let body = result.content.split("\n\n<sub_calls_ledger").next().unwrap();
+    assert_eq!(
+        result.record.status,
+        AgentToolStatus::Success,
+        "{}",
+        result.content
+    );
+    let body = result
+        .content
+        .split("\n\n<sub_calls_ledger")
+        .next()
+        .unwrap();
     let parsed: Value = serde_json::from_str(body).unwrap();
     assert_eq!(parsed["content"], "plan-mode-ok");
     assert_eq!(parsed["writeBlocked"], true);
@@ -1006,12 +1035,8 @@ async fn vault_redaction_and_zero_secret_env_block_playwright_and_vault_leaks() 
             .any(|(k, v)| k == "KIVIO_SECRET_TEST_API_KEY" && v == vault_secret),
         "bot must genuinely be authorized for KIVIO_SECRET_TEST_API_KEY in vault"
     );
-    let bot_scope = crate::chat::tool_runtime::BotToolScope::for_bot(
-        &dispatcher.app,
-        &bot.id,
-        true,
-    )
-    .unwrap();
+    let bot_scope =
+        crate::chat::tool_runtime::BotToolScope::for_bot(&dispatcher.app, &bot.id, true).unwrap();
 
     let host = Arc::new(CodeExecTestHost::default());
     let mut settings = Settings::default();
@@ -1082,7 +1107,12 @@ return {{ envOut: envRes.output, readRes }};
     };
     let result = execute_tool_call(&agent_ctx, &executor, &core_ctx, &code_exec_def, pending).await;
 
-    assert_eq!(result.record.status, AgentToolStatus::Success, "{}", result.content);
+    assert_eq!(
+        result.record.status,
+        AgentToolStatus::Success,
+        "{}",
+        result.content
+    );
     assert!(
         !result.content.contains(pw_token),
         "playwright token leaked in content: {}",
@@ -1096,7 +1126,9 @@ return {{ envOut: envRes.output, readRes }};
     assert!(
         result.content.contains("PW_ENV= V_ENV=")
             && result.content.contains("[redacted]")
-            && result.content.contains("[REDACTED:KIVIO_SECRET_TEST_API_KEY]"),
+            && result
+                .content
+                .contains("[REDACTED:KIVIO_SECRET_TEST_API_KEY]"),
         "expected empty secret envs and redacted tokens: {}",
         result.content
     );
@@ -1213,7 +1245,12 @@ return errs;
         }),
     )
     .await;
-    assert_eq!(res2.record.status, AgentToolStatus::Success, "{}", res2.content);
+    assert_eq!(
+        res2.record.status,
+        AgentToolStatus::Success,
+        "{}",
+        res2.content
+    );
     assert_eq!(
         host2.approvals_requested.load(Ordering::SeqCst),
         2,
@@ -1244,7 +1281,12 @@ return { firstWriteErr, secondWriteErr, editRes };
         }),
     )
     .await;
-    assert_eq!(res2b.record.status, AgentToolStatus::Success, "{}", res2b.content);
+    assert_eq!(
+        res2b.record.status,
+        AgentToolStatus::Success,
+        "{}",
+        res2b.content
+    );
     assert_eq!(
         host2b.approvals_requested.load(Ordering::SeqCst),
         2,
@@ -1286,7 +1328,12 @@ return failed;
         }),
     )
     .await;
-    assert_eq!(res3.record.status, AgentToolStatus::Success, "{}", res3.content);
+    assert_eq!(
+        res3.record.status,
+        AgentToolStatus::Success,
+        "{}",
+        res3.content
+    );
     assert_eq!(
         host3.consents_requested.load(Ordering::SeqCst),
         1,
@@ -1315,7 +1362,12 @@ try {
         }),
     )
     .await;
-    assert_eq!(res4.record.status, AgentToolStatus::Success, "{}", res4.content);
+    assert_eq!(
+        res4.record.status,
+        AgentToolStatus::Success,
+        "{}",
+        res4.content
+    );
     assert!(res4.content.contains("blocked:"));
     assert_eq!(host4.approvals_requested.load(Ordering::SeqCst), 0);
 }
@@ -1388,7 +1440,12 @@ return out;
         3,
         "must stop dispatching right after call 3 once steer arrives"
     );
-    assert_eq!(result.record.status, AgentToolStatus::Success, "{}", result.content);
+    assert_eq!(
+        result.record.status,
+        AgentToolStatus::Success,
+        "{}",
+        result.content
+    );
     let sc = result.record.structured_content.as_ref().unwrap();
     assert_eq!(sc["steerInterrupted"], true);
     assert!(result.content.contains("steering message"));
@@ -1735,7 +1792,12 @@ return {
     )
     .await;
 
-    assert_eq!(res.record.status, AgentToolStatus::Success, "{}", res.content);
+    assert_eq!(
+        res.record.status,
+        AgentToolStatus::Success,
+        "{}",
+        res.content
+    );
     let body = res.content.split("\n\n<sub_calls_ledger").next().unwrap();
     let parsed: Value = serde_json::from_str(body).unwrap();
     assert_eq!(parsed["kbCount"], 1);
@@ -1992,7 +2054,12 @@ return { errName, after };
         }),
     )
     .await;
-    assert_eq!(res_single.record.status, AgentToolStatus::Success, "{}", res_single.content);
+    assert_eq!(
+        res_single.record.status,
+        AgentToolStatus::Success,
+        "{}",
+        res_single.content
+    );
     let body_single = res_single
         .content
         .split("\n\n<sub_calls_ledger")
@@ -2001,7 +2068,9 @@ return { errName, after };
     let parsed_single: Value = serde_json::from_str(body_single).unwrap();
     assert_eq!(parsed_single["errName"], "IngressBudgetError");
     assert_eq!(parsed_single["after"], "small:small.txt");
-    assert!(res_single.content.contains("<sub_calls_ledger count=\"2\" failed=\"1\""));
+    assert!(res_single
+        .content
+        .contains("<sub_calls_ledger count=\"2\" failed=\"1\""));
 
     // 2. Per-script 64 sub-call budget (`CallBudgetError`) + 240/min conversation `RateLimitError`
     //    AND verify rejected unknown / virtual-URI calls do NOT burn conversation rate-limit quota!
@@ -2039,11 +2108,15 @@ return { ok, errName };
             }),
         )
         .await;
-        assert_eq!(res.record.status, AgentToolStatus::Success, "script {script_idx}: {}", res.content);
-        let parsed: Value = serde_json::from_str(
-            res.content.split("\n\n<sub_calls_ledger").next().unwrap(),
-        )
-        .unwrap();
+        assert_eq!(
+            res.record.status,
+            AgentToolStatus::Success,
+            "script {script_idx}: {}",
+            res.content
+        );
+        let parsed: Value =
+            serde_json::from_str(res.content.split("\n\n<sub_calls_ledger").next().unwrap())
+                .unwrap();
         assert_eq!(parsed["ok"], 64, "script {script_idx}");
         assert_eq!(parsed["errName"], "CallBudgetError", "script {script_idx}");
         assert!(res.content.contains("<sub_calls_ledger count=\"64\""));
@@ -2085,11 +2158,14 @@ return { blocked, ok, errName };
         }),
     )
     .await;
-    assert_eq!(res4.record.status, AgentToolStatus::Success, "{}", res4.content);
-    let parsed4: Value = serde_json::from_str(
-        res4.content.split("\n\n<sub_calls_ledger").next().unwrap(),
-    )
-    .unwrap();
+    assert_eq!(
+        res4.record.status,
+        AgentToolStatus::Success,
+        "{}",
+        res4.content
+    );
+    let parsed4: Value =
+        serde_json::from_str(res4.content.split("\n\n<sub_calls_ledger").next().unwrap()).unwrap();
     assert_eq!(parsed4["blocked"], 40);
     assert_eq!(
         parsed4["ok"], 48,
@@ -2212,7 +2288,10 @@ try {
         .structured_content
         .as_ref()
         .expect("WorkflowHook failure must preserve structured_content");
-    assert_eq!(sc["touchedFiles"]["modified"], json!(["src/before_hook.rs"]));
+    assert_eq!(
+        sc["touchedFiles"]["modified"],
+        json!(["src/before_hook.rs"])
+    );
 }
 
 #[tokio::test]
@@ -2415,14 +2494,26 @@ return {{
     )
     .await;
 
-    assert_eq!(result.record.status, AgentToolStatus::Success, "{}", result.content);
-    let body = result.content.split("\n\n<sub_calls_ledger").next().unwrap();
+    assert_eq!(
+        result.record.status,
+        AgentToolStatus::Success,
+        "{}",
+        result.content
+    );
+    let body = result
+        .content
+        .split("\n\n<sub_calls_ledger")
+        .next()
+        .unwrap();
     let parsed: Value = serde_json::from_str(body).unwrap();
     if let Some(path) = parsed["fullOutputPath"].as_str() {
         let _ = std::fs::remove_file(path);
     }
     assert!(parsed["len"].as_u64().unwrap() > 20_000);
-    assert_eq!(parsed["hasStderr"], true, "inline stderr must not be dropped when stdout offloads");
+    assert_eq!(
+        parsed["hasStderr"], true,
+        "inline stderr must not be dropped when stdout offloads"
+    );
     assert_eq!(parsed["hasCjk"], true);
     assert_eq!(parsed["hasReplacementChar"], false);
 
@@ -2611,7 +2702,12 @@ try {
         }),
     )
     .await;
-    assert_eq!(res1.record.status, AgentToolStatus::Success, "{}", res1.content);
+    assert_eq!(
+        res1.record.status,
+        AgentToolStatus::Success,
+        "{}",
+        res1.content
+    );
     assert!(
         res1.content.contains("blocked:") && res1.content.contains("tool://"),
         "post-hook virtual URI rewrite must be blocked: {}",
@@ -2661,7 +2757,12 @@ try {
         }),
     )
     .await;
-    assert_eq!(res2.record.status, AgentToolStatus::Success, "{}", res2.content);
+    assert_eq!(
+        res2.record.status,
+        AgentToolStatus::Success,
+        "{}",
+        res2.content
+    );
     let sc2 = res2.record.structured_content.as_ref().unwrap();
     assert_eq!(sc2["touchedFiles"]["modified"], json!(["src/rewritten.rs"]));
 }

@@ -490,42 +490,43 @@ pub mod items {
             .filter(|s| !s.is_empty())
             .map(|s| format!("（{}）", truncate_str(s, 240)))
             .unwrap_or_default();
-        let (run_status_str, summary) =
-            if run.status == crate::scheduled_tasks::types::RunStatus::Failed {
-                (
-                    "failed",
-                    format!(
-                        "关联定时任务「{}」执行失败{}，请排查错误并决定下一步处理。",
-                        task.name, err_detail
-                    ),
-                )
-            } else if run.status == crate::scheduled_tasks::types::RunStatus::Interrupted {
-                (
-                    "interrupted",
-                    format!(
-                        "关联定时任务「{}」执行被中断{}，请核实现状并处理异常。",
-                        task.name, err_detail
-                    ),
-                )
-            } else if run.precheck_result.is_some() && run_succeeded {
-                (
-                    "succeeded",
-                    format!("关联定时任务「{}」前置预检已通过并触发。", task.name),
-                )
-            } else if is_completed_once && !run_succeeded {
-                (
+        let (run_status_str, summary) = if run.status
+            == crate::scheduled_tasks::types::RunStatus::Failed
+        {
+            (
+                "failed",
+                format!(
+                    "关联定时任务「{}」执行失败{}，请排查错误并决定下一步处理。",
+                    task.name, err_detail
+                ),
+            )
+        } else if run.status == crate::scheduled_tasks::types::RunStatus::Interrupted {
+            (
+                "interrupted",
+                format!(
+                    "关联定时任务「{}」执行被中断{}，请核实现状并处理异常。",
+                    task.name, err_detail
+                ),
+            )
+        } else if run.precheck_result.is_some() && run_succeeded {
+            (
+                "succeeded",
+                format!("关联定时任务「{}」前置预检已通过并触发。", task.name),
+            )
+        } else if is_completed_once && !run_succeeded {
+            (
                     "completed",
                     format!(
                         "关联定时等待「{}」已到达截止时刻（注意：这不代表外部条件已自动满足，请亲自核实现状）。",
                         task.name
                     ),
                 )
-            } else {
-                (
-                    "succeeded",
-                    format!("关联定时任务「{}」已完成本次触发。", task.name),
-                )
-            };
+        } else {
+            (
+                "succeeded",
+                format!("关联定时任务「{}」已完成本次触发。", task.name),
+            )
+        };
 
         match settle_waiting_schedule_items(
             &bots.store,
@@ -1233,11 +1234,7 @@ pub fn ordinary_chat_bots_context(
         && !app
             .try_state::<crate::scheduled_tasks::ScheduledTasks>()
             .is_some_and(|tasks| tasks.is_scheduled_conversation_busy(&conversation.id));
-    runtime::build_ordinary_chat_bots_context_for_session(
-        &bots.store,
-        latest_user_text,
-        can_create,
-    )
+    runtime::build_ordinary_chat_bots_context_for_session(&bots.store, latest_user_text, can_create)
 }
 
 /// Returns CLI daemon instructions for `Kivio-server` Bot tools (for Bot conversations, ordinary
@@ -2298,10 +2295,7 @@ fn rotate_home_conversation_archives_old_rebinds_schedules_and_clears_cache() {
                 id: None,
                 name: "每日巡检".into(),
                 prompt: "汇报状态".into(),
-                schedule: ScheduleRule::Daily {
-                    hour: 9,
-                    minute: 0,
-                },
+                schedule: ScheduleRule::Daily { hour: 9, minute: 0 },
                 target: TaskTarget::Conversation {
                     conversation_id: old_home.id.clone(),
                 },
@@ -2387,7 +2381,13 @@ fn rotate_home_conversation_archives_old_rebinds_schedules_and_clears_cache() {
             bg_err.contains("后台子代理"),
             "unexpected active subagent rejection: {bg_err}"
         );
-        assert!(!repository(app).get(app, &old_home.id).await.unwrap().archived);
+        assert!(
+            !repository(app)
+                .get(app, &old_home.id)
+                .await
+                .unwrap()
+                .archived
+        );
         state
             .sub_agents
             .jobs

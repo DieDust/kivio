@@ -609,7 +609,8 @@ pub fn settle_waiting_automation_items(
                 .map_err(|e| format!("map waiting automation items: {e}"))?;
             let mut collected = Vec::new();
             for row in rows {
-                collected.push(row.map_err(|e| format!("decode waiting automation item uid: {e}"))?);
+                collected
+                    .push(row.map_err(|e| format!("decode waiting automation item uid: {e}"))?);
             }
             collected
         };
@@ -814,7 +815,8 @@ pub fn settle_waiting_delegation_items_for_refs(
                     .query_map(params![target_ref], |r| r.get::<_, String>(0))
                     .map_err(|e| format!("map waiting delegation items: {e}"))?;
                 for row in rows {
-                    let uid = row.map_err(|e| format!("decode waiting delegation item uid: {e}"))?;
+                    let uid =
+                        row.map_err(|e| format!("decode waiting delegation item uid: {e}"))?;
                     if !uids.contains(&uid) {
                         uids.push(uid);
                     }
@@ -1681,13 +1683,7 @@ mod tests {
         .unwrap();
 
         // Non-terminal delegation status does not wake
-        assert!(!settle_waiting_delegation_items(
-            &store,
-            "task_bug_1",
-            "running",
-            None
-        )
-        .unwrap());
+        assert!(!settle_waiting_delegation_items(&store, "task_bug_1", "running", None).unwrap());
 
         // Failed delegation wakes the waiting item with failure summary
         assert!(settle_waiting_delegation_items(
@@ -1849,7 +1845,8 @@ mod tests {
     }
 
     #[test]
-    fn rebind_open_items_conversation_migrates_only_open_home_items_and_prevents_duplicate_schedule_wake() {
+    fn rebind_open_items_conversation_migrates_only_open_home_items_and_prevents_duplicate_schedule_wake(
+    ) {
         let dir = tempfile::tempdir().unwrap();
         let store = BotStore::open(dir.path().to_path_buf()).unwrap();
         let (bot, _) = store
@@ -1922,20 +1919,19 @@ mod tests {
         )
         .unwrap();
 
-        let moved = rebind_open_items_conversation(
-            &store,
-            &bot.id,
-            "conv_home_old",
-            "conv_home_new",
-        )
-        .unwrap();
+        let moved =
+            rebind_open_items_conversation(&store, &bot.id, "conv_home_old", "conv_home_new")
+                .unwrap();
         assert_eq!(moved, 2);
 
         let waiting_after = get_item_detail(&store, &bot.id, waiting_home.number)
             .unwrap()
             .item;
         assert_eq!(waiting_after.conversation_id, "conv_home_new");
-        assert_eq!(waiting_after.last_activity_at, waiting_home.last_activity_at);
+        assert_eq!(
+            waiting_after.last_activity_at,
+            waiting_home.last_activity_at
+        );
 
         let working_after = get_item_detail(&store, &bot.id, working_home.number)
             .unwrap()

@@ -441,10 +441,7 @@ fn build_orchestration_delegate_args(
         obj.insert("project_id".into(), json!(project_id));
     }
     if wants_worktree {
-        obj.insert(
-            "workspace_strategy".into(),
-            json!({ "kind": "worktree" }),
-        );
+        obj.insert("workspace_strategy".into(), json!({ "kind": "worktree" }));
     }
     Value::Object(obj)
 }

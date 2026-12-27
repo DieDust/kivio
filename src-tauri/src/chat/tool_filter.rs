@@ -199,7 +199,10 @@ mod tests {
         tools.push(tool("native", "code_exec"));
         filter_tools_for_agent(
             &mut tools,
-            &definition(Some(&["read", "bash", "ask_user", "todo_write", "code_exec"]), None),
+            &definition(
+                Some(&["read", "bash", "ask_user", "todo_write", "code_exec"]),
+                None,
+            ),
             1,
             2,
         );

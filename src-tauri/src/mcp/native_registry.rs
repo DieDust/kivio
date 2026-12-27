@@ -1961,7 +1961,9 @@ mod tests {
                 assert!(finished.content.contains(&format!("exit_code: {code}")));
                 assert_eq!(
                     finished.structured_content,
-                    Some(json!({"status":"exited","code":code,"exit_code":code,"truncated":false,"job_id":job_id})),
+                    Some(
+                        json!({"status":"exited","code":code,"exit_code":code,"truncated":false,"job_id":job_id})
+                    ),
                 );
             }
             let jobs = call_tool(app, &state, &output, json!({}), None, None)

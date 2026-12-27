@@ -766,17 +766,15 @@ impl Host {
                     return Err("Invalid cross-device automation Bot request".into());
                 }
 
-                let job_id = crate::bots::remote::digest(&[
-                    &admitted.link_id.to_string(),
-                    req_trimmed,
-                ]);
+                let job_id =
+                    crate::bots::remote::digest(&[&admitted.link_id.to_string(), req_trimmed]);
                 let existing = {
                     let mut guard = self.automation_bot_jobs.lock();
                     let now = Instant::now();
                     guard.retain(|_, job| {
-                        job.finished_at
-                            .lock()
-                            .is_none_or(|done| now.saturating_duration_since(done) < Duration::from_secs(7200))
+                        job.finished_at.lock().is_none_or(|done| {
+                            now.saturating_duration_since(done) < Duration::from_secs(7200)
+                        })
                     });
                     if guard.len() >= 256 {
                         let finished_keys: Vec<String> = guard
@@ -888,7 +886,9 @@ impl Host {
                     .get(job_id.trim())
                     .cloned()
                     .filter(|j| j.link_id == admitted.link_id)
-                    .ok_or_else(|| "Cross-device automation Bot job not found or expired".to_string())?;
+                    .ok_or_else(|| {
+                        "Cross-device automation Bot job not found or expired".to_string()
+                    })?;
                 let bounded_ms = if wait_ms == 0 {
                     10_000
                 } else {

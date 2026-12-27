@@ -146,7 +146,10 @@ fn build_heavy_35_mcp_toolset() -> Vec<ChatToolDefinition> {
         });
     }
     for (name, desc) in [
-        ("list_tickets", "List paginated Tracker tickets (50 per page) with priority and status."),
+        (
+            "list_tickets",
+            "List paginated Tracker tickets (50 per page) with priority and status.",
+        ),
         ("get_stats", "Aggregate ticket counts by priority."),
         ("export_csv", "Export filtered tickets to CSV."),
     ] {
@@ -327,17 +330,32 @@ return { p0, version: cfg.version, note: noteRaw.trim() };
 
     // 1. KV-cache prefix stability: Turn 1 & Turn 2 wire tool declarations are byte-identical,
     //    `code_exec` is pinned right before `tool_search`/`tool_call`, ZERO 35-MCP schema bloat!
-    assert_eq!(turn1["tools"], turn2["tools"], "wire tools must stay prefix-identical across turns");
+    assert_eq!(
+        turn1["tools"], turn2["tools"],
+        "wire tools must stay prefix-identical across turns"
+    );
     let wire_names: Vec<&str> = turn1["tools"]
         .as_array()
         .unwrap()
         .iter()
         .map(|t| t["function"]["name"].as_str().unwrap())
         .collect();
-    let ce_pos = wire_names.iter().position(|n| *n == "code_exec").expect("code_exec mounted");
-    let ts_pos = wire_names.iter().position(|n| *n == "tool_search").expect("tool_search mounted");
-    let tc_pos = wire_names.iter().position(|n| *n == "tool_call").expect("tool_call mounted");
-    assert!(ce_pos < ts_pos && ts_pos < tc_pos, "unexpected wire order: {wire_names:?}");
+    let ce_pos = wire_names
+        .iter()
+        .position(|n| *n == "code_exec")
+        .expect("code_exec mounted");
+    let ts_pos = wire_names
+        .iter()
+        .position(|n| *n == "tool_search")
+        .expect("tool_search mounted");
+    let tc_pos = wire_names
+        .iter()
+        .position(|n| *n == "tool_call")
+        .expect("tool_call mounted");
+    assert!(
+        ce_pos < ts_pos && ts_pos < tc_pos,
+        "unexpected wire order: {wire_names:?}"
+    );
     assert!(
         !wire_names.iter().any(|n| n.starts_with("mcp__tracker__")),
         "35 MCP tools must NOT bloat wire tools: {wire_names:?}"
@@ -376,7 +394,10 @@ return { p0, version: cfg.version, note: noteRaw.trim() };
 
     let wire_tools_bytes = serde_json::to_string(&turn1["tools"]).unwrap().len();
     let total_raw_mcp_bytes = raw_mcp_bytes.load(Ordering::SeqCst);
-    assert!(total_raw_mcp_bytes > 100_000, "expected >100KB raw paginated MCP output");
+    assert!(
+        total_raw_mcp_bytes > 100_000,
+        "expected >100KB raw paginated MCP output"
+    );
     let mcp_context_reduction_pct =
         (1.0 - (tool_content.len() as f64 / total_raw_mcp_bytes as f64)) * 100.0;
     assert!(
@@ -421,7 +442,10 @@ async fn code_exec_full_agent_loop_mid_script_user_steer_handoff() {
                     "URGENT_STEER: stop reading files and switch to module B",
                 )
                 .unwrap();
-                assert_eq!(self.host.submit(InputKind::Steer, msg), InputAdmission::Accepted);
+                assert_eq!(
+                    self.host.submit(InputKind::Steer, msg),
+                    InputAdmission::Accepted
+                );
             }
             Box::pin(async move {
                 crate::chat::tool_output::from_mcp(
@@ -516,10 +540,7 @@ return collected;
     assert_eq!(result.tool_records[0].name, "code_exec");
     assert_eq!(result.tool_records[0].status, ToolCallStatus::Success);
     assert_eq!(
-        result.tool_records[0]
-            .structured_content
-            .as_ref()
-            .unwrap()["steerInterrupted"],
+        result.tool_records[0].structured_content.as_ref().unwrap()["steerInterrupted"],
         true
     );
     assert_eq!(result.tool_records[1].name, "user_steer");
@@ -538,14 +559,17 @@ return collected;
         .find(|m| m["role"] == "tool" && m["tool_call_id"] == "call_ce_steer")
         .expect("Turn 2 must contain code_exec tool result");
     let tool_text = tool_msg["content"].as_str().unwrap();
-    assert!(tool_text.contains("<sub_calls_ledger count=\"3\""), "{tool_text}");
+    assert!(
+        tool_text.contains("<sub_calls_ledger count=\"3\""),
+        "{tool_text}"
+    );
     assert!(tool_text.contains("steering message"), "{tool_text}");
 
     let steer_injected = messages.iter().any(|m| {
         m["role"] == "user"
-            && m["content"]
-                .as_str()
-                .is_some_and(|c| c.contains("URGENT_STEER: stop reading files and switch to module B"))
+            && m["content"].as_str().is_some_and(|c| {
+                c.contains("URGENT_STEER: stop reading files and switch to module B")
+            })
     });
     assert!(
         steer_injected,
@@ -663,7 +687,11 @@ return "done";
         started.elapsed()
     );
     assert_eq!(result.stream_outcome, "cancelled");
-    assert_eq!(server.captured_bodies().len(), 1, "must not start Turn 2 after cancel");
+    assert_eq!(
+        server.captured_bodies().len(),
+        1,
+        "must not start Turn 2 after cancel"
+    );
     assert_eq!(result.tool_records.len(), 1);
     let rec = &result.tool_records[0];
     assert_eq!(rec.name, "code_exec");
@@ -677,7 +705,10 @@ return "done";
         .as_ref()
         .expect("cancelled code_exec preserves structured_content");
     assert_eq!(sc["cancelled"], true);
-    assert_eq!(sc["touchedFiles"]["modified"], json!(["src/partial_loop.rs"]));
+    assert_eq!(
+        sc["touchedFiles"]["modified"],
+        json!(["src/partial_loop.rs"])
+    );
     let preview_or_api = rec.result_preview.as_deref().unwrap_or("");
     let has_ledger = preview_or_api.contains("<sub_calls_ledger")
         || result.api_messages.iter().any(|m| {

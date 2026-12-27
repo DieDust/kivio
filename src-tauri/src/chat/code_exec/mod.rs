@@ -325,7 +325,10 @@ fn check_conversation_rate_limit(conversation_id: &str) -> Result<(), String> {
     let mut map = CONVERSATION_SUBCALL_RATES.lock();
     if map.len() > MAX_RATE_LIMIT_BUCKETS && !map.contains_key(conversation_id) {
         map.retain(|_, q| {
-            while q.front().is_some_and(|t| now.duration_since(*t) >= RATE_LIMIT_WINDOW) {
+            while q
+                .front()
+                .is_some_and(|t| now.duration_since(*t) >= RATE_LIMIT_WINDOW)
+            {
                 q.pop_front();
             }
             !q.is_empty()
@@ -858,7 +861,10 @@ fn compact_one_line(raw: &str, max_chars: usize) -> String {
     if collapsed.chars().count() <= max_chars {
         collapsed
     } else {
-        let prefix: String = collapsed.chars().take(max_chars.saturating_sub(1)).collect();
+        let prefix: String = collapsed
+            .chars()
+            .take(max_chars.saturating_sub(1))
+            .collect();
         format!("{prefix}…")
     }
 }
@@ -1649,12 +1655,12 @@ async fn run_single_subcall(
         redactions,
     );
     let call_result = match prepared.timeout_ms {
-        Some(timeout_ms) => match tokio::time::timeout(Duration::from_millis(timeout_ms), exec_fut)
-            .await
-        {
-            Ok(res) => res,
-            Err(_) => Err(prepared.timeout_message.clone()),
-        },
+        Some(timeout_ms) => {
+            match tokio::time::timeout(Duration::from_millis(timeout_ms), exec_fut).await {
+                Ok(res) => res,
+                Err(_) => Err(prepared.timeout_message.clone()),
+            }
+        }
         None => exec_fut.await,
     };
 
@@ -2067,7 +2073,12 @@ fn handle_subcall_outcome(
             if touched_unbounded {
                 touched.unbounded = true;
             }
-            record_touched_files(touched, &outcome.tool, &outcome.args, structured_content.as_ref());
+            record_touched_files(
+                touched,
+                &outcome.tool,
+                &outcome.args,
+                structured_content.as_ref(),
+            );
             citations.ingest(&outcome.tool, structured_content.as_ref());
             for artifact in sub_artifacts {
                 if let Some(id) = &artifact.id {
@@ -2197,7 +2208,9 @@ fn send_vm_error(
         let payload = if let Some((prefix, rest)) = message.split_once(": ") {
             if !prefix.is_empty()
                 && prefix.ends_with("Error")
-                && prefix.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+                && prefix
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'_')
             {
                 json!({ "name": prefix, "message": rest })
             } else {
@@ -2315,8 +2328,8 @@ fn format_final_output(
                 }
                 Some(mut v) => {
                     redactions.redact_json(&mut v);
-                    let rendered = serde_json::to_string_pretty(&v)
-                        .unwrap_or_else(|_| v.to_string());
+                    let rendered =
+                        serde_json::to_string_pretty(&v).unwrap_or_else(|_| v.to_string());
                     parts.push(rendered);
                     if !logs.is_empty() {
                         parts.push(format!("[console]\n{logs}"));

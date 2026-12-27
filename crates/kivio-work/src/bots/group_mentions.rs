@@ -90,10 +90,7 @@ pub fn blank_unaddressed_spans(text: &str, include_code_and_blockquotes: bool) -
         let start = search_from + rel;
         let after_prefix = start + open_prefix.len();
         let next_byte = raw_lower_ascii.as_bytes().get(after_prefix).copied();
-        if !matches!(
-            next_byte,
-            Some(b'>' | b' ' | b'\t' | b'\r' | b'\n' | b'/')
-        ) {
+        if !matches!(next_byte, Some(b'>' | b' ' | b'\t' | b'\r' | b'\n' | b'/')) {
             search_from = after_prefix;
             continue;
         }
@@ -808,8 +805,12 @@ mod tests {
         .unwrap();
         assert_eq!(reach.target_bot_ids.len(), 4);
 
-        let handoffs =
-            extract_bot_reply_handoffs("@everyone @全体成员 @全体 大家都看下", &members, "bot_a", &[]);
+        let handoffs = extract_bot_reply_handoffs(
+            "@everyone @全体成员 @全体 大家都看下",
+            &members,
+            "bot_a",
+            &[],
+        );
         assert!(handoffs.is_empty());
     }
 
@@ -842,12 +843,9 @@ mod tests {
         );
 
         // `/compactNow` is not a compact command
-        let not_cmd = resolve_owner_post_reach(
-            "/compactNow",
-            &members,
-            &BotGroupReplyMode::Mentions,
-        )
-        .unwrap();
+        let not_cmd =
+            resolve_owner_post_reach("/compactNow", &members, &BotGroupReplyMode::Mentions)
+                .unwrap();
         assert_eq!(not_cmd.compact_command, None);
         assert!(not_cmd.target_bot_ids.is_empty());
     }

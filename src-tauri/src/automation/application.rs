@@ -403,8 +403,8 @@ fn resolve_target_peer_environment(
     else {
         return Ok(None);
     };
-    let parsed = uuid::Uuid::parse_str(trimmed)
-        .map_err(|_| format!("无效的目标设备 ID「{trimmed}」"))?;
+    let parsed =
+        uuid::Uuid::parse_str(trimmed).map_err(|_| format!("无效的目标设备 ID「{trimmed}」"))?;
     if let Ok(svc) = crate::peer_handoff::ensure_service(app) {
         if svc.store().environment_id() == parsed {
             return Ok(None);
@@ -439,8 +439,7 @@ async fn run_remote_bot_node(
     })?;
     if !crate::bots::remote::eligible(&link) {
         let now_ms = chrono::Utc::now().timestamp_millis();
-        if crate::peer_handoff::parse_rfc3339_ms(&link.expires_at).is_none_or(|exp| exp <= now_ms)
-        {
+        if crate::peer_handoff::parse_rfc3339_ms(&link.expires_at).is_none_or(|exp| exp <= now_ms) {
             return Err(format!(
                 "无法跨设备调用数字员工：与设备「{}」的持久连接已过期，请重新打开多设备工作台或设置完成同步。",
                 link.label
@@ -452,11 +451,8 @@ async fn run_remote_bot_node(
         ));
     }
 
-    let request_id = crate::bots::remote::digest(&[
-        &request.automation_id,
-        &request.run_id,
-        &request.node_id,
-    ]);
+    let request_id =
+        crate::bots::remote::digest(&[&request.automation_id, &request.run_id, &request.node_id]);
     let sender = LinkedSenderThread {
         environment_id: store.environment_id().to_string(),
         thread_id: format!("auto:{}:{}", request.automation_id, request.run_id),

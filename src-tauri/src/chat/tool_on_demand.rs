@@ -335,11 +335,8 @@ fn compact_ts_type(schema: &Value, depth: usize) -> String {
     }
     if let Some(enum_values) = schema.get("enum").and_then(Value::as_array) {
         if !enum_values.is_empty() {
-            let mut items: Vec<String> = enum_values
-                .iter()
-                .take(6)
-                .map(|v| v.to_string())
-                .collect();
+            let mut items: Vec<String> =
+                enum_values.iter().take(6).map(|v| v.to_string()).collect();
             if enum_values.len() > 6 {
                 items.push("...".to_string());
             }
@@ -405,10 +402,7 @@ fn compact_ts_type(schema: &Value, depth: usize) -> String {
 
 fn format_compact_object_type(schema: &Value, depth: usize) -> String {
     let Some(props) = schema.get("properties").and_then(Value::as_object) else {
-        if let Some(additional) = schema
-            .get("additionalProperties")
-            .filter(|v| v.is_object())
-        {
+        if let Some(additional) = schema.get("additionalProperties").filter(|v| v.is_object()) {
             return format!("Record<string, {}>", compact_ts_type(additional, depth + 1));
         }
         return "Record<string, any>".to_string();
@@ -455,7 +449,10 @@ fn concise_description(description: &str, max_chars: usize) -> String {
     if collapsed.chars().count() <= max_chars {
         collapsed
     } else {
-        let head: String = collapsed.chars().take(max_chars.saturating_sub(1)).collect();
+        let head: String = collapsed
+            .chars()
+            .take(max_chars.saturating_sub(1))
+            .collect();
         format!("{head}…")
     }
 }
@@ -548,11 +545,7 @@ pub(crate) fn search(tools: &[ChatToolDefinition], query: &str) -> String {
 /// Filtered tool search supporting single queries, comma/semicolon-separated batch
 /// queries, and space-separated multi-tool/multi-keyword queries with compact
 /// TypeScript-style parameter signatures.
-pub(crate) fn search_callable<F>(
-    tools: &[ChatToolDefinition],
-    query: &str,
-    mut filter: F,
-) -> String
+pub(crate) fn search_callable<F>(tools: &[ChatToolDefinition], query: &str, mut filter: F) -> String
 where
     F: FnMut(&ChatToolDefinition) -> bool,
 {

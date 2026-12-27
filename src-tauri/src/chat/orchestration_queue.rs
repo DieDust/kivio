@@ -23,6 +23,7 @@ const MAX_PENDING_PER_THREAD: usize = 16;
 const MAX_HISTORY_PER_THREAD: usize = 32;
 const MAX_RECORDS: usize = 512;
 const MAX_TEXT_BYTES: usize = 16 * 1024;
+pub(crate) const PEER_SUBMISSION_MAX_BYTES: usize = 96 * 1024;
 const MAX_RESPONSE_BYTES: usize = 32 * 1024;
 const MAX_ERROR_BYTES: usize = 2048;
 const MAX_REQUEST_ID_BYTES: usize = 128;
@@ -2057,7 +2058,7 @@ impl OrchestrationQueue {
     // and its answer. Never widen the limit for user-supplied request IDs.
     pub(crate) fn validate_peer_submission(text: &str, message_id: &str) -> Result<(), String> {
         if crate::bots::remote::is_remote_message(message_id) {
-            validate_text_limit(text, 96 * 1024)
+            validate_text_limit(text, PEER_SUBMISSION_MAX_BYTES)
         } else {
             validate_text(text)
         }
@@ -6054,7 +6055,9 @@ pub(crate) mod tests {
     fn delegation_refs_cover_followup_turns_and_claim_rejection_settles_failed() {
         let dir = tempfile::tempdir().unwrap();
         let queue = OrchestrationQueue::load(dir.path()).unwrap();
-        queue.register_thread("parent_home", "child_thread_1").unwrap();
+        queue
+            .register_thread("parent_home", "child_thread_1")
+            .unwrap();
 
         let (turn1, _) = queue
             .save_with_inputs(

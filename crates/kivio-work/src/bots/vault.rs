@@ -313,7 +313,8 @@ impl VaultRedactions {
         }
         if value.chars().take(6).count() < 6 {
             if include_short_raw {
-                self.patterns.push((value.as_bytes().to_vec(), marker.to_vec()));
+                self.patterns
+                    .push((value.as_bytes().to_vec(), marker.to_vec()));
             }
             return;
         }
@@ -384,7 +385,8 @@ impl VaultRedactions {
         let mut ac_patterns: Vec<&[u8]> = Vec::with_capacity(self.patterns.len() + 4);
         let mut ac_replacements: Vec<Vec<u8>> = Vec::with_capacity(self.patterns.len() + 4);
         for (_, marker) in &self.patterns {
-            if (marker.starts_with(b"[REDACTED:KIVIO_SECRET_") || marker.as_slice() == b"[redacted]")
+            if (marker.starts_with(b"[REDACTED:KIVIO_SECRET_")
+                || marker.as_slice() == b"[redacted]")
                 && seen_markers.insert(marker.as_slice())
             {
                 ac_patterns.push(marker.as_slice());

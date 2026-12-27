@@ -2459,11 +2459,11 @@ mod tests {
         assert!(settings_security_changed(&base, &code_mode_off));
         assert!(settings_security_changed(&code_mode_off, &base));
         for weak_tier in [SessionTier::SessionBasic, SessionTier::Scoped] {
-            let err = validate_settings_change(&base, &code_mode_off, weak_tier, &data_root)
-                .unwrap_err();
+            let err =
+                validate_settings_change(&base, &code_mode_off, weak_tier, &data_root).unwrap_err();
             assert_eq!(err.code, Some(PolicyErrorCode::RequiresFullDevice));
-            let err = validate_settings_change(&code_mode_off, &base, weak_tier, &data_root)
-                .unwrap_err();
+            let err =
+                validate_settings_change(&code_mode_off, &base, weak_tier, &data_root).unwrap_err();
             assert_eq!(err.code, Some(PolicyErrorCode::RequiresFullDevice));
         }
         for privileged_tier in [SessionTier::OwnerFullDevice, SessionTier::LocalAdmin] {

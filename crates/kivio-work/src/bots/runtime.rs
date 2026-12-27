@@ -825,8 +825,12 @@ mod tests {
     #[test]
     fn formats_registered_projects_block_and_tracks_snapshot_diffs() {
         assert!(format_registered_projects_block(&[]).is_none());
-        assert!(format_registered_projects_block(&[("   ".into(), "Ignored".into(), "/tmp".into())])
-            .is_none());
+        assert!(format_registered_projects_block(&[(
+            "   ".into(),
+            "Ignored".into(),
+            "/tmp".into()
+        )])
+        .is_none());
 
         let block = format_registered_projects_block(&[
             ("proj_1".into(), "Kivio".into(), "C:/Work/Kivio".into()),

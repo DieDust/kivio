@@ -1364,7 +1364,10 @@ mod tests {
         let runtime = CapturePrompt(std::sync::Mutex::new(None));
         let history = vec![
             RuntimeMessage::from("first user question ".repeat(600)),
-            RuntimeMessage::text(ModelRole::Assistant, "first assistant answer ".repeat(1_300)),
+            RuntimeMessage::text(
+                ModelRole::Assistant,
+                "first assistant answer ".repeat(1_300),
+            ),
             RuntimeMessage::from("second user question"),
             RuntimeMessage::text(ModelRole::Assistant, "second assistant answer"),
         ];

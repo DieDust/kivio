@@ -889,9 +889,8 @@ pub async fn race_matching_peer_urls(
             .map(|(matched, _)| matched);
     }
 
-    let mut direct_race = futures::future::select_ok(
-        direct_urls.into_iter().map(make_probe).collect::<Vec<_>>(),
-    );
+    let mut direct_race =
+        futures::future::select_ok(direct_urls.into_iter().map(make_probe).collect::<Vec<_>>());
     tokio::select! {
         biased;
         res = &mut direct_race => {
@@ -910,9 +909,8 @@ pub async fn race_matching_peer_urls(
     }
 
     // Direct routes are still pending past head start; launch tunnel fallback concurrently.
-    let mut tunnel_race = futures::future::select_ok(
-        tunnel_urls.into_iter().map(make_probe).collect::<Vec<_>>(),
-    );
+    let mut tunnel_race =
+        futures::future::select_ok(tunnel_urls.into_iter().map(make_probe).collect::<Vec<_>>());
     tokio::select! {
         biased;
         direct_res = &mut direct_race => {

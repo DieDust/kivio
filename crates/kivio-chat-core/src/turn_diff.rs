@@ -1151,7 +1151,10 @@ fn extract_explicit_tool_paths(
     if is_code_exec_call(tool, structured) {
         // Inspect `touchedFiles` even on Error / Cancelled because earlier sub-calls inside
         // the script may already have mutated workspace files before the script aborted.
-        if matches!(tool.status, ToolCallStatus::Pending | ToolCallStatus::Skipped) {
+        if matches!(
+            tool.status,
+            ToolCallStatus::Pending | ToolCallStatus::Skipped
+        ) {
             return out;
         }
         if let Some(modified) = structured
@@ -1274,7 +1277,10 @@ pub(crate) fn classify_turn_mutation_scope(
         }
         let structured = call.structured_content.as_ref().and_then(Value::as_object);
         if is_code_exec_call(call, structured) {
-            if matches!(call.status, ToolCallStatus::Pending | ToolCallStatus::Skipped) {
+            if matches!(
+                call.status,
+                ToolCallStatus::Pending | ToolCallStatus::Skipped
+            ) {
                 continue;
             }
             let Some(touched) = structured
@@ -3211,10 +3217,21 @@ mod tests {
             ToolCallStatus::Cancelled,
         ] {
             let baseline = capture_baseline_sync("conv-ce", repo.path(), false).unwrap();
-            fs::write(repo.path().join("edited.rs"), format!("fn v_{status:?}() {{}}\n")).unwrap();
-            fs::write(repo.path().join("unrelated.rs"), format!("fn other_{status:?}() {{}}\n")).unwrap();
+            fs::write(
+                repo.path().join("edited.rs"),
+                format!("fn v_{status:?}() {{}}\n"),
+            )
+            .unwrap();
+            fs::write(
+                repo.path().join("unrelated.rs"),
+                format!("fn other_{status:?}() {{}}\n"),
+            )
+            .unwrap();
 
-            let mut ce = make_tool("code_exec", serde_json::json!({ "code": "await tools.edit(...)" }));
+            let mut ce = make_tool(
+                "code_exec",
+                serde_json::json!({ "code": "await tools.edit(...)" }),
+            );
             ce.status = status.clone();
             ce.structured_content = Some(serde_json::json!({
                 "type": "code_exec",
@@ -3246,7 +3263,10 @@ mod tests {
             ToolCallStatus::Error,
             ToolCallStatus::Cancelled,
         ] {
-            let mut ce = make_tool("code_exec", serde_json::json!({ "code": "await tools.bash(...)" }));
+            let mut ce = make_tool(
+                "code_exec",
+                serde_json::json!({ "code": "await tools.bash(...)" }),
+            );
             ce.status = status.clone();
             ce.structured_content = Some(serde_json::json!({
                 "type": "code_exec",

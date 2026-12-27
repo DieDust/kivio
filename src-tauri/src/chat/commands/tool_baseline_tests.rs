@@ -276,7 +276,12 @@ fn default_tool_list_baseline() {
         settings.chat_tools.tools_on_demand = enabled;
         let agent_goal: Vec<&str> = AGENT_TOOLS.iter().chain(GOAL_TOOLS).copied().collect();
         for (label, tools, base_expected, include_code_exec) in [
-            ("agent", main_tools(&settings, Mode::Agent), AGENT_TOOLS, true),
+            (
+                "agent",
+                main_tools(&settings, Mode::Agent),
+                AGENT_TOOLS,
+                true,
+            ),
             (
                 "agent+goal",
                 main_tools(&settings, Mode::AgentGoal),
