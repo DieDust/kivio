@@ -317,9 +317,27 @@ html[data-focus-source="keyboard"] .kv-agent-picker__agent:focus-visible {
   cursor: inherit;
 }
 
-html[data-focus-source="keyboard"] .kv-effort__dot:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+/* Focus belongs to the mark, not the larger transparent hit area. */
+.kv-effort__dot:focus {
+  outline: none;
+}
+
+html[data-focus-source="keyboard"] .kv-effort__dot:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--effort-ink, var(--accent));
+}
+
+@media (forced-colors: active) {
+  html[data-focus-source="keyboard"] .kv-effort__dot:focus-visible::after {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
 }
 
 .kv-effort__knob {
