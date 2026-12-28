@@ -2214,7 +2214,7 @@ function UserMessageTextBubble({
   const collapsible = visibleText.length > 600 || visibleText.split('\n').length > 8
   const hasAnchorLinks = displayText.includes('](#')
   return (
-    <div className="chat-user-bubble min-w-0 max-w-full rounded-[20px] px-4 py-2.5 text-neutral-900">
+    <div className="chat-user-bubble min-w-0 max-w-full text-neutral-900">
       <div id={bodyId} className={`chat-user-message-text whitespace-pre-wrap [overflow-wrap:anywhere] text-[15px] leading-relaxed${collapsible && !expanded ? ' is-collapsed' : ''}`}>
         {hasAnchorLinks
           ? displayText.split(/(\[[^\]\n]+\]\(#[^\s)]+\))/g).map((part, index) => {
@@ -3041,7 +3041,7 @@ function MessageBubbleComponent({
               {replyModelTags.map((tag, index) => (
                 <span
                   key={`${tag.model}-${index}`}
-                  className="chat-user-bubble inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-neutral-500"
+                  className="inline-flex select-text items-center gap-1 rounded-full bg-[var(--theme-surface-hover)] px-2 py-0.5 text-[11px] font-medium text-neutral-500"
                   title={tag.providerId ? `${tag.model} | ${tag.providerId}` : (tag.model ?? '')}
                 >
                   {tag.model && <ModelIcon model={tag.model} size={12} />}

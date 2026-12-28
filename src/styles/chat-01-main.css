@@ -201,6 +201,9 @@
    亮色只差 1.6% 且冷暖相反，暗色 #262626 vs #262629 几乎同色 —— 气泡直接读不出来。
    跟卡片-外壳那 ~2% 的「同一张纸」原则不同：气泡是小面积前景块，要的是能一眼框出边界。 */
 .chat-user-bubble {
+  padding: 8px 14px;
+  /* 短句保留直边，多行消息的圆角不随内容无限增大。 */
+  border-radius: min(22px, 33.333%);
   background: var(--theme-surface-hover);
 }
 

@@ -1210,8 +1210,12 @@ describe('MessageBubble 多模型所发模型标签（R8）', () => {
         ]}
       />,
     )
-    expect(screen.getByText('@deepseek-chat')).toBeInTheDocument()
-    expect(screen.getByText('@qwen-max')).toBeInTheDocument()
+    expect(screen.getByText('比较这几个模型').closest('.chat-user-bubble')).toBeInTheDocument()
+    for (const label of ['@deepseek-chat', '@qwen-max']) {
+      const tag = screen.getByText(label)
+      expect(tag.closest('.chat-user-bubble')).toBeNull()
+      expect(tag.closest('.rounded-full')).toBeInTheDocument()
+    }
   })
 
   it('单模型 / 缺省时不渲染标签行（无回归）', () => {
