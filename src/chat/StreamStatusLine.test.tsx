@@ -107,7 +107,7 @@ describe('StreamStatusLine', () => {
     expect(screen.queryByText(/tokens\/s/)).toBeNull()
     patchSnapshot({ content: '字'.repeat(8), reasoning: '想想' })
     act(() => { vi.advanceTimersByTime(1000) })
-    expect(screen.getByText(/10 tokens ·/)).toBeVisible()
+    expect(screen.getByText('1s · 10 tokens')).toBeVisible()
     expect(screen.getByText('~10 tokens/sec')).toBeVisible()
     act(() => { vi.advanceTimersByTime(2250) })
     expect(screen.getByText('~0 tokens/sec')).toBeVisible()
