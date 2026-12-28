@@ -328,39 +328,80 @@
 .chat-dock-shell {
   position: relative;
   z-index: 2;
+}
+
+/* 标题栏的色块和分隔线与下方抽屉共用一条轨迹，包括中途反向。 */
+.chat-sidebar-shell,
+.chat-titlebar-panel-bg--sidebar {
+  --panel-exit: -100%;
+  --panel-gap: inset(0 -100% 0 0);
+  --panel-fill: var(--chat-sidebar-width, 240px);
+  width: var(--chat-sidebar-width, 240px);
+  border-right: 1px solid var(--theme-surface-border);
+}
+
+.chat-dock-shell,
+.chat-titlebar-panel-bg--dock {
+  --panel-exit: 100%;
+  --panel-gap: inset(0 0 0 -100%);
+  --panel-fill: calc(-1 * var(--chat-dock-width, 360px));
+  width: var(--chat-dock-width, 360px);
+  border-left: 1px solid var(--theme-surface-border);
+}
+
+.chat-sidebar-shell,
+.chat-dock-shell,
+.chat-titlebar-panel-bg {
+  margin: 0;
   transition:
     transform var(--kv-dur-slow) var(--kv-ease-standard),
+    clip-path var(--kv-dur-slow) var(--kv-ease-standard),
     visibility 0s linear var(--panel-hide-delay, 0s),
     background-color var(--chat-panel-color-duration, 0s) var(--kv-ease-out),
     border-color var(--chat-panel-color-duration, 0s) var(--kv-ease-out);
 }
 
 .chat-sidebar-shell.is-collapsed,
-.chat-dock-shell.is-collapsed {
+.chat-dock-shell.is-collapsed,
+.chat-titlebar-panel-bg:not(.is-visible) {
   --panel-hide-delay: var(--kv-dur-slow);
   position: absolute;
   top: 0;
   bottom: 0;
+  transform: translateX(var(--panel-exit));
   visibility: hidden;
   pointer-events: none;
 }
 
+.chat-sidebar-shell.is-collapsed,
+.chat-titlebar-panel-bg--sidebar {
+  left: 0;
+}
+
+.chat-dock-shell.is-collapsed,
+.chat-titlebar-panel-bg--dock {
+  right: 0;
+}
+
+/* 原生材质的窗口底是透明的。展开时主区已让出整列，用无模糊的阅读底色补齐
+   抽屉后缘到主区之间的空隙。反向裁切量与位移相等，到位后不覆盖主区。
+   收起时主区已铺满，不加底色。只移动合成层，拖宽时不插值像素宽度。 */
+.chat-window-host--native-effect :is(.chat-sidebar-shell, .chat-dock-shell, .chat-titlebar-panel-bg) {
+  clip-path: inset(0);
+  box-shadow: var(--panel-fill) 0 var(--theme-surface);
+}
+
+.chat-window-host--native-effect :is(.chat-sidebar-shell.is-collapsed, .chat-dock-shell.is-collapsed, .chat-titlebar-panel-bg:not(.is-visible)) {
+  clip-path: var(--panel-gap);
+  box-shadow: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .chat-sidebar-shell.is-collapsed,
-  .chat-dock-shell.is-collapsed {
+  .chat-dock-shell.is-collapsed,
+  .chat-titlebar-panel-bg:not(.is-visible) {
     --panel-hide-delay: 0s;
   }
-}
-
-.chat-sidebar-shell {
-  width: var(--chat-sidebar-width, 240px);
-  border-right: 1px solid var(--theme-surface-border);
-  margin: 0;
-}
-
-.chat-sidebar-shell.is-collapsed {
-  left: 0;
-  transform: translateX(-100%);
 }
 
 /* 右缘拖拽手柄：6px 命中区，hover / 拖动时才露出细线，避免常驻一条分割线。 */
@@ -409,18 +450,6 @@
 .chat-sidebar-shell.is-collapsed.is-settings-cover,
 .chat-sidebar-shell.is-settings-uncover {
   transition: none;
-}
-
-.chat-dock-shell {
-  /* 宽度由内联 CSS 变量 --chat-dock-width 驱动（拖拽时 rAF 直写，不经 React）。 */
-  width: var(--chat-dock-width, 360px);
-  border-left: 1px solid var(--theme-surface-border);
-  margin: 0;
-}
-
-.chat-dock-shell.is-collapsed {
-  right: 0;
-  transform: translateX(100%);
 }
 
 /* 工作区菜单挂在 portal 内，沿自己的右边缘开合，避免滑到相邻 Dock 上。 */
