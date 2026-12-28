@@ -336,7 +336,7 @@ function SidebarUserFooter({
     >
       <div
         ref={rowRef}
-        className={`flex w-full items-center gap-1 rounded-lg px-1.5 py-1 transition-colors ${
+        className={`flex w-full items-center gap-1 rounded-[var(--kv-sidebar-radius)] px-1.5 py-1 transition-colors ${
           menuRect || settingsActive
             ? 'bg-neutral-900/[0.06]'
             : 'hover:bg-neutral-900/[0.04]'
@@ -469,7 +469,7 @@ function ExtensionsNav({
       <button
         type="button"
         onClick={() => setExpanded((open) => !open)}
-        className={`kv-nav-motion group flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-[13px] font-medium transition-colors ${
+        className={`kv-nav-motion group flex w-full items-center gap-2.5 rounded-[var(--kv-sidebar-radius)] px-3 py-1.5 text-left text-[13px] font-medium transition-colors ${
           highlighted
             ? 'bg-neutral-900/[0.06] text-neutral-900'
             : 'text-neutral-800 hover:bg-neutral-900/[0.04]'
@@ -498,7 +498,7 @@ function ExtensionsNav({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectItem(item.id)}
-                className={`kv-nav-motion flex items-center gap-2 rounded-md py-1.5 pl-2 pr-1 text-left text-[13px] transition-colors ${
+                className={`kv-nav-motion flex items-center gap-2 rounded-[var(--kv-sidebar-radius)] py-1.5 pl-2 pr-1 text-left text-[13px] transition-colors ${
                   active
                     ? 'font-medium text-neutral-900'
                     : 'text-neutral-700 hover:bg-neutral-900/[0.04] hover:text-neutral-900'
@@ -1952,7 +1952,7 @@ export const Sidebar = memo(function Sidebar({
                         setActiveTab(tab)
                         rememberSidebarTab(tab)
                       }}
-                      className={`shrink-0 rounded-md px-1 py-0.5 transition-colors ${
+                      className={`shrink-0 rounded-[var(--kv-sidebar-radius)] px-1 py-0.5 transition-colors ${
                         activeTab === tab
                           ? 'text-neutral-900'
                           : 'text-neutral-400 hover:text-neutral-600 dark:text-neutral-500'
@@ -2107,7 +2107,7 @@ export const Sidebar = memo(function Sidebar({
                       >
                         <div
                           onPointerDown={(e) => projectDrag.startDrag(e, project.id)}
-                          className={`kv-sidebar-group-row group relative flex min-w-0 items-center rounded-lg ${
+                          className={`kv-sidebar-group-row group relative flex min-w-0 items-center ${
                             active
                               ? 'is-active bg-[var(--theme-surface-active)]'
                               : 'hover:bg-[var(--theme-surface-hover)]'
@@ -2254,7 +2254,7 @@ export const Sidebar = memo(function Sidebar({
                         >
                           <div
                             onPointerDown={(e) => setDrag.startDrag(e, set.id)}
-                            className={`kv-sidebar-group-row group relative flex min-w-0 items-center rounded-lg ${
+                            className={`kv-sidebar-group-row group relative flex min-w-0 items-center ${
                               active
                                 ? 'is-active bg-[var(--theme-surface-active)]'
                                 : 'hover:bg-[var(--theme-surface-hover)]'

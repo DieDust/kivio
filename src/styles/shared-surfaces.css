@@ -520,7 +520,7 @@ html[data-focus-source="pointer"] :focus-visible:not(
   min-width: 0;
   padding: 6px 12px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--kv-sidebar-radius);
   background: transparent;
   color: var(--color-neutral-800);
   text-align: left;

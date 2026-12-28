@@ -1209,7 +1209,7 @@ export const SidebarBotsSection = memo(function SidebarBotsSection({
                           anchor: { left: e.clientX, top: e.clientY },
                         })
                       }}
-                      className={`kv-sidebar-group-row kv-bot-sidebar-row group flex min-w-0 items-center rounded-lg ${
+                      className={`kv-sidebar-group-row kv-bot-sidebar-row group flex min-w-0 items-center ${
                         isMainGroupActive ? 'is-active' : isGroupThreadActive ? 'is-topic-active' : ''
                       }${groupMenuState?.groupId === group.id ? ' is-menu-open' : ''}`}
                     >
@@ -1363,7 +1363,7 @@ export const SidebarBotsSection = memo(function SidebarBotsSection({
                                   key={t.id}
                                   type="button"
                                   onClick={() => setHash(botGroupHash(group.id, t.id))}
-                                  className={`kv-sidebar-group-row flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[12.5px] ${
+                                  className={`kv-sidebar-group-row flex h-7 w-full items-center gap-2 px-2 text-left text-[12.5px] ${
                                     activeThread
                                       ? 'is-active font-medium text-[var(--text)]'
                                       : 'text-[var(--text-muted)] hover:text-[var(--text)]'
@@ -1423,7 +1423,7 @@ export const SidebarBotsSection = memo(function SidebarBotsSection({
                                 anchor: { left: e.clientX, top: e.clientY },
                               })
                             }}
-                            className={`kv-sidebar-group-row flex h-8 items-center gap-2 rounded-lg pl-2 pr-1 text-[12.5px] opacity-80 hover:opacity-100 ${
+                            className={`kv-sidebar-group-row flex h-8 items-center gap-2 pl-2 pr-1 text-[12.5px] opacity-80 hover:opacity-100 ${
                               isActive ? 'is-active' : ''
                             }`}
                           >
@@ -1537,7 +1537,7 @@ export const SidebarBotsSection = memo(function SidebarBotsSection({
                           anchor: { left: e.clientX, top: e.clientY },
                         })
                       }}
-                      className={`kv-sidebar-group-row kv-bot-sidebar-row group flex min-w-0 items-center rounded-lg ${
+                      className={`kv-sidebar-group-row kv-bot-sidebar-row group flex min-w-0 items-center ${
                         isHomeActive ? 'is-active' : isTopicActive ? 'is-topic-active' : ''
                       }${menuState?.key === row.key ? ' is-menu-open' : ''}`}
                     >

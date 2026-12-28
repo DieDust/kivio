@@ -1760,18 +1760,30 @@ button.chat-composer-status-item:hover {
 /* 侧栏会话行：标题保持常规字重 + 次级文字色；悬停是很淡的洗色，选中更深一档并提到主文字色，不加粗标题。 */
 .kv-conv-row {
   --kv-row-bg: var(--theme-surface-soft);
+  isolation: isolate;
+  border-radius: var(--kv-sidebar-radius);
   color: color-mix(in srgb, var(--text) 72%, var(--text-muted));
-  transition: background-color var(--kv-dur-fast) var(--kv-ease-out),
-    color var(--kv-dur-fast) var(--kv-ease-out);
+  transition: color var(--kv-dur-fast) var(--kv-ease-out);
+}
+/* 只内收底色，保留原行高、点击范围和拖放位置。 */
+.kv-conv-row::before {
+  content: '';
+  position: absolute;
+  inset: 1px 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background-color: var(--kv-conv-highlight, transparent);
+  transition: background-color var(--kv-dur-fast) var(--kv-ease-out);
 }
 .kv-conv-row:hover {
   --kv-row-bg: color-mix(in srgb, var(--text) 4%, var(--theme-surface-soft));
-  background-color: color-mix(in srgb, var(--text) 4%, transparent);
+  --kv-conv-highlight: color-mix(in srgb, var(--text) 4%, transparent);
   color: var(--text);
 }
 .kv-conv-row.is-active {
   --kv-row-bg: color-mix(in srgb, var(--text) 8%, var(--theme-surface-soft));
-  background-color: color-mix(in srgb, var(--text) 8%, transparent);
+  --kv-conv-highlight: color-mix(in srgb, var(--text) 8%, transparent);
   color: var(--text);
 }
 
@@ -2139,6 +2151,7 @@ button.chat-composer-status-item:hover {
 }
 
 .kv-sidebar-group-row {
+  border-radius: var(--kv-sidebar-radius);
   --kv-row-bg: var(--theme-surface-soft);
 }
 .kv-sidebar-group-row:hover {

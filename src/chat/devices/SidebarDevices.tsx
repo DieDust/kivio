@@ -61,7 +61,7 @@ export function DeviceThreadLink({ row, navigate, lang, nested, cardLayout, acti
     <button type="button" disabled={!host.ready} {...editorIntent(host.environmentId)}
       title={cardLayout ? undefined : host.label} aria-description={cardLayout ? undefined : host.label}
       aria-current={active ? 'page' : undefined}
-      className={`relative flex w-full min-w-0 items-center rounded-lg text-left text-[13px] disabled:opacity-50 ${layout}${active ? ' is-active' : ' hover:bg-[var(--theme-surface-hover)]'}`}
+      className={`relative flex w-full min-w-0 items-center text-left text-[13px] disabled:opacity-50 ${layout}${active ? ' is-active' : ''}`}
       onClick={() => navigate({ kind: 'conversation', environmentId: host.environmentId, id: thread.id })}>
       <span aria-hidden="true" className={`pointer-events-none absolute left-1.5 flex h-5 w-[18px] items-center justify-center ${cardLayout ? 'top-2' : 'top-1/2 -translate-y-1/2'}`}>
         <span
@@ -171,7 +171,7 @@ export function DeviceGroups({
     ) : null
     return (
       <div key={key} className="min-w-0">
-        <div className="kv-sidebar-group-row flex min-w-0 items-center rounded-lg hover:bg-[var(--theme-surface-hover)]">
+        <div className="kv-sidebar-group-row flex min-w-0 items-center hover:bg-[var(--theme-surface-hover)]">
           {children.length > 0 && (
             <button
               type="button"
