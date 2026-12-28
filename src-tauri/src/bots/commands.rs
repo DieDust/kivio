@@ -326,6 +326,30 @@ pub async fn bots_create(
 }
 
 #[cfg_attr(feature = "desktop", tauri::command)]
+pub async fn bots_import_discover(
+    custom_dir: Option<String>,
+) -> Result<super::import::BotImportDiscoverResult, String> {
+    crate::host::async_runtime::spawn_blocking(move || {
+        let dir = custom_dir
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(std::path::PathBuf::from);
+        super::import::discover_importable_bots(dir.as_deref())
+    })
+    .await
+    .map_err(|e| format!("扫描本机 Bot 失败: {e}"))?
+}
+
+#[cfg_attr(feature = "desktop", tauri::command)]
+pub async fn bots_import_execute(
+    app: AppHandle,
+    input: super::import::BotImportExecuteInput,
+) -> Result<serde_json::Value, String> {
+    super::import_bot_and_home_chat(&app, input).await
+}
+
+#[cfg_attr(feature = "desktop", tauri::command)]
 pub async fn bots_open_home_chat(
     app: AppHandle,
     bot_id: String,

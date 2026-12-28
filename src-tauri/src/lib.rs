@@ -952,6 +952,8 @@ pub fn run() {
             bots::commands::bot_dm_rebind,
             bots::commands::bots_list_templates,
             bots::commands::bots_create,
+            bots::commands::bots_import_discover,
+            bots::commands::bots_import_execute,
             bots::commands::bots_open_home_chat,
             bots::commands::bots_new_home_chat,
             bots::commands::bots_create_topic_chat,

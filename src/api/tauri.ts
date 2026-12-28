@@ -43,6 +43,9 @@ import type {
   BotConversationRef,
   BotCreatedResult,
   BotCreateInput,
+  BotImportDiscoverResult,
+  BotImportExecuteInput,
+  BotImportExecuteResult,
   BotGroupCreateInput,
   BotGroupMemoryDocument,
   BotGroupMessage,
@@ -3013,6 +3016,12 @@ export const api = {
     on<string>('bot-group-room-changed', listener),
   botsListTemplates: () => invokeEntity<BotTemplate[]>('bots_list_templates'),
   botsCreate: (input: BotCreateInput) => invokeEntity<BotCreatedResult>('bots_create', { input }),
+  botsImportDiscover: (customDir?: string | null) =>
+    invokeLocalHost<BotImportDiscoverResult>('bots_import_discover', {
+      customDir: customDir ?? null,
+    }),
+  botsImportExecute: (input: BotImportExecuteInput) =>
+    invokeLocalHost<BotImportExecuteResult>('bots_import_execute', { input }),
   botsOpenHomeChat: (botId: string) =>
     invokeEntity<{ conversation: BotConversationRef }>('bots_open_home_chat', { botId }),
   botsNewHomeChat: (botId: string) =>

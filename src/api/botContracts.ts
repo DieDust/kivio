@@ -1160,3 +1160,73 @@ export interface BotCreatedResult {
   homeConversation: BotConversationRef
 }
 
+export type BotImportSourceKind = 'orca' | 'hermes' | 'openBot' | 'openClaw' | 'customFolder'
+
+export interface ImportableBotSkill {
+  id: string
+  name: string
+  description: string
+  sourcePath: string
+  bundled: boolean
+  fileCount: number
+}
+
+export interface ImportableBotSchedule {
+  id: string
+  name: string
+  prompt: string
+  schedule: ScheduleRule
+  scheduleDisplay: string
+  originalEnabled: boolean
+  precheckWarning?: string | null
+}
+
+export interface ImportableBotCandidate {
+  candidateId: string
+  source: BotImportSourceKind
+  sourceLabel: string
+  sourcePath: string
+  name: string
+  summary?: string | null
+  suggestedAgentCli?: string | null
+  suggestedColor?: string | null
+  hasSoul: boolean
+  soulMarkdown: string
+  hasMemory: boolean
+  memoryFactCount: number
+  memoryMarkdown: string
+  memorySubdirPath?: string | null
+  memorySubdirFiles: number
+  skills: ImportableBotSkill[]
+  schedules: ImportableBotSchedule[]
+  warnings: string[]
+}
+
+export interface BotImportDiscoverResult {
+  candidates: ImportableBotCandidate[]
+  scannedSources: string[]
+}
+
+export interface BotImportExecuteInput {
+  candidateId: string
+  source: BotImportSourceKind
+  sourcePath: string
+  name: string
+  avatar?: BotAvatar | null
+  color?: string | null
+  runtime?: BotRuntimeSelection | null
+  includeSoul: boolean
+  soulOverride?: string | null
+  includeMemory: boolean
+  selectedSkillIds: string[]
+  selectedScheduleIds: string[]
+}
+
+export interface BotImportExecuteResult {
+  bot: BotSummary
+  homeConversation: BotConversationRef
+  importedSkills: number
+  importedMemoryFiles: number
+  importedSchedules: number
+  warnings: string[]
+}

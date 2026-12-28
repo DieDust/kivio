@@ -5,6 +5,7 @@ pub mod direct;
 pub mod group_mentions;
 pub mod group_packet;
 pub mod group_rooms;
+pub mod import;
 pub mod items;
 pub mod memory;
 pub mod peer;

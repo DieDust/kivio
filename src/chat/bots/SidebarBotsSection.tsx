@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import {
   Archive,
   ArchiveRestore,
-  Bot,
+  ArrowDownToLine,
   Brain,
   ChevronDown,
   ChevronRight,
@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import { api } from '../../api/tauri'
 import { isBotGroupSeatConversationId, type BotCreatedResult, type BotGroupRoom, type BotSummary } from '../../api/botContracts'
+import { safeIsTauriRuntime } from '../../api/environmentContracts'
 import { IconButton } from '../../components/Button'
 import { notifyError } from '../../components/appNoticeStore'
 import type { Lang } from '../../components/i18n'
@@ -50,6 +51,7 @@ import { botGroupHash, getRouteBotGroup, setHash } from '../chatRoutes'
 import { BotAvatar } from './BotAvatar'
 import { BotGroupAvatar } from './group/BotGroupAvatar'
 import { BotGroupModal } from './group/BotGroupModal'
+import { ImportBotModal } from './ImportBotModal'
 import { NewBotModal } from './NewBotModal'
 import {
   botErrorMessage,
@@ -281,26 +283,55 @@ function BotContextMenu({
   )
 }
 
+const BOT_NEW_MENU_WIDTH = 224
+const NEW_BOT_PREVIEW_AVATAR = { kind: 'mascot' as const, id: 'seahorse' }
+const IMPORT_BOT_PREVIEW_AVATAR = { kind: 'mascot' as const, id: 'sprout' }
+const NEW_GROUP_PREVIEW_MEMBERS = [
+  { id: 'preview_1', avatar: { kind: 'mascot' as const, id: 'seahorse' }, color: '#1d6bf0' },
+  { id: 'preview_2', avatar: { kind: 'mascot' as const, id: 'sunbird' }, color: '#e07b18' },
+  { id: 'preview_3', avatar: { kind: 'mascot' as const, id: 'owl' }, color: '#6d48e5' },
+] as const
+
 function BotNewMenu({
   anchor,
   triggerEl,
   lang,
+  canImportLocal,
   onNewBot,
   onNewGroup,
+  onImportBot,
   onClose: onCloseProp,
 }: {
-  anchor: ConversationMenuAnchor
+  anchor: { right: number; top: number }
   triggerEl: HTMLElement | null
   lang: Lang
+  canImportLocal: boolean
   onNewBot: () => void
   onNewGroup: () => void
+  onImportBot: () => void
   onClose: () => void
 }) {
   const zh = lang === 'zh'
   const menuRef = useRef<HTMLDivElement>(null)
-  const pos = useClampedMenuPosition(menuRef, anchor)
+  const [pos, setPos] = useState(() => ({
+    left: Math.max(8, anchor.right - BOT_NEW_MENU_WIDTH),
+    top: anchor.top,
+  }))
   const { closing, startClose, onAnimationEnd } = useCloseAnimation(onCloseProp)
   const onClose = startClose
+
+  useLayoutEffect(() => {
+    const el = menuRef.current
+    if (!el) return
+    const rect = el.getBoundingClientRect()
+    const margin = 8
+    const width = rect.width || BOT_NEW_MENU_WIDTH
+    const height = rect.height || 0
+    setPos({
+      left: Math.max(margin, Math.min(anchor.right - width, window.innerWidth - width - margin)),
+      top: Math.max(margin, Math.min(anchor.top, window.innerHeight - height - margin)),
+    })
+  }, [anchor])
 
   useEffect(() => {
     const onPointerDown = (e: MouseEvent) => {
@@ -312,46 +343,110 @@ function BotNewMenu({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
     }
+    const onResize = () => onClose()
     window.addEventListener('mousedown', onPointerDown)
     window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('resize', onResize)
     return () => {
       window.removeEventListener('mousedown', onPointerDown)
       window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('resize', onResize)
     }
   }, [onClose, triggerEl])
 
   return createPortal(
     <div
       ref={menuRef}
-      className={`kv-menu ${closing ? 'chat-motion-popover-out' : 'chat-motion-popover chat-motion-menu-cascade'} fixed z-[200] min-w-[164px]`}
-      style={{ left: pos.left, top: pos.top }}
+      className={`kv-menu ${closing ? 'chat-motion-popover-out' : 'chat-motion-popover chat-motion-menu-cascade'} fixed z-[200] w-[224px] space-y-0.5`}
+      style={{
+        left: pos.left,
+        top: pos.top,
+        ['--chat-popover-origin' as string]: 'top right',
+      }}
       role="menu"
+      aria-label={zh ? '新建 Bot 或群聊' : 'New Bot or Group'}
       onAnimationEnd={onAnimationEnd}
     >
       <button
         type="button"
         role="menuitem"
-        className="kv-menu-item"
+        className="kv-menu-item kv-menu-item--stacked"
         onClick={() => {
           onNewBot()
           onClose()
         }}
       >
-        <Bot strokeWidth={1.75} />
-        {zh ? '新建 Bot' : 'New Bot'}
+        <span
+          className="mt-0.5 flex size-7 shrink-0 items-center justify-center"
+          aria-hidden="true"
+        >
+          <BotAvatar avatar={NEW_BOT_PREVIEW_AVATAR} color="#1d6bf0" size={24} />
+        </span>
+        <span className="min-w-0 flex-1 text-left">
+          <span className="block text-[12.5px] font-medium leading-4 text-[var(--text)]">
+            {zh ? '新建 Bot' : 'New Bot'}
+          </span>
+          <span className="mt-0.5 block text-[11px] leading-3.5 text-[var(--text-muted)]">
+            {zh ? '独立数字员工，支持记忆与定时' : 'Dedicated agent with memory'}
+          </span>
+        </span>
       </button>
       <button
         type="button"
         role="menuitem"
-        className="kv-menu-item"
+        className="kv-menu-item kv-menu-item--stacked"
         onClick={() => {
           onNewGroup()
           onClose()
         }}
       >
-        <Users strokeWidth={1.75} />
-        {zh ? '新建群聊' : 'New Bot Group'}
+        <span
+          className="mt-0.5 flex size-7 shrink-0 items-center justify-center"
+          aria-hidden="true"
+        >
+          <BotGroupAvatar members={NEW_GROUP_PREVIEW_MEMBERS} size={26} />
+        </span>
+        <span className="min-w-0 flex-1 text-left">
+          <span className="block text-[12.5px] font-medium leading-4 text-[var(--text)]">
+            {zh ? '新建群聊' : 'New Bot Group'}
+          </span>
+          <span className="mt-0.5 block text-[11px] leading-3.5 text-[var(--text-muted)]">
+            {zh ? '多位 Bot 同群协作与分工' : 'Multi-Bot room for teamwork'}
+          </span>
+        </span>
       </button>
+      {canImportLocal && (
+        <>
+          <div className="kv-menu-sep" />
+          <button
+            type="button"
+            role="menuitem"
+            className="kv-menu-item kv-menu-item--stacked"
+            onClick={() => {
+              onImportBot()
+              onClose()
+            }}
+          >
+            <span
+              className="relative mt-0.5 flex size-7 shrink-0 items-center justify-center"
+              aria-hidden="true"
+            >
+              <BotAvatar avatar={IMPORT_BOT_PREVIEW_AVATAR} color="#1d8f65" size={23} />
+              <span className="absolute -bottom-0.5 -right-0.5 flex size-3.5 items-center justify-center rounded-full bg-[var(--theme-surface)] text-[var(--text-secondary)] ring-1 ring-[var(--theme-surface-border)]">
+                <ArrowDownToLine size={9} strokeWidth={2.4} />
+              </span>
+            </span>
+            <span className="min-w-0 flex-1 text-left">
+              <span className="block text-[12.5px] font-medium leading-4 text-[var(--text)]">
+                {zh ? '导入 Bot' : 'Import Bot'}
+              </span>
+              <span className="mt-0.5 block text-[11px] leading-3.5 text-[var(--text-muted)]">
+                {zh ? '从 Orca、Hermes、OpenBot 迁入' : 'From Orca, Hermes, OpenBot…'}
+              </span>
+            </span>
+          </button>
+        </>
+      )}
     </div>,
     document.body,
   )
@@ -555,7 +650,9 @@ export const SidebarBotsSection = memo(function SidebarBotsSection({
   const [expandedGroupIds, setExpandedGroupIds] = useState<Set<string>>(() => new Set())
   const [archivedGroupsExpanded, setArchivedGroupsExpanded] = useState(false)
   const [newBotOpen, setNewBotOpen] = useState(false)
-  const [newMenuAnchor, setNewMenuAnchor] = useState<ConversationMenuAnchor | null>(null)
+  const [importBotOpen, setImportBotOpen] = useState(false)
+  const canImportLocal = safeIsTauriRuntime()
+  const [newMenuAnchor, setNewMenuAnchor] = useState<{ right: number; top: number } | null>(null)
   const newMenuBtnRef = useRef<HTMLButtonElement>(null)
   const [groupModal, setGroupModal] = useState<{ open: boolean; room: BotGroupRoom | null }>({
     open: false,
@@ -1137,7 +1234,7 @@ export const SidebarBotsSection = memo(function SidebarBotsSection({
                   return
                 }
                 const rect = e.currentTarget.getBoundingClientRect()
-                setNewMenuAnchor({ left: rect.left, top: rect.bottom + 4 })
+                setNewMenuAnchor({ right: rect.right, top: rect.bottom + 6 })
               }}
             >
               <Plus size={15} strokeWidth={2} />
@@ -1801,6 +1898,17 @@ export const SidebarBotsSection = memo(function SidebarBotsSection({
         onCreated={handleBotCreated}
       />
 
+      {canImportLocal && (
+        <ImportBotModal
+          open={importBotOpen}
+          lang={lang}
+          onClose={() => setImportBotOpen(false)}
+          onImported={(result) => {
+            handleBotCreated({ bot: result.bot, homeConversation: result.homeConversation })
+          }}
+        />
+      )}
+
       <BotGroupModal
         open={groupModal.open}
         room={groupModal.room}
@@ -1828,8 +1936,10 @@ export const SidebarBotsSection = memo(function SidebarBotsSection({
           anchor={newMenuAnchor}
           triggerEl={newMenuBtnRef.current}
           lang={lang}
+          canImportLocal={canImportLocal}
           onNewBot={() => setNewBotOpen(true)}
           onNewGroup={() => setGroupModal({ open: true, room: null })}
+          onImportBot={() => setImportBotOpen(true)}
           onClose={() => setNewMenuAnchor(null)}
         />
       )}

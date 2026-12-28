@@ -624,6 +624,8 @@ pub const COMMAND_POLICIES: &[CommandPolicy] = &[
     ),
     session_basic("bots_list_templates", true),
     session_basic("bots_create", false),
+    local_admin_ipc("bots_import_discover", true),
+    local_admin_ipc("bots_import_execute", false),
     session_basic("bots_open_home_chat", false),
     session_basic("bots_new_home_chat", false),
     session_basic("bots_create_topic_chat", false),

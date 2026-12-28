@@ -345,6 +345,18 @@ impl BotStore {
         Ok(())
     }
 
+    /// Refreshes home file caches, ends first-run onboarding, and regenerates Kivio's managed
+    /// `AGENTS.md` after external Bot files (SOUL.md, MEMORY.md, skills/) have been imported.
+    pub fn refresh_imported_home(&self, bot_id: &str) -> Result<(), String> {
+        let _ = self.end_first_run(bot_id)?;
+        {
+            let mut cache = self.cache.write();
+            cache.files.retain(|(id, _), _| id != bot_id);
+            cache.exclusive_skills.remove(bot_id);
+        }
+        self.sync_managed_home_files_latest(bot_id)
+    }
+
     pub fn validate_new_bot_name(&self, raw: &str) -> Result<String, String> {
         let name = normalize_bot_name(raw)?;
         let existing = self.list_bots();

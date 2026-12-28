@@ -7,7 +7,9 @@ pub mod peer;
 pub(crate) mod remote;
 pub mod tools;
 
-pub use kivio_work::bots::{connector, group_mentions, group_rooms, memory, templates, types};
+pub use kivio_work::bots::{
+    connector, group_mentions, group_rooms, import, memory, templates, types,
+};
 pub use kivio_work::bots::{
     BotActivityGuard, BotDeletionGuard, Bots, PreparedBotTurnPrompts, CHANGED_EVENT,
 };
@@ -1810,6 +1812,103 @@ pub async fn create_bot_and_home_chat_with_kickoff(
     crate::remote_web::record_shell_bots_snapshot(app, &snapshot);
     let _ = app.emit(CHANGED_EVENT, snapshot);
     Ok((summary, home_conv))
+}
+
+pub async fn import_bot_and_home_chat(
+    app: &AppHandle,
+    input: import::BotImportExecuteInput,
+) -> Result<serde_json::Value, String> {
+    let candidate = import::resolve_candidate_for_execute(&input)?;
+    let create_input = BotCreateInput {
+        name: input.name.clone(),
+        purpose: None,
+        avatar: input.avatar.clone(),
+        color: input.color.clone(),
+        runtime: input.runtime.clone(),
+        inherit_global_l1: Some(true),
+        knowledge_base_ids: None,
+        template_id: None,
+        selected_skills: None,
+        include_schedules: Some(false),
+    };
+
+    let (bot, _) = service(app).store.create_bot(create_input)?;
+    let mat_stats = match import::materialize_imported_bot_home(
+        &service(app).store,
+        &bot.id,
+        &candidate,
+        &input,
+    ) {
+        Ok(stats) => stats,
+        Err(err) => {
+            let _ = service(app).store.delete_bot(&bot.id);
+            return Err(err);
+        }
+    };
+
+    let home_conv = match ensure_home_conversation(app, &bot.id).await {
+        Ok(conv) => conv,
+        Err(err) => {
+            let _ = service(app).store.delete_bot(&bot.id);
+            return Err(err);
+        }
+    };
+
+    // Persist selected schedules in disabled (`enabled: false`) state bound to Home Chat.
+    let selected_schedules: HashSet<&str> = input
+        .selected_schedule_ids
+        .iter()
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+        .collect();
+    let mut imported_schedules = 0usize;
+    let mut warnings = mat_stats.warnings;
+    if !selected_schedules.is_empty() {
+        for sched in &candidate.schedules {
+            if !selected_schedules.contains(sched.id.as_str()) {
+                continue;
+            }
+            let task_input = ScheduledTaskInput {
+                id: None,
+                name: format!("{} · {}", bot.name, sched.name),
+                prompt: sched.prompt.clone(),
+                schedule: sched.schedule.clone(),
+                target: TaskTarget::Conversation {
+                    conversation_id: home_conv.id.clone(),
+                },
+                enabled: Some(false),
+                missed_run_grace_minutes: None,
+                precheck: None,
+                provider_id_override: None,
+                model_override: None,
+                thinking_level_override: None,
+                silent_on_no_change: None,
+            };
+            match crate::scheduled_tasks::save_task(app, task_input, TaskSource::User).await {
+                Ok(_) => imported_schedules += 1,
+                Err(err) => warnings.push(format!("定时任务「{}」导入失败：{err}", sched.name)),
+            }
+        }
+    }
+
+    let snapshot = service(app).snapshot()?;
+    let summary = snapshot
+        .bots
+        .iter()
+        .find(|s| s.bot.id == bot.id)
+        .cloned()
+        .ok_or_else(|| "读取导入 Bot 快照失败".to_string())?;
+    crate::remote_web::record_shell_bots_snapshot(app, &snapshot);
+    let _ = app.emit(CHANGED_EVENT, snapshot);
+
+    Ok(serde_json::json!({
+        "bot": summary,
+        "homeConversation": home_conv,
+        "importedSkills": mat_stats.imported_skills,
+        "importedMemoryFiles": mat_stats.imported_memory_files,
+        "importedSchedules": imported_schedules,
+        "warnings": warnings,
+    }))
 }
 
 /// Caller holds the Bot's home lock and the conversation's send reservation.
