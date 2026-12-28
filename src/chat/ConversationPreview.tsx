@@ -1,11 +1,13 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Box, Clock3, Eye, Folder, FolderGit2, GitFork, Laptop, PauseCircle, TriangleAlert } from 'lucide-react'
+import { Box, Clock3, Folder, FolderGit2, GitFork, Laptop, PauseCircle, TriangleAlert } from 'lucide-react'
 import { environmentView } from '../api/environmentView'
 import { i18n, type Lang } from '../components/i18n'
 import { PreviewRunContext, type useConversationPreview } from './useConversationPreview'
 import type { DeviceDirectory } from './devices/DeviceWorkbenchData'
 import { formatRelativeTime } from './sessionLibrary/format'
+import { KivioBlob } from './KivioBlob'
+import { resolveBlobMood } from './kivioBlobSim'
 import { peekProjectBranch } from './dock/useGitBadge'
 import './conversationPreview.css'
 
@@ -87,7 +89,8 @@ export function ConversationPreview({ anchor, ...data }: Preview & {
   const elapsed = run?.startedAt ? duration(now - run.startedAt, lang) : ''
   const preview = data.summary?.trim()
   const summary = !running && !preparing && !waiting && !failed && preview !== title.trim() ? preview : null
-  const StatusIcon = waiting ? PauseCircle : failed ? TriangleAlert : running || preparing ? Eye : Clock3
+  const StatusIcon = waiting ? PauseCircle : failed ? TriangleAlert : Clock3
+  const showMomo = (running || preparing) && !waiting && !failed
   const remote = device?.route ? device.route !== 'PrimaryLocal' : Boolean(device || data.backgroundDevice || !environmentView().primaryLocal)
   // Keep renamed projects recognizable. A matching local folder can also show its parent path.
   const directory = !remote && data.workdir?.replace(/[\\/]+$/, '')
@@ -139,8 +142,17 @@ export function ConversationPreview({ anchor, ...data }: Preview & {
         </div>
         {summary && unread && <span className="sr-only">{t.unread}</span>}
         {status && !summary && <div className="kv-thread-preview-activity">
-          <StatusIcon aria-hidden />
-          <span>{status}</span>
+          {showMomo ? (
+            <span className="kv-thread-preview-momo" aria-hidden>
+              <KivioBlob decorative size={20} mood={resolveBlobMood({
+                active: true,
+                contentLen: run?.content?.length,
+                reasoningStreaming: run?.reasoningStreaming,
+                runningToolNames: currentTool ? [tool || 'tool'] : [],
+              })} />
+            </span>
+          ) : <StatusIcon aria-hidden />}
+          <span className="kv-thread-preview-status">{status}</span>
           {elapsed && <span className="kv-thread-preview-time">· {elapsed}</span>}
         </div>}
         {summary && <div className="kv-thread-preview-summary" dir="auto">{summary}</div>}

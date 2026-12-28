@@ -26,6 +26,8 @@ interface KivioBlobProps {
   /** 可选自定义墨团角色（例如 Bot 专属墨团轮廓、墨色与默认表情）。 */
   character?: BlobCharacterSpec | null
   label?: string
+  /** Non-interactive indicator next to an accessible status label. */
+  decorative?: boolean
   onPoke?: (streak: number) => void
 }
 
@@ -45,7 +47,7 @@ function writeAttr(el: Element, name: string, value: string, prev: string): stri
 }
 
 export const KivioBlob = memo(forwardRef<KivioBlobHandle, KivioBlobProps>(function KivioBlob(
-  { size = 28, mood = 'idle', paused = false, pulse, character, label, onPoke }: KivioBlobProps,
+  { size = 28, mood = 'idle', paused = false, pulse, character, label, decorative = false, onPoke }: KivioBlobProps,
   ref,
 ) {
   const shapeId = useId().replace(/:/g, '')
@@ -126,7 +128,8 @@ export const KivioBlob = memo(forwardRef<KivioBlobHandle, KivioBlobProps>(functi
     const last = { rig: '', body: '', bodyD: '', fill: '', d0: '', t0: '', d1: '', t1: '' }
     const apply = (now: number) => {
       const p = sim.sample(now)
-      last.rig = writeAttr(rig, 'transform', p.rig, last.rig)
+      // Small status icons animate their expression without moving the whole character.
+      last.rig = writeAttr(rig, 'transform', decorative ? BLOB_REST.rig : p.rig, last.rig)
       last.body = writeAttr(body, 'transform', p.body, last.body)
       last.bodyD = writeAttr(body, 'd', p.bodyD, last.bodyD)
       last.fill = writeAttr(body, 'fill', p.fill, last.fill)
@@ -266,24 +269,25 @@ export const KivioBlob = memo(forwardRef<KivioBlobHandle, KivioBlobProps>(functi
       region?.removeEventListener('pointermove', follow)
       region?.removeEventListener('pointerleave', leave)
     }
-  }, [size])
+  }, [size, decorative])
 
   const eyeFill = isLightBodyHex(character?.baseColor) ? '#1e293b' : BLOB_EYE
 
   return (
     <span
       ref={hostRef}
-      role="button"
-      aria-label={label || '墨墨 · Momo'}
-      tabIndex={0}
-      className="inline-flex shrink-0 cursor-pointer select-none"
+      role={decorative ? undefined : 'button'}
+      aria-hidden={decorative || undefined}
+      aria-label={decorative ? undefined : label || '墨墨 · Momo'}
+      tabIndex={decorative ? undefined : 0}
+      className={`inline-flex shrink-0 select-none ${decorative ? 'pointer-events-none' : 'cursor-pointer'}`}
       style={{ '--kv-stream-logo-size': `${size}px`, width: size, height: size } as CSSProperties}
-      onPointerDown={(event) => {
+      onPointerDown={decorative ? undefined : (event) => {
         if (event.button !== 0) return
         event.preventDefault()
         pokeAt(event.clientX, event.clientY)
       }}
-      onKeyDown={(event) => {
+      onKeyDown={decorative ? undefined : (event) => {
         if (event.key !== 'Enter' && event.key !== ' ') return
         event.preventDefault()
         pokeAt()

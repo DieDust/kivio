@@ -58,7 +58,7 @@
 }
 
 .kv-thread-preview-heading strong,
-.kv-thread-preview-activity > span:first-of-type,
+.kv-thread-preview-status,
 .kv-thread-preview-details > div > span {
   min-width: 0;
   overflow: hidden;
@@ -101,7 +101,13 @@
   border-color: inherit;
 }
 
-.kv-thread-preview svg {
+.kv-thread-preview-momo {
+  display: grid;
+  place-content: center;
+}
+
+.kv-thread-preview-momo,
+.kv-thread-preview .lucide {
   width: 16px;
   height: 16px;
   flex: none;
@@ -118,12 +124,11 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .kv-thread-preview {
-    transform-origin: left 20px;
     animation: kv-thread-reveal var(--kv-dur-fast) var(--kv-ease-out);
   }
 }
 
 @keyframes kv-thread-reveal {
-  from { opacity: 0; transform: translateX(-2px) scale(.985); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }

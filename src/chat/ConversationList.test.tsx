@@ -74,6 +74,8 @@ describe('ConversationList hover preview', () => {
       expect(read).toHaveBeenCalledWith(conversation.id)
       const tip = screen.getByRole('tooltip')
       expect(tip).toHaveTextContent('正在读取文件')
+      expect(tip.querySelector('.kv-thread-preview-momo .kv-stream-logo')).toBeInTheDocument()
+      expect(tip.querySelector('[role="button"], [tabindex]')).toBeNull()
       expect(tip).toHaveTextContent('2分钟 5秒')
       expect(tip).not.toHaveTextContent(/internal text|private path|最近一条消息/)
       live.toolCalls = [{ id: 'call2', name: 'secret', sensitive: true, status: 'running' }]
@@ -143,6 +145,7 @@ describe('ConversationList hover preview', () => {
     const tip = await screen.findByRole('tooltip')
     expect(tip).toHaveTextContent('Local')
     expect(tip).toHaveTextContent('Show the numbers inline.')
+    expect(tip.querySelector('.kv-stream-logo')).toBeNull()
     expect(tip).toHaveTextContent('Branch · feat/citation')
     expect(tip).toHaveTextContent('Conversation fork · Typography')
     expect(query).not.toHaveBeenCalled()
