@@ -289,6 +289,7 @@ html[data-focus-source="keyboard"] .kv-agent-picker__agent:focus-visible {
   transition: width var(--kv-dur-normal) var(--kv-ease-out);
 }
 
+.kv-effort__track.is-dragging .kv-effort__glow,
 .kv-effort__track.is-dragging .kv-effort__progress {
   transition: none;
 }
@@ -363,7 +364,7 @@ html[data-focus-source="keyboard"] .kv-agent-picker__agent:focus-visible {
   transform: translate(-50%, -50%);
   transition:
     background-color var(--kv-dur-fast) var(--kv-ease-out),
-    transform var(--kv-dur-fast) var(--kv-ease-spring);
+    transform var(--kv-dur-fast) var(--kv-ease-out);
 }
 
 .kv-effort__dot.is-filled::after {
@@ -402,7 +403,7 @@ html[data-focus-source="keyboard"] .kv-effort__dot:focus-visible {
   transform: translate(-50%, -50%);
   pointer-events: none;
   transition:
-    transform var(--kv-dur-fast) var(--kv-ease-spring),
+    transform var(--kv-dur-fast) var(--kv-ease-out),
     box-shadow var(--kv-dur-fast) var(--kv-ease-out);
 }
 
@@ -418,7 +419,7 @@ html[data-focus-source="keyboard"] .kv-effort__dot:focus-visible {
   background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 80%, #fff), var(--accent));
   box-shadow: inset 0 0.5px 1px rgba(0, 0, 0, 0.15);
   transform: translate(-50%, -50%);
-  transition: transform var(--kv-dur-fast) var(--kv-ease-spring);
+  transition: transform var(--kv-dur-fast) var(--kv-ease-out);
 }
 
 .kv-effort__track.is-dragging .kv-effort__knob::after {
@@ -436,7 +437,7 @@ html[data-focus-source="keyboard"] .kv-effort__dot:focus-visible {
 }
 
 .kv-effort__track.is-dragging .kv-effort__knob {
-  transform: translate(-50%, -50%) scale(1.12);
+  transform: translate(-50%, -50%) scale(1.05);
 }
 
 .dark .kv-effort__track {
@@ -462,6 +463,10 @@ html[data-focus-source="keyboard"] .kv-effort__dot:focus-visible {
   background-clip: text;
   -webkit-text-fill-color: transparent;
   animation: kv-effort-label-in var(--kv-dur-normal) var(--kv-ease-standard) both;
+}
+
+.kv-agent-picker__effort:has(.is-dragging) .kv-effort__value-text {
+  animation: none;
 }
 
 .kv-effort__value--solo .kv-effort__value-text {
@@ -515,7 +520,8 @@ html[data-focus-source="keyboard"] .kv-effort__dot:focus-visible {
   .kv-effort__progress,
   .kv-effort__glow,
   .kv-effort__dot::after,
-  .kv-effort__knob {
+  .kv-effort__knob,
+  .kv-effort__knob::after {
     transition: none !important;
   }
 

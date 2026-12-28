@@ -531,6 +531,7 @@ function AgentModelPickerBase({
 
                 {hasEffortFooter && (
                   <EffortSlider
+                    key={JSON.stringify([conversationId, providerId, agentRuntime.externalAgentId, liveModelId, effortSteps.map(s => [s.value, s.disabled])])}
                     steps={effortSteps}
                     value={usesExternal ? external.reasoningDisplayId : thinking.effective}
                     title={liveEffortLabel ?? ''}
@@ -763,7 +764,7 @@ function stepPosition(ratio: number): string {
 
 /**
  * 思考强度滑杆（一行）：左侧档位名，中间轨道按档位等距落点，右侧速度按钮（单档开关 / 多档按两下切 Ultrafast）；
- * 拖动或点击吸附到最近的可用档，松手才提交。档位列表由模型库决定，这里只负责呈现。
+ * 拖动时保留连续位置，标题预览最近的可用档。仅松手提交档位，重开时按实际选择显示。
  */
 function EffortSlider({
   steps,
@@ -791,8 +792,27 @@ function EffortSlider({
   const t = useT()
   const zh = useLang() === 'zh'
   const trackRef = useRef<HTMLDivElement>(null)
+  const knobRef = useRef<HTMLSpanElement>(null)
   const dotRefs = useRef<(HTMLButtonElement | null)[]>([])
-  const [dragIndex, setDragIndex] = useState<number | null>(null)
+  type Point = { ratio: number; index: number }
+  const [drag, setDrag] = useState<(Point & { pointer: number; offset: number }) | null>(null)
+  const [landing, setLanding] = useState<(Point & { from: string | null }) | null>(null)
+  const landedValue = landing && steps[landing.index]?.value
+  // A host update can arrive after pointerup. Keep the release position through acknowledgement,
+  // but yield to a different selection or a rejected write.
+  useEffect(() => {
+    if (!landing) return
+    if (value === landedValue) {
+      if (landing.from !== value) setLanding({ ...landing, from: value })
+      return
+    }
+    if (value !== landing.from) {
+      setLanding(null)
+      return
+    }
+    const timer = window.setTimeout(() => setLanding(null), 2000)
+    return () => window.clearTimeout(timer)
+  }, [value, landing, landedValue])
   const hasSpeed = serviceTiers.length > 0
   if (steps.length === 0 && !hasSpeed) {
     if (!pending) return null
@@ -806,37 +826,35 @@ function EffortSlider({
 
   const count = steps.length
   const valueIndex = value == null ? -1 : steps.findIndex((step) => step.value === value)
-  const shownIndex = dragIndex ?? valueIndex
-  const shownTitle = dragIndex != null ? steps[dragIndex]?.label ?? title : title
-  const ratio = shownIndex >= 0 ? stepRatio(shownIndex, count) : 0
+  const preview = drag ?? landing
+  const shownIndex = preview?.index ?? valueIndex
+  const shownTitle = preview ? steps[preview.index].label : title
+  const ratio = preview?.ratio ?? (shownIndex >= 0 ? stepRatio(shownIndex, count) : 0)
 
-  const nearestEnabled = (target: number): number | null => {
-    let best: number | null = null
-    steps.forEach((step, index) => {
-      if (step.disabled) return
-      if (best == null || Math.abs(index - target) < Math.abs(best - target)) best = index
-    })
-    return best
-  }
-
-  const indexFromPointer = (clientX: number): number | null => {
+  const pointAt = (clientX: number, offset: number): Point | null => {
     const rect = trackRef.current?.getBoundingClientRect()
-    if (!rect || count === 0) return null
+    if (!rect || !count || disabled) return null
     const usable = Math.max(1, rect.width - TRACK_INSET * 2)
-    const r = Math.min(1, Math.max(0, (clientX - rect.left - TRACK_INSET) / usable))
-    return nearestEnabled(Math.round(r * (count - 1)))
+    const position = count === 1 ? 1 : Math.min(1, Math.max(0, (clientX - offset - rect.left - TRACK_INSET) / usable))
+    const target = position * (count - 1)
+    let index = -1
+    for (let i = 0; i < count; i++) {
+      if (!steps[i].disabled && (index < 0 || Math.abs(i - target) <= Math.abs(index - target))) index = i
+    }
+    return index < 0 ? null : { ratio: position, index }
   }
 
   const commit = (index: number | null) => {
     if (index == null) return
     const step = steps[index]
-    if (step && !step.disabled && step.value !== value) onSelect(step.value)
+    if (step && !step.disabled && step.value !== (landedValue ?? value)) onSelect(step.value)
   }
 
   const moveBy = (delta: number) => {
-    let index = (dragIndex ?? valueIndex) < 0 ? (delta > 0 ? -1 : count) : dragIndex ?? valueIndex
+    let index = shownIndex < 0 ? (delta > 0 ? -1 : count) : shownIndex
     do { index += delta } while (index >= 0 && index < count && steps[index].disabled)
     if (index < 0 || index >= count) return
+    setLanding(null)
     commit(index)
     dotRefs.current[index]?.focus()
   }
@@ -890,29 +908,36 @@ function EffortSlider({
           role="group"
           aria-label={t.chatThinkingEffort}
           aria-disabled={disabled || undefined}
-          className={`kv-effort__track${dragIndex != null ? ' is-dragging' : ''}${disabled ? ' is-disabled' : ''}`}
+          className={`kv-effort__track${drag != null ? ' is-dragging' : ''}${disabled ? ' is-disabled' : ''}`}
           onPointerDown={(event) => {
-            if (disabled || event.button !== 0) return
-            const index = indexFromPointer(event.clientX)
-            if (index == null) return
+            if (drag || disabled || event.button !== 0) return
+            const knob = knobRef.current?.getBoundingClientRect()
+            const offset = knob && event.clientX >= knob.left && event.clientX <= knob.right
+              ? event.clientX - knob.left - knob.width / 2 : 0
+            const point = pointAt(event.clientX, offset)
+            if (!point) return
             event.preventDefault()
             event.currentTarget.setPointerCapture?.(event.pointerId)
-            setDragIndex(index)
+            setDrag({ ...point, pointer: event.pointerId, offset })
           }}
           onPointerMove={(event) => {
-            if (dragIndex == null) return
-            const index = indexFromPointer(event.clientX)
-            if (index != null && index !== dragIndex) setDragIndex(index)
+            if (!drag || event.pointerId !== drag.pointer) return
+            const point = pointAt(event.clientX, drag.offset)
+            if (point) setDrag({ ...drag, ...point })
           }}
-          onPointerUp={() => {
-            if (dragIndex == null) return
-            commit(dragIndex)
-            dotRefs.current[dragIndex]?.focus({ preventScroll: true })
-            setDragIndex(null)
+          onPointerUp={(event) => {
+            if (!drag || event.pointerId !== drag.pointer) return
+            const point = pointAt(event.clientX, drag.offset)
+            setDrag(null)
+            if (!point) return
+            setLanding({ ...point, from: value })
+            commit(point.index)
+            dotRefs.current[point.index]?.focus({ preventScroll: true })
           }}
-          onPointerCancel={() => setDragIndex(null)}
+          onPointerCancel={event => { if (event.pointerId === drag?.pointer) setDrag(null) }}
+          onLostPointerCapture={event => { if (event.pointerId === drag?.pointer) setDrag(null) }}
           onKeyDown={(event) => {
-            if (disabled) return
+            if (disabled || drag) return
             if (event.key === 'ArrowRight') { event.preventDefault(); moveBy(1) }
             if (event.key === 'ArrowLeft') { event.preventDefault(); moveBy(-1) }
           }}
@@ -928,7 +953,7 @@ function EffortSlider({
                   <span key={value ?? 'none'} className="kv-effort__sheen" />
                 </span>
               </span>
-              <span className="kv-effort__knob" />
+              <span ref={knobRef} className="kv-effort__knob" />
             </span>
           )}
           {steps.map((step, index) => (
@@ -942,9 +967,13 @@ function EffortSlider({
               title={step.title ?? step.label}
               disabled={disabled || step.disabled}
               tabIndex={index === (valueIndex >= 0 ? valueIndex : 0) ? 0 : -1}
-              // 指针操作由轨道统一处理（拖动吸附、松手提交）；这里只接键盘触发的 click。
-              onClick={(event) => { if (event.detail === 0) commit(index) }}
-              className={`kv-effort__dot${shownIndex >= 0 && index <= shownIndex ? ' is-filled' : ''}`}
+              // 指针操作由轨道统一处理（连续预览、松手提交）；这里只接键盘触发的 click。
+              onClick={(event) => {
+                if (event.detail !== 0 || drag) return
+                setLanding(null)
+                commit(index)
+              }}
+              className={`kv-effort__dot${shownIndex >= 0 && stepRatio(index, count) <= ratio ? ' is-filled' : ''}`}
               style={{ left: stepPosition(stepRatio(index, count)) }}
             />
           ))}
