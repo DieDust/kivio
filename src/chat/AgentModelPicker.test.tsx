@@ -1193,6 +1193,35 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
     expect(ratio()).toBe(1)
   })
 
+  it('keeps the thumb itself at the last release while earlier writes resolve', async () => {
+    const pending: Array<() => void> = []
+    const save = vi.fn(() => new Promise<void>(resolve => pending.push(resolve)))
+    const view = renderPicker({ thinkingLevel: 'low', onThinkingLevelChange: save })
+    await waitFor(() => expect(trigger()).toHaveTextContent('低'))
+    openPicker()
+    const track = screen.getByRole('group', { name: '思考强度' })
+    vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 324, 30))
+    const knob = track.querySelector<HTMLElement>('.kv-effort__knob')!
+    const dragTo = (x: number, to: number) => {
+      fireEvent.pointerDown(track, { button: 0, pointerId: 7, clientX: x })
+      fireEvent.pointerMove(track, { pointerId: 7, clientX: to - 8 })
+      fireEvent.pointerUp(track, { pointerId: 7, clientX: to })
+    }
+    dragTo(112, 201)
+    const first = knob.style.left
+    dragTo(201, 287)
+    const released = knob.style.left
+    expect(released).not.toBe(first)
+    expect(save.mock.calls).toHaveLength(2)
+    await act(async () => { pending[0]() })
+    view.rerenderWith({ thinkingLevel: 'medium' })
+    expect(knob.style.left).toBe(released)
+    expect(track.previousElementSibling).toHaveTextContent('高')
+    await act(async () => { pending[1]() })
+    view.rerenderWith({ thinkingLevel: 'high' })
+    expect(knob.style.left).toBe(released)
+  })
+
   it('滑杆拖动时只预览，松手才提交一次', async () => {
     const onThinkingLevelChange = vi.fn()
     await act(async () => { renderPicker({ thinkingLevel: 'low', onThinkingLevelChange }) })

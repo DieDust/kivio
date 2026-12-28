@@ -352,21 +352,12 @@ html[data-focus-source="keyboard"] .kv-effort__dot:focus-visible {
 .kv-effort__value-text {
   display: inline-block;
   color: var(--effort-ink, var(--accent));
-  animation: kv-effort-label-in var(--kv-dur-fast) var(--kv-ease-standard) both;
-}
-
-.kv-agent-picker__effort:has(.is-dragging) .kv-effort__value-text {
-  animation: none;
+  transition: color var(--kv-dur-fast) var(--kv-ease-out);
 }
 
 .kv-effort__value--solo .kv-effort__value-text {
   color: inherit;
   animation: none;
-}
-
-@keyframes kv-effort-label-in {
-  from { opacity: 0; transform: translateY(3px); }
-  to { opacity: 1; transform: none; }
 }
 
 /* 探测失败降级提示：一行文案 + 重试。 */
@@ -409,6 +400,6 @@ html[data-focus-source="keyboard"] .kv-effort__dot:focus-visible {
   }
 
   .kv-effort__value-text {
-    animation: none;
+    transition: none;
   }
 }

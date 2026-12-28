@@ -42,24 +42,33 @@ export function EffortTrack({ ratio, steps, held, automatic, knobRef }: Props) {
     const hit = impact.sample(ratio, performance.now())
     const burst = target.current.burst + Number(hit && !reduced && count > 1 && (held || target.current.held))
     target.current = { ratio, held, reduced, burst }
+  }, [count, held, impact, ratio, reduced])
+
+  // Keep one clock for the lifetime of a visible track. Pointer events update
+  // the target without cancelling the next frame or restarting the glint.
+  useLayoutEffect(() => {
     if (!width) return
     let handle = 0
     let last = -Infinity
-    function paintFrame(now: number) {
-      const next = motion.frame(target.current, now)
-      if (!next.moving || held || next.splash < 1 || next.ratio !== ratio || now - last >= 40) {
-        render(next)
+    let activeUntil = 0
+    let previous = target.current
+    const paintFrame = (now: number) => {
+      const next = target.current
+      if (previous !== next || next.held) activeUntil = now + 900
+      previous = next
+      if (now < activeUntil || now - last >= 32 || next.reduced) {
+        render(motion.frame(next, now))
         last = now
       }
-      if (next.moving) handle = requestAnimationFrame(paintFrame)
+      if (!next.reduced) handle = requestAnimationFrame(paintFrame)
     }
     paintFrame(performance.now())
     return () => cancelAnimationFrame(handle)
-  }, [width, count, held, impact, motion, ratio, reduced])
+  }, [motion, width, reduced])
 
   const w = Math.max(32, width / scale)
   const travel = w - 32
-  const at = 16 + travel * (held || reduced ? ratio : frame.ratio)
+  const at = 16 + travel * ratio
   const end = automatic ? w : Math.min(w, at + 16)
   const paint = (name: string) => 'url(#' + id + name + ')'
   const wake = liquidPath(w, at, frame, 0)
@@ -67,7 +76,7 @@ export function EffortTrack({ ratio, steps, held, automatic, knobRef }: Props) {
   const fx = glints(w, frame)
   const blast = frame.splash
   const pulse = 1 - Math.pow(1 - blast, 3)
-  const glisten = at - 18 - ((frame.phase * 0.65) % 1) * (at + 25)
+  const glisten = reduced ? -32 : at + 32 - ((frame.phase * 0.55) % 1) * (at + 64)
   const first = 'var(--effort-first)'
   const mid = 'var(--effort-mid)'
   const lastHue = 'var(--effort-last)'
@@ -180,8 +189,8 @@ export function EffortTrack({ ratio, steps, held, automatic, knobRef }: Props) {
         </g>
       </svg>
       {!automatic && <span ref={knobRef} className="kv-effort__knob" style={{
-        left: at * scale,
-        transform: `translate(-50%, -50%) scale(${frame.scale + 0.08 * Math.abs(frame.force)}, ${frame.scale - 0.055 * Math.abs(frame.force)})`,
+        left: `calc(${trackInset}px + (100% - ${trackInset * 2}px) * ${ratio})`,
+        transform: `translate(-50%, -50%) scale(${frame.scale + 0.04 * Math.abs(frame.force)}, ${frame.scale - 0.055 * Math.abs(frame.force)})`,
       }} />}
     </span>
   )

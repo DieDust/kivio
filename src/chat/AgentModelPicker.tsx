@@ -149,7 +149,7 @@ export interface AgentModelPickerProps {
   onModelChange: (providerId: string, model: string) => void
   onExternalModelChange: ExternalModelChange
   /** null = 清掉显式档位，按模型默认档处理。 */
-  onThinkingLevelChange: (level: ThinkingLevel | null) => void
+  onThinkingLevelChange: (level: ThinkingLevel | null) => void | Promise<void>
 }
 
 /**
@@ -540,10 +540,9 @@ function AgentModelPickerBase({
                     value={usesExternal ? external.reasoningDisplayId : thinking.effective}
                     title={liveEffortLabel ?? ''}
                     disabled={!usesExternal && !thinking.loaded}
-                    onSelect={(value) => {
-                      if (usesExternal) external.selectReasoning(value)
-                      else onThinkingLevelChange(value as ThinkingLevel)
-                    }}
+                    onSelect={value => usesExternal
+                      ? external.selectReasoning(value)
+                      : onThinkingLevelChange(value as ThinkingLevel)}
                     pending={effortPending}
                     serviceTiers={usesExternal ? external.serviceTiers : []}
                     activeServiceTier={usesExternal ? external.activeServiceTier : null}
@@ -783,7 +782,7 @@ function EffortSlider({
   value: string | null
   title: string
   disabled: boolean
-  onSelect: (value: string) => void
+  onSelect: (value: string) => void | Promise<void>
   /** 外部 CLI 首次探测中：档位未到，先占住底栏（空凹槽），到了再填，弹层不跳。 */
   pending: boolean
   serviceTiers: ExternalModelServiceTier[]
@@ -797,20 +796,22 @@ function EffortSlider({
   const dotRefs = useRef<(HTMLButtonElement | null)[]>([])
   type Point = { ratio: number; index: number }
   const [drag, setDrag] = useState<(Point & { pointer: number; offset: number }) | null>(null)
-  const [landing, setLanding] = useState<(Point & { from: string | null }) | null>(null)
+  type Landing = Point & { awaiting: (string | null)[]; saving: boolean }
+  const [landing, setLanding] = useState<Landing | null>(null)
   const landedValue = landing && steps[landing.index]?.value
-  // A host update can arrive after pointerup. Keep the release position through acknowledgement,
-  // but yield to a different selection or a rejected write.
-  useEffect(() => {
+  // Keep the latest release through a slow save and acknowledgements of
+  // earlier drags. A later external selection still supersedes the preview.
+  useLayoutEffect(() => {
     if (!landing) return
     if (value === landedValue) {
-      if (landing.from !== value) setLanding({ ...landing, from: value })
+      if (!landing.saving && landing.awaiting.length) setLanding({ ...landing, awaiting: [], saving: false })
       return
     }
-    if (value !== landing.from) {
+    if (!landing.awaiting.includes(value)) {
       setLanding(null)
       return
     }
+    if (landing.saving) return
     const timer = window.setTimeout(() => setLanding(null), 2000)
     return () => window.clearTimeout(timer)
   }, [value, landing, landedValue])
@@ -848,7 +849,7 @@ function EffortSlider({
   const commit = (index: number | null) => {
     if (index == null) return
     const step = steps[index]
-    if (step && !step.disabled && step.value !== (landedValue ?? value)) onSelect(step.value)
+    if (step && !step.disabled && step.value !== (landedValue ?? value)) return onSelect(step.value)
   }
 
   const moveBy = (delta: number) => {
@@ -898,8 +899,7 @@ function EffortSlider({
     <div className="kv-agent-picker__effort" style={effortPalette(steps[shownIndex]?.value)}>
       {/* 一行：档位名（定宽，换档时轨道不跳）→ 滑杆 → 速度图标（单档开关 / 多档循环）。 */}
       <span className={`kv-effort__value${count > 0 ? '' : ' kv-effort__value--solo'}`} title={count > 0 ? `${t.chatThinkingEffort}${zh ? '：' : ': '}${shownTitle}` : t.chatFastMode} aria-live="polite">
-        {/* 换档时文字重新淡入（按文字换 key 重挂）。 */}
-        <span key={count > 0 ? shownTitle : (activeTierLabel ?? 'fast')} className="kv-effort__value-text">
+        <span className="kv-effort__value-text">
           {count > 0 ? shownTitle : (activeTierLabel ?? t.chatFastMode)}
         </span>
       </span>
@@ -931,8 +931,18 @@ function EffortSlider({
             const point = pointAt(event.clientX, drag.offset)
             setDrag(null)
             if (!point) return
-            setLanding({ ...point, from: value })
-            commit(point.index)
+            const save = commit(point.index)
+            const awaiting = new Set(landing?.awaiting)
+            awaiting.add(value)
+            if (landedValue) awaiting.add(landedValue)
+            const next = { ...point, awaiting: [...awaiting], saving: Boolean(save) }
+            setLanding(next)
+            if (save) {
+              void save.then(
+                () => setLanding(current => current === next ? { ...next, saving: false } : current),
+                () => setLanding(current => current === next ? null : current),
+              )
+            }
             dotRefs.current[point.index]?.focus({ preventScroll: true })
           }}
           onPointerCancel={event => { if (event.pointerId === drag?.pointer) setDrag(null) }}

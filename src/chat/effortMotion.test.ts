@@ -13,9 +13,21 @@ describe('effort track', () => {
     expect(drag.force).toBeGreaterThan(0)
     for (let t = 32; t < 3000; t += 16) expect(motion.frame(next, t).ratio).toBe(next.ratio)
     const end = motion.frame(next, 3000)
-    expect(end.moving).toBe(false)
-    expect(end.air).toBe(0)
+    expect(end.moving).toBe(true)
+    expect(end.air).toBeLessThan(0.2)
+    const idle = motion.frame(next, 3032)
+    expect(idle.phase).toBeGreaterThan(end.phase)
+    expect(glints(296, idle).lights).not.toEqual(glints(296, end).lights)
+    expect(liquidPath(296, 210, idle, 1)).not.toEqual(liquidPath(296, 210, end, 1))
     expect(liquidPath(296, 210, drag, 1)).not.toEqual(liquidPath(296, 210, end, 1))
+  })
+  it('uses the release sample even when the last move was in a different level', () => {
+    const motion = new EffortMotion(base)
+    motion.frame({ ...base, held: true, ratio: 0.21 }, 10)
+    const released = { ...base, ratio: 0.94, burst: 1 }
+    for (const t of [11, 12, 40, 55, 65, 150, 240, 680, 3500]) {
+      expect(motion.frame(released, t).ratio).toBe(0.94)
+    }
   })
   it('fires once per approach, then re-arms only after retreat and cooldown', () => {
     const impact = new EndImpact(false)

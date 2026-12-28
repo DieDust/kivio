@@ -3,12 +3,9 @@
 const bound = (x: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x))
 export type WaterTarget = { ratio: number; held: boolean; reduced: boolean; burst: number }
 export class EffortMotion {
-  private progress: number
-  private speed = 0
   private heat = 0
   private scale = 0
   private elapsed = 0
-  private age = 0
   private pulse = 0
   private splash = 1
   private activity = 0
@@ -19,7 +16,7 @@ export class EffortMotion {
   private holding = false
   private lastTime?: number
   constructor(t: WaterTarget) {
-    this.progress = this.last = bound(t.ratio)
+    this.last = bound(t.ratio)
     this.pulse = t.burst
   }
   frame(t: WaterTarget, now: number) {
@@ -31,16 +28,12 @@ export class EffortMotion {
     if (this.pulse !== t.burst) {
       this.pulse = t.burst
       this.splash = 0
-      this.age = 0
     }
-    if (step || this.holding !== t.held || t.held) this.age = 0
     this.holding = t.held
     this.last = goal
     if (t.reduced) {
-      this.progress = goal
-      this.heat = this.speed = this.scale = this.activity = 0
+      this.heat = this.scale = this.activity = 0
       this.splash = 1
-      this.age = 3
       this.quiet = 1
       this.room = this.lifted = 0
     } else {
@@ -53,35 +46,25 @@ export class EffortMotion {
         const u = bound((this.quiet - 0.042) / 0.82)
         this.room = this.lifted * (1 - u * u * (3 - 2 * u))
       }
-      this.age += dt
       this.elapsed += dt
-      // Exact critically damped position on snap, direct manipulation while held.
-      const frequency = 34
-      const x = this.progress - goal
-      const v = this.speed + frequency * x
-      const decay = Math.exp(-frequency * dt)
-      this.progress = t.held ? goal : bound(goal + (x + v * dt) * decay)
-      this.speed = t.held ? 0 : (this.speed - frequency * v * dt) * decay
+      // Momentum only deforms the water. The thumb always uses the pointer position,
+      // including a pointerup that arrives between two animation frames.
       const impulse = bound((step / Math.max(dt, 0.006)) * 0.26, -1, 1)
       this.heat = bound(this.heat * Math.exp(-8 * dt) + 0.53 * impulse, -1, 1)
       this.activity = bound(this.activity * Math.exp(-5 * dt) + Math.abs(impulse) * 0.38)
       this.scale += ((t.held ? 1 : 0) - this.scale) * (1 - Math.exp(-21 * dt))
       this.splash = bound(this.splash + dt / 0.68)
-      if (Math.abs(this.progress - goal) < 0.00018 && Math.abs(this.speed) < 0.02) {
-        this.progress = goal
-        this.speed = 0
-      }
     }
     const blast = this.splash >= 1 ? 0 : Math.sin(this.splash * Math.PI * 2.6) * Math.exp(-this.splash * 4)
     return {
-      ratio: this.progress,
+      ratio: goal,
       phase: this.elapsed,
-      air: this.room,
+      air: t.reduced ? 0 : 0.16 + 0.84 * this.room,
       force: this.heat,
-      strength: (t.reduced ? 0 : 0.24 * bound(1 - this.age / 2)) + this.activity + 0.34 * this.scale,
+      strength: (t.reduced ? 0 : 0.24) + this.activity + 0.34 * this.scale,
       splash: this.splash,
-      scale: 1 + this.scale * 0.085 + blast * 0.28,
-      moving: !t.reduced && (this.age < 2.25 || t.held || this.splash < 1 || this.progress !== goal),
+      scale: 1 + this.scale * 0.055 + blast * 0.06,
+      moving: !t.reduced,
     }
   }
 }
