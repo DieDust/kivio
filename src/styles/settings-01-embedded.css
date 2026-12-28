@@ -60,9 +60,14 @@
   box-shadow: 0 0 0 3px var(--search-mark);
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
-  @media (prefers-reduced-motion: no-preference) {
-    animation: settings-search-highlight 1.8s ease-out both;
-  }
+  animation: settings-search-highlight 1.8s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-search-hit] > :is(.kv-row-text, .backup-copy) > .kv-row-label,
+  .kv-group-head[data-search-hit] > .kv-group-head-text > .kv-group-title,
+  .theme-section-heading[data-search-hit] > div > h3,
+  .backup-section-title[data-search-hit] { animation: none; }
 }
 
 @keyframes settings-search-highlight {
