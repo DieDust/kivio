@@ -262,7 +262,7 @@ export function BehaviorGroup({
       <SettingRow
         searchId="submit"
         label={t.chatRunningSubmitMode}
-        description={t.chatRunningSubmitModeDesc.replaceAll('{mod}', modKey)}
+        description={t.chatRunningSubmitModeDesc}
       >
         <Select
           className="kv-ctl"

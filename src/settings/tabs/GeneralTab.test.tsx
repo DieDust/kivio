@@ -121,6 +121,8 @@ describe('BehaviorGroup', () => {
   it('对话设置显示运行中发送按键和回复完成通知', () => {
     renderGroup()
     expect(screen.getByRole('button', { name: t.chatRunningSubmitMode })).toBeInTheDocument()
+    expect(screen.getByText('按 Enter 引导当前回复，或将新消息排队发送。')).toBeInTheDocument()
+    expect(i18n.en.chatRunningSubmitModeDesc).toBe('Choose whether Enter steers the current reply or queues your message.')
     expect(screen.getByRole('switch', { name: t.chatCompletionNotifications })).toBeInTheDocument()
     expect(screen.queryByRole('switch', { name: '自动重试' })).not.toBeInTheDocument()
     expect(screen.queryByText('重试次数')).not.toBeInTheDocument()

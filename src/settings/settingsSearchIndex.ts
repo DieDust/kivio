@@ -24,7 +24,7 @@ function settingsRows(t: I18n, lang: Lang, scope: SearchScope) {
     ['general', 'startup', t.launchAtStartup, '自启 开机 启动 startup launch', scope.physical],
     ['general', 'tray', t.launchMinimizedToTray, '托盘 后台 tray', scope.physical],
     ['general', 'keepAlive', t.keepChatWindowAlive, '后台 常驻 关闭窗口 keep alive', scope.physical],
-    ['general', 'submit', t.chatRunningSubmitMode, '回车 发送键 排队 引导 Enter queue steer'],
+    ['general', 'submit', t.chatRunningSubmitMode, '回车 运行中发送按键 排队 引导 Enter queue steer mid-run submit keys'],
     ['general', 'notifications', t.chatCompletionNotifications, '通知 提醒 消息 notification alert'],
     ['general', 'proxy', zh ? '代理模式' : 'Proxy mode', '网络代理 代理地址 网络设置 proxy socks5 http'],
     ['general', 'proxyAddress', zh ? '代理地址' : 'Proxy address', '网络代理 proxy url', scope.customProxy],
