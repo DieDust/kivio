@@ -235,7 +235,7 @@ html[data-focus-source="keyboard"] .kv-agent-picker__agent:focus-visible {
 
 /* 定宽：Off / Medium / Extra High / Ultracode 切换时轨道不左右跳。 */
 .kv-effort__value {
-  width: 60px;
+  width: 72px;
   flex-shrink: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -255,126 +255,101 @@ html[data-focus-source="keyboard"] .kv-agent-picker__agent:focus-visible {
   color: var(--text-muted);
 }
 
-/* 滑轨比命中区窄。端点与拖动计算的 TRACK_INSET 对齐。 */
 .kv-effort__track {
   position: relative;
-  min-width: 0;
-  height: 24px;
+  height: 30px;
   flex: 1 1 auto;
-  touch-action: none;
+  min-width: 0;
   cursor: grab;
+  touch-action: none;
+  user-select: none;
+  --effort-inactive: color-mix(in srgb, var(--text) 10%, var(--theme-surface));
 }
 
-.kv-effort__track::before,
-.kv-effort__progress::before {
+.dark .kv-effort__track {
+  --effort-inactive: color-mix(in srgb, var(--text) 14%, var(--theme-surface));
+}
+
+.kv-effort__track.is-placeholder::before {
   content: '';
   position: absolute;
-  top: calc(50% - 2.5px);
-  left: 10px;
-  right: 10px;
-  height: 5px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--text) 13%, transparent);
+  inset: 4px 0;
+  background: var(--effort-inactive);
+  border-radius: 99px;
 }
 
 .kv-effort__track.is-disabled,
 .kv-effort__track.is-placeholder {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.kv-effort__progress {
-  position: absolute;
-  inset: 0 auto 0 0;
   pointer-events: none;
-  transition: width var(--kv-dur-fast) var(--kv-ease-standard);
-}
-
-.kv-effort__progress::before {
-  right: 0;
-  background: var(--accent);
+  opacity: .55;
 }
 
 .kv-effort__track.is-dragging {
   cursor: grabbing;
 }
 
-.kv-effort__track.is-dragging .kv-effort__progress {
-  transition: none;
+.kv-effort__progress {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  pointer-events: none;
+}
+
+.kv-effort__progress svg {
+  overflow: visible;
+  border-radius: 99px;
+  box-shadow: 0 2px 7px rgb(14 24 48 / 8%);
 }
 
 .kv-effort__dot {
-  appearance: none;
-  position: absolute;
-  top: 0;
-  z-index: 1;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  transform: translateX(-50%);
-  cursor: default;
-  outline: none;
-}
-
-.kv-effort__dot::after {
-  content: '';
   position: absolute;
   top: 50%;
-  left: 50%;
-  width: 3px;
-  height: 3px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--text) 24%, transparent);
+  width: 22px;
+  height: 22px;
+  padding: 0;
   transform: translate(-50%, -50%);
-  transition:
-    background-color var(--kv-dur-fast) var(--kv-ease-out),
-    transform var(--kv-dur-fast) var(--kv-ease-out);
-}
-
-.kv-effort__dot.is-filled::after {
-  background: rgba(255, 255, 255, 0.8);
-}
-
-/* 悬停轨道时落点略放大，提示可以点到每一档。 */
-.kv-effort__track:not(.is-disabled):hover .kv-effort__dot::after {
-  transform: translate(-50%, -50%) scale(1.35);
-}
-
-.kv-effort__dot:disabled::after {
-  opacity: 0.35;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: inherit;
 }
 
 html[data-focus-source="keyboard"] .kv-effort__dot:focus-visible {
-  box-shadow: 0 0 0 2px var(--kv-focus-ring);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .kv-effort__knob {
   position: absolute;
   top: 50%;
-  left: 100%;
-  z-index: 2;
-  width: 16px;
-  height: 16px;
+  width: 25.5px;
+  height: 25.5px;
+  border: 1px solid rgb(20 29 53 / 9%);
   border-radius: 50%;
-  background: #fff;
-  border: 1px solid color-mix(in srgb, var(--accent) 48%, transparent);
-  box-shadow: 0 1px 4px rgb(0 0 0 / 18%);
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-  transition: box-shadow var(--kv-dur-fast) var(--kv-ease-out);
+  background: white;
+  box-shadow: 0 1px 3px rgb(8 21 48 / 11%), 0 3px 10px rgb(8 21 48 / 13%);
 }
 
-.kv-effort__track:not(.is-disabled):hover .kv-effort__knob,
-.kv-effort__track.is-dragging .kv-effort__knob {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 13%, transparent), 0 1px 4px rgb(0 0 0 / 18%);
+.kv-effort__knob::after {
+  content: '';
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 26%, #ffffffaa 0 12%, transparent 24%), var(--effort-mid);
+  box-shadow: 0 0 4px color-mix(in srgb, var(--effort-mid) 38%, transparent);
+}
+
+.dark .kv-effort__value-text {
+  color: var(--effort-night, var(--accent));
 }
 
 .kv-effort__value-text {
   display: inline-block;
-  color: var(--accent);
+  color: var(--effort-ink, var(--accent));
   animation: kv-effort-label-in var(--kv-dur-fast) var(--kv-ease-standard) both;
 }
 
@@ -427,10 +402,7 @@ html[data-focus-source="keyboard"] .kv-effort__dot:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .kv-agent-picker__agent,
-  .kv-effort__progress,
-  .kv-effort__dot::after,
-  .kv-effort__knob {
+  .kv-agent-picker__agent {
     transition: none !important;
   }
 

@@ -1,7 +1,8 @@
+import { EffortTrack, effortPalette, pickerEffortLabel, trackInset as TRACK_INSET } from './EffortTrack'
 import { environmentReadScope, environmentView, subscribeReadScope } from '../api/environmentView'
 import type { ExternalModelChange } from './externalModelEffort'
 import { providerModelLabel } from '../data/modelCatalog'
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Loader2, Lock, Zap } from 'lucide-react'
 import { externalAgentLabel } from './externalAgentLabels'
@@ -242,11 +243,12 @@ function AgentModelPickerBase({
   const liveModelLabel = usesExternal
     ? external.displayName
     : providerModelLabel(model || builtinCatalog.currentProvider?.enabledModels[0] || t.chatSelectModel, builtinCatalog.currentProvider)
-  const liveEffortLabel = usesExternal
+  const rawEffortLabel = usesExternal
     ? external.reasoningLabel
     : !thinking.loaded
       ? thinkingLevel ? formatEffortLabel(thinkingLevel, thinkingLevel) : null
       : thinking.hidden ? null : thinking.effectiveLabel
+  const liveEffortLabel = rawEffortLabel ? pickerEffortLabel(rawEffortLabel, lang) : null
   const liveServiceTierId = usesExternal && external.activeServiceTier ? external.activeServiceTier.id : null
   const liveServiceTierLabel = usesExternal && external.activeServiceTier
     ? formatServiceTierLabel(external.activeServiceTier.id, external.activeServiceTier.label)
@@ -368,13 +370,14 @@ function AgentModelPickerBase({
   const effortSteps: EffortStep[] = usesExternal
     ? external.reasoningOptions
       .filter((option) => option.id !== 'default')
-      .map((option) => ({ value: option.id, label: formatEffortLabel(option.id, option.label), disabled: false }))
+      .map((option) => ({ value: option.id, label: pickerEffortLabel(formatEffortLabel(option.id, option.label), lang), disabled: false }))
     : thinking.hidden
       ? []
       : thinking.options.map((option) => ({
         ...option,
+        label: pickerEffortLabel(option.label, lang),
         // 「是否支持关闭思考」类说明只挂在 Off 上，不再常驻一段提示文字。
-        title: option.value === 'off' && thinking.notice ? `${option.label} · ${thinking.notice}` : undefined,
+        title: option.value === 'off' && thinking.notice ? `${pickerEffortLabel(option.label, lang)} · ${lang === 'zh' ? thinking.notice.replace(/^Off 仅关闭/, '仅关闭') : thinking.notice}` : undefined,
       }))
 
   const ultrafastActive = isUltrafastTier(serviceTierId)
@@ -751,14 +754,11 @@ export interface EffortStep {
   disabled: boolean
 }
 
-// 轨道两端留出旋钮半径，首末档的旋钮不会探出轨道。
-const TRACK_INSET = 12
-
 function stepRatio(index: number, count: number): number {
   return count > 1 ? index / (count - 1) : 1
 }
 
-function stepPosition(ratio: number | string): string {
+function stepPosition(ratio: number): string {
   return `calc(${TRACK_INSET}px + (100% - ${TRACK_INSET * 2}px) * ${ratio})`
 }
 
@@ -894,9 +894,9 @@ function EffortSlider({
   )
 
   return (
-    <div className="kv-agent-picker__effort">
+    <div className="kv-agent-picker__effort" style={effortPalette(steps[shownIndex]?.value)}>
       {/* 一行：档位名（定宽，换档时轨道不跳）→ 滑杆 → 速度图标（单档开关 / 多档循环）。 */}
-      <span className={`kv-effort__value${count > 0 ? '' : ' kv-effort__value--solo'}`} title={count > 0 ? `${t.chatThinkingEffort}：${shownTitle}` : t.chatFastMode} aria-live="polite">
+      <span className={`kv-effort__value${count > 0 ? '' : ' kv-effort__value--solo'}`} title={count > 0 ? `${t.chatThinkingEffort}${zh ? '：' : ': '}${shownTitle}` : t.chatFastMode} aria-live="polite">
         {/* 换档时文字重新淡入（按文字换 key 重挂）。 */}
         <span key={count > 0 ? shownTitle : (activeTierLabel ?? 'fast')} className="kv-effort__value-text">
           {count > 0 ? shownTitle : (activeTierLabel ?? t.chatFastMode)}
@@ -942,15 +942,8 @@ function EffortSlider({
             if (event.key === 'ArrowLeft') { event.preventDefault(); moveBy(-1) }
           }}
         >
-          {shownIndex >= 0 && (
-            <span
-              className="kv-effort__progress"
-              style={{ width: stepPosition('var(--kv-effort-ratio)'), '--kv-effort-ratio': ratio } as CSSProperties}
-              aria-hidden="true"
-            >
-              <span ref={knobRef} className="kv-effort__knob" />
-            </span>
-          )}
+          <EffortTrack ratio={ratio} held={drag != null} automatic={shownIndex < 0}
+            steps={steps} knobRef={knobRef} />
           {steps.map((step, index) => (
             <button
               key={step.value}
@@ -968,7 +961,7 @@ function EffortSlider({
                 setLanding(null)
                 commit(index)
               }}
-              className={`kv-effort__dot${shownIndex >= 0 && stepRatio(index, count) <= ratio ? ' is-filled' : ''}`}
+              className="kv-effort__dot"
               style={{ left: stepPosition(stepRatio(index, count)) }}
             />
           ))}

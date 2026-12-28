@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest'
+import { EffortMotion, EndImpact, crest, glints, liquidPath } from './effortMotion'
+import { pickerEffortLabel } from './EffortTrack'
+
+describe('effort track', () => {
+  const base = { ratio: 0.4, held: false, burst: 0, reduced: false }
+  it('tracks the pointer exactly and lets the liquid settle without moving the released thumb', () => {
+    const motion = new EffortMotion(base)
+    motion.frame(base, 0)
+    const next = { ...base, ratio: 0.753 }
+    const drag = motion.frame({ ...next, held: true }, 16)
+    expect(drag.ratio).toBe(next.ratio)
+    expect(drag.force).toBeGreaterThan(0)
+    for (let t = 32; t < 3000; t += 16) expect(motion.frame(next, t).ratio).toBe(next.ratio)
+    const end = motion.frame(next, 3000)
+    expect(end.moving).toBe(false)
+    expect(end.air).toBe(0)
+    expect(liquidPath(296, 210, drag, 1)).not.toEqual(liquidPath(296, 210, end, 1))
+  })
+  it('fires once per approach, then re-arms only after retreat and cooldown', () => {
+    const impact = new EndImpact(false)
+    expect(impact.sample(0.99, 0)).toBe(true)
+    expect(impact.sample(1, 500)).toBe(false)
+    impact.sample(0.6, 510)
+    expect(impact.sample(1, 520)).toBe(true)
+    impact.sample(0.6, 530)
+    expect(impact.sample(1, 540)).toBe(false)
+    expect(crest(286, 0.25).length).toBeGreaterThan(0)
+    expect(crest(286, 1)).toHaveLength(0)
+  })
+  it('honors reduced motion and both display languages without changing provider-specific labels', () => {
+    const motion = new EffortMotion(base)
+    const frame = motion.frame({ ...base, burst: 1, ratio: 1, held: true, reduced: true }, 50)
+    expect(frame).toMatchObject({ ratio: 1, scale: 1, splash: 1, moving: false })
+    expect(glints(240, frame).tinted).toBe('')
+    expect(pickerEffortLabel('High', 'zh')).toBe('高')
+    expect(pickerEffortLabel('High', 'en')).toBe('High')
+    expect(pickerEffortLabel('Custom (High)', 'zh')).toBe('Custom (High)')
+  })
+})
