@@ -1,3 +1,4 @@
+import { SidebarDisclosure } from './SidebarDisclosure'
 import { DeviceGlyph } from '../components/DeviceGlyph'
 import { FolderIcon as Folder } from '../components/FileIcon'
 import { SidebarNavItem as NavRow } from '../components/SidebarNavItem'
@@ -2173,47 +2174,49 @@ export const Sidebar = memo(function Sidebar({
                           </div>
                         </div>
 
-                      {!collapsedProject && previewConversations.length > 0 && (
-                        <ConversationList
-                          conversations={previewConversations}
-                          reorder={conversationReorderFor(project.id)}
-                          currentConversationId={sidebarConversationId}
-                          generatingConversationIds={effectiveGeneratingConversationIds}
-                          waitingConversations={waitingConversations}
-                          titleGeneratingConversationIds={titleGeneratingIds}
-                          conversationRunMarks={conversationRunMarks}
-                          scheduledTaskNamesByConversation={scheduledTaskNamesByConversation}
-                          projects={projects}
-                          sets={sets}
-                          lang={lang}
-                          compact
-                          showAssistantName={false}
-                          onSelectConversation={(id, conversation) => {
-                            onSelectConversation(id, conversation, { project, set: null })
-                          }}
-                          onOpenInPopout={onOpenInPopout}
-                          onRenameConversation={handleRenameConversation}
-                          onRegenerateConversationTitle={handleRegenerateConversationTitle}
-                          onTogglePinConversation={handleTogglePinConversation}
-                          onArchiveConversation={handleArchiveConversation}
-                          onExportConversation={handleExportConversation}
-                          onDeleteConversation={handleDeleteConversation}
-                          onMoveConversationToProject={handleMoveConversationToProject}
-                          onMoveConversationToSet={handleMoveConversationToSet}
-                        />
-                      )}
+                      <SidebarDisclosure open={!collapsedProject}>
+                        {previewConversations.length > 0 && (
+                          <ConversationList
+                            conversations={previewConversations}
+                            reorder={conversationReorderFor(project.id)}
+                            currentConversationId={sidebarConversationId}
+                            generatingConversationIds={effectiveGeneratingConversationIds}
+                            waitingConversations={waitingConversations}
+                            titleGeneratingConversationIds={titleGeneratingIds}
+                            conversationRunMarks={conversationRunMarks}
+                            scheduledTaskNamesByConversation={scheduledTaskNamesByConversation}
+                            projects={projects}
+                            sets={sets}
+                            lang={lang}
+                            compact
+                            showAssistantName={false}
+                            onSelectConversation={(id, conversation) => {
+                              onSelectConversation(id, conversation, { project, set: null })
+                            }}
+                            onOpenInPopout={onOpenInPopout}
+                            onRenameConversation={handleRenameConversation}
+                            onRegenerateConversationTitle={handleRegenerateConversationTitle}
+                            onTogglePinConversation={handleTogglePinConversation}
+                            onArchiveConversation={handleArchiveConversation}
+                            onExportConversation={handleExportConversation}
+                            onDeleteConversation={handleDeleteConversation}
+                            onMoveConversationToProject={handleMoveConversationToProject}
+                            onMoveConversationToSet={handleMoveConversationToSet}
+                          />
+                        )}
 
-                      {!collapsedProject && projectGroups.length > PROJECT_PREVIEW_LIMIT && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setExpandedLists(toggleGroup(groupId))
-                          }}
-                          className="ml-5 rounded-md px-1.5 py-0.5 text-left text-[13px] font-medium text-neutral-400 transition-colors hover:bg-[var(--theme-surface-hover)] hover:text-neutral-600 dark:text-neutral-500"
-                        >
-                          {expanded ? t.chatShowLess : t.chatShowMore}
-                        </button>
-                      )}
+                        {projectGroups.length > PROJECT_PREVIEW_LIMIT && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setExpandedLists(toggleGroup(groupId))
+                            }}
+                            className="ml-5 rounded-md px-1.5 py-0.5 text-left text-[13px] font-medium text-neutral-400 transition-colors hover:bg-[var(--theme-surface-hover)] hover:text-neutral-600 dark:text-neutral-500"
+                          >
+                            {expanded ? t.chatShowLess : t.chatShowMore}
+                          </button>
+                        )}
+                      </SidebarDisclosure>
                       </div>
                     )
                   })}
@@ -2325,47 +2328,49 @@ export const Sidebar = memo(function Sidebar({
                             </div>
                           </div>
 
-                          {!collapsedSet && previewConversations.length > 0 && (
-                            <ConversationList
-                              conversations={previewConversations}
-                              reorder={conversationReorderFor(set.id)}
-                              currentConversationId={sidebarConversationId}
-                              generatingConversationIds={effectiveGeneratingConversationIds}
-                              waitingConversations={waitingConversations}
-                              titleGeneratingConversationIds={titleGeneratingIds}
-                              conversationRunMarks={conversationRunMarks}
-                              scheduledTaskNamesByConversation={scheduledTaskNamesByConversation}
-                              projects={projects}
-                              sets={sets}
-                              lang={lang}
-                              compact
-                              showAssistantName={false}
-                              onSelectConversation={(id, conversation) => {
-                                onSelectConversation(id, conversation, { project: null, set })
-                              }}
-                              onOpenInPopout={onOpenInPopout}
-                              onRenameConversation={handleRenameConversation}
-                              onRegenerateConversationTitle={handleRegenerateConversationTitle}
-                              onTogglePinConversation={handleTogglePinConversation}
-                              onArchiveConversation={handleArchiveConversation}
-                              onExportConversation={handleExportConversation}
-                              onDeleteConversation={handleDeleteConversation}
-                              onMoveConversationToProject={handleMoveConversationToProject}
-                              onMoveConversationToSet={handleMoveConversationToSet}
-                            />
-                          )}
+                          <SidebarDisclosure open={!collapsedSet}>
+                            {previewConversations.length > 0 && (
+                              <ConversationList
+                                conversations={previewConversations}
+                                reorder={conversationReorderFor(set.id)}
+                                currentConversationId={sidebarConversationId}
+                                generatingConversationIds={effectiveGeneratingConversationIds}
+                                waitingConversations={waitingConversations}
+                                titleGeneratingConversationIds={titleGeneratingIds}
+                                conversationRunMarks={conversationRunMarks}
+                                scheduledTaskNamesByConversation={scheduledTaskNamesByConversation}
+                                projects={projects}
+                                sets={sets}
+                                lang={lang}
+                                compact
+                                showAssistantName={false}
+                                onSelectConversation={(id, conversation) => {
+                                  onSelectConversation(id, conversation, { project: null, set })
+                                }}
+                                onOpenInPopout={onOpenInPopout}
+                                onRenameConversation={handleRenameConversation}
+                                onRegenerateConversationTitle={handleRegenerateConversationTitle}
+                                onTogglePinConversation={handleTogglePinConversation}
+                                onArchiveConversation={handleArchiveConversation}
+                                onExportConversation={handleExportConversation}
+                                onDeleteConversation={handleDeleteConversation}
+                                onMoveConversationToProject={handleMoveConversationToProject}
+                                onMoveConversationToSet={handleMoveConversationToSet}
+                              />
+                            )}
 
-                          {!collapsedSet && setGroups.length > PROJECT_PREVIEW_LIMIT && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setExpandedLists(toggleGroup(groupId))
-                              }}
-                              className="ml-5 rounded-md px-1.5 py-0.5 text-left text-[13px] font-medium text-neutral-400 transition-colors hover:bg-[var(--theme-surface-hover)] hover:text-neutral-600 dark:text-neutral-500"
-                            >
-                              {expanded ? t.chatShowLess : t.chatShowMore}
-                            </button>
-                          )}
+                            {setGroups.length > PROJECT_PREVIEW_LIMIT && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setExpandedLists(toggleGroup(groupId))
+                                }}
+                                className="ml-5 rounded-md px-1.5 py-0.5 text-left text-[13px] font-medium text-neutral-400 transition-colors hover:bg-[var(--theme-surface-hover)] hover:text-neutral-600 dark:text-neutral-500"
+                              >
+                                {expanded ? t.chatShowLess : t.chatShowMore}
+                              </button>
+                            )}
+                          </SidebarDisclosure>
                         </div>
                       )
                     })
