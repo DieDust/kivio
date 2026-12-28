@@ -263,6 +263,8 @@ html[data-focus-source="keyboard"] .kv-agent-picker__agent:focus-visible {
   cursor: grab;
   touch-action: none;
   user-select: none;
+  --effort-highlight: var(--color-white, white);
+  --effort-shade: var(--color-black, black);
   --effort-inactive: color-mix(in srgb, var(--text) 10%, var(--theme-surface));
 }
 

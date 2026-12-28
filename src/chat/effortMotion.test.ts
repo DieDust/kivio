@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { EffortMotion, EndImpact, crest, glints, liquidPath } from './effortMotion'
-import { pickerEffortLabel } from './EffortTrack'
+import { pickerEffortLabel } from './effortAppearance'
 
 describe('effort track', () => {
   const base = { ratio: 0.4, held: false, burst: 0, reduced: false }

@@ -1,4 +1,5 @@
-import { EffortTrack, effortPalette, pickerEffortLabel, trackInset as TRACK_INSET } from './EffortTrack'
+import { EffortTrack } from './EffortTrack'
+import { effortPalette, pickerEffortLabel, trackInset as TRACK_INSET } from './effortAppearance'
 import { environmentReadScope, environmentView, subscribeReadScope } from '../api/environmentView'
 import type { ExternalModelChange } from './externalModelEffort'
 import { providerModelLabel } from '../data/modelCatalog'
