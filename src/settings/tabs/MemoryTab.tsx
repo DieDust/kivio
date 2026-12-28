@@ -144,6 +144,7 @@ export function MemoryTab({
     <>
       <SettingsGroup title={lang === 'zh' ? '运行' : 'Runtime'}>
         <SettingRow
+          searchId="memory"
           label={lang === 'zh' ? '启用记忆' : 'Enable memory'}
           description={lang === 'zh'
             ? '开启后注入 L1，并暴露 memory 工具。'
@@ -154,7 +155,7 @@ export function MemoryTab({
             onChange={(enabled) => onUpdateChatMemory({ enabled })}
           />
         </SettingRow>
-        <SettingRow label={lang === 'zh' ? '记忆文件夹' : 'Memory folder'} description={memoryDir || undefined}>
+        <SettingRow searchId="memoryFolder" label={lang === 'zh' ? '记忆文件夹' : 'Memory folder'} description={memoryDir || undefined}>
           <Button
             size="sm"
             onClick={() => onRefresh()}

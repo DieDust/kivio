@@ -181,6 +181,7 @@ export function CacheStorageSection({
       }
     >
       <SettingRow
+        searchId="cache"
         label={zh ? '可重建缓存占用' : 'Rebuildable cache usage'}
         description={summaryDesc}
       >
@@ -209,6 +210,7 @@ export function CacheStorageSection({
 
       {hostCachesAvailable ? (
         <SettingRow
+          searchId="disk"
           stack
           label={
             <div className="flex items-center justify-between gap-3">
@@ -241,6 +243,7 @@ export function CacheStorageSection({
         </SettingRow>
       ) : (
         <SettingRow
+          searchId="disk"
           label={zh ? '宿主机磁盘缓存' : 'Host disk cache'}
           description={
             zh
@@ -253,6 +256,7 @@ export function CacheStorageSection({
       )}
 
       <SettingRow
+        searchId="browserCache"
         stack
         label={
           <div className="flex items-center justify-between gap-3">

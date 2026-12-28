@@ -167,7 +167,7 @@ export function HotkeysTab({
         </div>
       )}
 
-      <SettingRow label={t.chatHotkeyLabel}>
+      <SettingRow searchId="openChat" label={t.chatHotkeyLabel}>
         <HotkeyInput
           inline
           value={settings.chatHotkey}
@@ -182,7 +182,7 @@ export function HotkeysTab({
           error={conflictMessageFor('chat')}
         />
       </SettingRow>
-      <SettingRow label={t.closeChatHotkeyLabel}>
+      <SettingRow searchId="closeChat" label={t.closeChatHotkeyLabel}>
         <HotkeyInput
           inline
           value={settings.closeChatHotkey}
@@ -197,7 +197,7 @@ export function HotkeysTab({
           error={conflictMessageFor('closeChat')}
         />
       </SettingRow>
-      <SettingRow label={t.tabTranslate}>
+      <SettingRow searchId="inputKey" label={t.tabTranslate}>
         <HotkeyInput
           inline
           value={settings.hotkey}
@@ -212,7 +212,7 @@ export function HotkeysTab({
           error={conflictMessageFor('main')}
         />
       </SettingRow>
-      <SettingRow label={t.screenshotHotkey}>
+      <SettingRow searchId="captureKey" label={t.screenshotHotkey}>
         <HotkeyInput
           inline
           value={settings.screenshotTranslation.hotkey}
@@ -227,7 +227,7 @@ export function HotkeysTab({
           error={conflictMessageFor('screenshotTranslation')}
         />
       </SettingRow>
-      <SettingRow label={t.screenshotTextHotkey}>
+      <SettingRow searchId="selectionKey" label={t.screenshotTextHotkey}>
         <HotkeyInput
           inline
           value={settings.screenshotTranslation.textHotkey}
@@ -242,7 +242,7 @@ export function HotkeysTab({
           error={conflictMessageFor('screenshotTranslationText')}
         />
       </SettingRow>
-      <SettingRow label={t.replaceTranslateHotkey}>
+      <SettingRow searchId="replaceKey" label={t.replaceTranslateHotkey}>
         <HotkeyInput
           inline
           value={settings.screenshotTranslation?.replaceHotkey ?? ''}
@@ -257,7 +257,7 @@ export function HotkeysTab({
           error={conflictMessageFor('screenshotTranslationReplace')}
         />
       </SettingRow>
-      <SettingRow label={t.annotateHotkeyLabel}>
+      <SettingRow searchId="annotationKey" label={t.annotateHotkeyLabel}>
         <HotkeyInput
           inline
           value={settings.screenshotAnnotate.hotkey}
@@ -272,7 +272,7 @@ export function HotkeysTab({
           error={conflictMessageFor('screenshotAnnotate')}
         />
       </SettingRow>
-      <SettingRow label={t.lensTabLabel}>
+      <SettingRow searchId="lensKey" label={t.lensTabLabel}>
         <HotkeyInput
           inline
           value={settings.lens.hotkey}

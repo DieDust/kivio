@@ -120,6 +120,8 @@ const KivioLinkEnvironmentsSection = lazy(() =>
   import('./remote/KivioLinkEnvironmentsSection').then((m) => ({ default: m.KivioLinkEnvironmentsSection })),
 )
 
+import { SettingsSearch, SettingsSearchTarget } from './SettingsSearch'
+import type { SettingsHit } from './settingsSearchIndex'
 import type { SettingsTab } from './public/tabs'
 
 type SettingsData = SettingsType
@@ -225,6 +227,13 @@ export const SettingsShell = forwardRef<SettingsShellHandle, SettingsShellProps>
   const [localTab, setLocalTab] = useState<SettingsTab>(initialTab ?? 'general')
   const activeTab = onTabChange ? initialTab ?? 'general' : localTab
   const selectTab = onTabChange ?? setLocalTab
+
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const [searchHit, setSearchHit] = useState<SettingsHit | null>(null)
+  const clearSearchHit = useCallback(() => setSearchHit(null), [])
+  useEffect(() => {
+    setSearchHit(hit => active && !hideNav && hit?.tab.id === activeTab ? hit : null)
+  }, [active, activeTab, hideNav])
 
   const [themeDraft, setThemeDraft] = useState<ThemeDefinition | null>(null)
   const [customProxyDraft, setCustomProxyDraft] = useState<CustomProxyDraft | null>(null)
@@ -1093,6 +1102,28 @@ export const SettingsShell = forwardRef<SettingsShellHandle, SettingsShellProps>
     ?? settings.providers.find((provider) => provider.id === settings.lens?.providerId)
     ?? settings.providers.find((provider) => provider.id === settings.translatorProviderId)
 
+  const search = active && !hideNav && (
+    <SettingsSearch
+      tabs={navGroups.flatMap(group => group.items)}
+      lang={lang}
+      t={t}
+      scope={{
+        physical: hasHostPhysicalTools,
+        themeDraft: Boolean(themeDraft),
+        customProxy: Boolean(customProxyDraft) || settings.networkProxy?.mode === 'custom',
+        lens: settings.lens.enabled,
+        imageArchive: settings.imageArchiveEnabled,
+        screenshot: settings.screenshotTranslation.enabled,
+        systemOcr: hasSystemOcr,
+        advisor: Boolean(settings.defaultModels.advisor.providerId),
+      }}
+      onPick={hit => {
+        setSearchHit(hit)
+        selectTab(hit.tab.id)
+      }}
+    />
+  )
+
   const categoryNav =
     variant === 'embedded' ? (
       <>
@@ -1103,6 +1134,7 @@ export const SettingsShell = forwardRef<SettingsShellHandle, SettingsShellProps>
             label={lang === 'zh' ? '返回对话' : 'Back to chat'}
           />
         </nav>
+        {search}
         <nav ref={embeddedNavListRef} className="settings-embedded-nav-list custom-scrollbar">
           {navGroups.map((group) => (
             <div key={group.id} className="settings-nav-group" role="group" aria-label={group.label || undefined}>
@@ -1125,7 +1157,8 @@ export const SettingsShell = forwardRef<SettingsShellHandle, SettingsShellProps>
       </>
     ) : (
       <>
-        <nav className="kv-nav">
+        {search}
+        <nav className="kv-nav custom-scrollbar">
           {navGroups.map((group) => (
             <div key={group.id} className="settings-nav-group" role="group" aria-label={group.label || undefined}>
               {group.label && <div className="settings-nav-group-title">{group.label}</div>}
@@ -1233,9 +1266,13 @@ export const SettingsShell = forwardRef<SettingsShellHandle, SettingsShellProps>
           )}
 
           <div
+            ref={scrollRef}
             className={`kv-scroll custom-scrollbar ${variant === 'embedded' ? 'settings-embedded-scroll' : ''}${activeTab === 'sessions' || isCenterTab ? ' kv-scroll--fill' : ''}${isCenterTab ? ' kv-scroll--plugins' : ''}`}
           >
             <Suspense fallback={null}>
+            {searchHit?.tab.id === displayTab && (
+              <SettingsSearchTarget hit={searchHit} scroll={scrollRef} clear={clearSearchHit} />
+            )}
             {isLocalAdmin && activeTab === 'backup' && <BackupSection controller={settingsBackup} lang={lang} />}
 
             {activeTab === 'themes' && (
@@ -1286,6 +1323,7 @@ export const SettingsShell = forwardRef<SettingsShellHandle, SettingsShellProps>
                     onUpdateSettings={updateSettings}
                   />
                   <SettingRow
+                    searchId="onboarding"
                     label={lang === 'zh' ? '首次使用引导' : 'Setup wizard'}
                     description={t.onboardingRestartDesc}
                   >

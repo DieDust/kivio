@@ -29,7 +29,7 @@ export function LensTab({
   return (
     <>
       <SettingsGroup title={t.lensSection}>
-        <SettingRow label={t.enabled}>
+        <SettingRow searchId="lens" label={t.enabled}>
           <Toggle
             checked={settings.lens.enabled}
             onChange={(v) => onUpdateLens({ enabled: v })}
@@ -38,7 +38,7 @@ export function LensTab({
 
         {settings.lens.enabled && (
           <>
-            <SettingRow label={lang === 'zh' ? '模型' : 'Model'}>
+            <SettingRow searchId="lensModel" label={lang === 'zh' ? '模型' : 'Model'}>
               <div className="flex flex-wrap items-center justify-end gap-2">
                 <ModelPairSelect
                   providerId={settings.lens?.providerId || ''}
@@ -58,7 +58,7 @@ export function LensTab({
                 />
               </div>
             </SettingRow>
-            <SettingRow label={t.lensResponseLanguage}>
+            <SettingRow searchId="lensLanguage" label={t.lensResponseLanguage}>
               <Select
                 className="kv-ctl"
                 value={settings.lens?.defaultLanguage || ''}
@@ -78,13 +78,13 @@ export function LensTab({
       {settings.lens.enabled && (
         <>
           <SettingsGroup title={lang === 'zh' ? '对话' : 'Conversation'}>
-            <SettingRow label={t.lensSendToChat}>
+            <SettingRow searchId="sendToChat" label={t.lensSendToChat}>
               <Toggle
                 checked={settings.lens?.sendToChat === true}
                 onChange={(v) => onUpdateLens({ sendToChat: v })}
               />
             </SettingRow>
-            <SettingRow label={t.lensMessageOrder}>
+            <SettingRow searchId="order" label={t.lensMessageOrder}>
               <Select
                 className="kv-ctl"
                 value={settings.lens?.messageOrder ?? 'asc'}
@@ -95,7 +95,7 @@ export function LensTab({
                 ]}
               />
             </SettingRow>
-            <SettingRow label={t.lensShowCaptureHint}>
+            <SettingRow searchId="captureHint" label={t.lensShowCaptureHint}>
               <Toggle
                 checked={settings.lens?.showCaptureHint !== false}
                 onChange={(v) => onUpdateLens({ showCaptureHint: v })}
@@ -104,14 +104,14 @@ export function LensTab({
           </SettingsGroup>
 
           <SettingsGroup title={lang === 'zh' ? '截图归档' : 'Screenshot archive'}>
-            <SettingRow label={t.imageArchive}>
+            <SettingRow searchId="archive" label={t.imageArchive}>
               <Toggle
                 checked={settings.imageArchiveEnabled ?? false}
                 onChange={(v) => onUpdateSettings({ imageArchiveEnabled: v })}
               />
             </SettingRow>
             {settings.imageArchiveEnabled && (
-              <SettingRow label={t.imageArchivePath} stack>
+              <SettingRow searchId="archivePath" label={t.imageArchivePath} stack>
                 <div className="kv-path-row">
                   <Input
                     value={settings.imageArchivePath || ''}
@@ -141,6 +141,7 @@ export function LensTab({
 
           <SettingsGroup title={t.customPrompts}>
             <PromptField
+              searchId="lensSystem"
               label={t.lensSystemPrompt}
               value={settings.lens?.systemPrompt || ''}
               defaultText={lensDefaults?.system || ''}
@@ -148,6 +149,7 @@ export function LensTab({
               onChange={(v) => onUpdateLens({ systemPrompt: v })}
             />
             <PromptField
+              searchId="lensQuestion"
               label={t.lensQuestionPrompt}
               value={settings.lens?.questionPrompt || ''}
               defaultText={lensDefaults?.question || ''}

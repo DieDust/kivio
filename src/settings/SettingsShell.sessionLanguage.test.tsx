@@ -10,7 +10,7 @@ import { makeSettings } from './tabs/testFixtures'
 import { SettingsShell, type SettingsShellHandle } from './SettingsShell'
 
 const canonical: SettingsSnapshot = {
-  settings: makeSettings({ settingsLanguage: 'zh', chat: { defaultLanguage: 'zh' } as never }),
+  settings: makeSettings({ settingsLanguage: 'zh', chatMemory: { enabled: true, toolWriteConfirm: true }, chat: { defaultLanguage: 'zh' } as never }),
   version: { epoch: 'test', revision: 1 },
 }
 const pendingSave = new Promise<SettingsSnapshot>(() => {})
@@ -68,6 +68,49 @@ describe('SettingsShell session center language slot', () => {
     expect(screen.queryByRole('button', { name: i18n.zh.tabTranslation })).toBeNull()
     expect(screen.queryByRole('button', { name: i18n.zh.lensTabLabel })).toBeNull()
     expect(screen.queryByRole('button', { name: '备份与同步' })).toBeNull()
+  })
+
+  it('ranks font names ahead of related sizes and highlights the picked row across tabs', async () => {
+    const user = userEvent.setup()
+    const onClose = vi.fn()
+    const { container } = render(
+      <SettingsShell variant="embedded" initialTab="about" onClose={onClose} onSettingsChange={vi.fn()} renderReleaseNotes={() => null} />,
+    )
+    const search = await screen.findByRole('combobox', { name: '搜索设置' })
+    await user.type(search, '字体')
+    expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual([
+      '界面字体基础', '代码字体基础', '界面字号基础',
+    ])
+    fireEvent.keyDown(search, { key: 'Enter', keyCode: 229 })
+    expect(screen.getByRole('listbox')).toBeVisible()
+    await user.keyboard('{ArrowDown}{Enter}')
+    expect(container.querySelector('[data-search-hit]')).toBe(screen.getByText('代码字体').closest('.kv-row'))
+    expect(screen.queryByRole('listbox')).toBeNull()
+    await user.type(search, '字号')
+    await user.click(screen.getByRole('option', { name: /界面字号/ }))
+    expect(container.querySelector('[data-search-hit]')).toBe(screen.getByText('界面字号').closest('.kv-row'))
+    await user.type(search, '不存在的设置')
+    expect(screen.getByText('没有匹配的设置')).toBeVisible()
+    await user.keyboard('{Escape}')
+    expect(search).toHaveValue('')
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('reveals lazy rows in a standalone window and omits restricted settings', async () => {
+    setEnvironmentCapabilities({ sessionTier: 'session_basic', hostPhysicalTools: false })
+    const user = userEvent.setup()
+    render(<SettingsShell variant="standalone" onClose={vi.fn()} onSettingsChange={vi.fn()} renderReleaseNotes={() => null} />)
+    const search = await screen.findByRole('combobox', { name: '搜索设置' })
+    for (const term of ['开机启动', '截图翻译', 'WebDAV']) {
+      await user.clear(search)
+      await user.type(search, term)
+      expect(screen.queryAllByRole('option')).toHaveLength(0)
+    }
+    await user.clear(search)
+    await user.type(search, '记忆文件夹{Enter}')
+    expect((await screen.findByText('记忆文件夹')).closest('.kv-row')).toHaveAttribute('data-search-hit')
+    await user.click(screen.getByRole('button', { name: '基础' }))
+    expect(document.querySelector('[data-search-hit]')).toBeNull()
   })
 
   it('omits retired connector and moved Plugins tab from Settings navigation', async () => {
@@ -136,6 +179,12 @@ describe('SettingsShell session center language slot', () => {
     await user.click(screen.getByRole('button', { name: i18n.en.tabSessions }))
 
     expect(screen.getByTestId('session-language')).toHaveTextContent('en')
+    const search = screen.getByRole('combobox', { name: 'Search settings' })
+    await user.type(search, 'FoNt')
+    expect(screen.getAllByRole('option').map(row => row.textContent)).toEqual([
+      expect.stringMatching(/^UI font/), expect.stringMatching(/^Code font/), expect.stringMatching(/^UI size/),
+    ])
+    await user.keyboard('{Escape}')
     expect(canonical.settings.settingsLanguage).toBe('zh')
     await user.keyboard('{Escape}')
     expect(onClose).not.toHaveBeenCalled()

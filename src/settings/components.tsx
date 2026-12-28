@@ -6,6 +6,7 @@ import { Button, IconButton } from '../components/Button'
 import { markEscapeConsumed, pushEscapeHandler } from '../components/escapeStack'
 import { copyToClipboard, readClipboardText } from '../utils/clipboard'
 import { TextEditContextMenu } from './TextEditContextMenu'
+import type { SettingId } from './settingsSearchIndex'
 
 const SettingRowLabelContext = createContext<string | undefined>(undefined)
 
@@ -23,7 +24,7 @@ type SelectMenuRect = {
   maxHeight: number
 }
 
-function useSelectMenuRect(
+export function useSelectMenuRect(
   open: boolean,
   value: string,
   optionsLength: number,
@@ -99,7 +100,7 @@ export function Toggle({ checked, onChange, disabled, ariaLabel }: { checked: bo
 }
 
 /** 下拉菜单开合 + 点外关闭 + Esc，Select / SuggestInput 共用。 */
-function useSelectMenuOpen(
+export function useSelectMenuOpen(
   open: boolean,
   setOpen: (open: boolean) => void,
   triggerRef: RefObject<HTMLElement | null>,
@@ -774,7 +775,8 @@ export function Label({ children, className = '' }: { children: ReactNode; class
 /**
  * 设置项行（左 label + 可选 description，右控件）
  */
-export function SettingRow({ label, description, children, className = '', stack = false }: {
+export function SettingRow({ searchId, label, description, children, className = '', stack = false }: {
+  searchId?: SettingId
   label: ReactNode
   description?: string
   children: ReactNode
@@ -783,7 +785,7 @@ export function SettingRow({ label, description, children, className = '', stack
 }) {
   const labelId = useId()
   return (
-    <div className={`${stack ? 'kv-row-stack' : 'kv-row'} ${className}`}>
+    <div data-setting-id={searchId} className={`${stack ? 'kv-row-stack' : 'kv-row'} ${className}`}>
       <div className="kv-row-text">
         <span id={labelId} className="kv-row-label">{label}</span>
         {description && (
