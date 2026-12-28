@@ -1112,7 +1112,7 @@ export const SettingsShell = forwardRef<SettingsShellHandle, SettingsShellProps>
         themeDraft: Boolean(themeDraft),
         customProxy: Boolean(customProxyDraft) || settings.networkProxy?.mode === 'custom',
         lens: settings.lens.enabled,
-        imageArchive: settings.imageArchiveEnabled,
+        imageArchive: Boolean(settings.imageArchiveEnabled),
         screenshot: settings.screenshotTranslation.enabled,
         systemOcr: hasSystemOcr,
         advisor: Boolean(settings.defaultModels.advisor.providerId),

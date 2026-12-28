@@ -49,7 +49,7 @@ function settingsRows(t: I18n, lang: Lang, scope: SearchScope) {
     ['chat', 'workspace', zh ? '普通对话工作目录' : 'Conversation workspace', '工作区 默认目录 路径 workspace directory'],
     ['chat', 'maxOutput', t.chatMaxOutputTokens, '最大输出 上限 tokens'],
     ['chat', 'responseLanguage', t.chatDefaultLanguage, '回复语言 回答语言 language'],
-    ['chat', 'codeMode', t.codeMode, '工具调用 code mode'],
+    ['chat', 'codeMode', t.codeMode, '工具调用 代码模式 工具编排 code mode codemode'],
     ['chat', 'systemPrompt', t.kivioChatAgentSystemPrompt, '系统提示词 系统指令 system prompt'],
     ['mixer', 'vision', t.auxiliaryVisionModel, '视觉模型 看图 图片识别 vision'],
     ['mixer', 'video', t.videoAnalysisModel, '视频理解 video'],

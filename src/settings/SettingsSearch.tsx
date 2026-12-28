@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom'
 import { ArrowDownRight, Search } from 'lucide-react'
 import { IconButton } from '../components/Button'
 import type { I18n, Lang } from '../components/i18n'
-import { SearchInput, useSelectMenuOpen, useSelectMenuRect } from './components'
+import { SearchInput } from './components'
+import { useSelectMenuOpen, useSelectMenuRect } from './useSelectMenu'
 import { searchSettings, type SearchScope, type SearchTab, type SettingsHit } from './settingsSearchIndex'
 
 export function SettingsSearch({ tabs, t, lang, scope, onPick }: {
