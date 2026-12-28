@@ -1777,13 +1777,13 @@ button.chat-composer-status-item:hover {
   transition: background-color var(--kv-dur-fast) var(--kv-ease-out);
 }
 .kv-conv-row:hover {
-  --kv-row-bg: color-mix(in srgb, var(--text) 4%, var(--theme-surface-soft));
-  --kv-conv-highlight: color-mix(in srgb, var(--text) 4%, transparent);
+  --kv-row-bg: var(--theme-surface-hover);
+  --kv-conv-highlight: var(--theme-surface-hover);
   color: var(--text);
 }
 .kv-conv-row.is-active {
-  --kv-row-bg: color-mix(in srgb, var(--text) 8%, var(--theme-surface-soft));
-  --kv-conv-highlight: color-mix(in srgb, var(--text) 8%, transparent);
+  --kv-row-bg: var(--theme-surface-active);
+  --kv-conv-highlight: var(--theme-surface-active);
   color: var(--text);
 }
 
@@ -2152,6 +2152,7 @@ button.chat-composer-status-item:hover {
 
 .kv-sidebar-group-row {
   border-radius: var(--kv-sidebar-radius);
+  transition: background-color var(--kv-dur-fast) var(--kv-ease-out);
   --kv-row-bg: var(--theme-surface-soft);
 }
 .kv-sidebar-group-row:hover {
