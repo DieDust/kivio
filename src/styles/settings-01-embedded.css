@@ -45,25 +45,35 @@
 }
 
 [data-setting-id][data-search-hit] {
+  position: relative;
+  isolation: isolate;
   outline: none;
+}
+
+/* Keep the marker inside the card gutter, away from the first glyph and the controls. */
+[data-setting-id][data-search-hit]::before {
+  content: "";
+  position: absolute;
+  inset: 3px -10px;
+  z-index: -1;
+  pointer-events: none;
   border-radius: var(--kv-sidebar-radius, 8px);
   box-shadow: inset 3px 0 var(--accent);
   background: color-mix(in srgb, var(--accent) 9%, transparent);
   animation: settings-search-highlight 1.8s var(--kv-ease-out);
 }
 
-.kv-group-head[data-search-hit], .theme-section-heading[data-search-hit] {
-  margin-inline: -8px;
-  padding-inline: 10px;
+:is(.kv-group-head, .theme-section-heading, .backup-section-title)[data-search-hit]::before {
+  inset: -5px -8px;
 }
 
 @keyframes settings-search-highlight {
-  0%, 65% { box-shadow: inset 3px 0 var(--accent); background: color-mix(in srgb, var(--accent) 9%, transparent); }
-  100% { box-shadow: inset 3px 0 transparent; background: transparent; }
+  0%, 65% { opacity: 1; }
+  100% { opacity: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-setting-id][data-search-hit] { animation: none; }
+  [data-setting-id][data-search-hit]::before { animation: none; }
 }
 
 .chat-window-shell .settings-embedded {
