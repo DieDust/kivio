@@ -17,7 +17,6 @@ import {
   ArchiveRestore,
   ArrowUp,
   ArrowUpRight,
-  AtSign,
   CalendarClock,
   Check,
   ChevronDown,
@@ -27,12 +26,13 @@ import {
   Loader2,
   MessageSquarePlus,
   MessagesSquare,
-  Paperclip,
   Pencil,
   Play,
+  Plus,
   Quote,
   RotateCw,
   Square,
+  Terminal,
   Trash2,
   Users,
   Workflow,
@@ -41,7 +41,6 @@ import {
 import type {
   BotGroupMessage,
   BotGroupQuote,
-  BotGroupReplyMode,
   BotGroupRoom,
   BotGroupTaskWait,
   BotGroupTurn,
@@ -72,7 +71,6 @@ import {
 import type { ConversationSelectionScope } from '../../Sidebar'
 import { SidebarToggleIcon } from '../../SidebarToggleIcon'
 import type {
-  AgentRuntimeConfig,
   ConversationListItem,
   ConversationSearchHit,
   PendingAttachment,
@@ -93,16 +91,14 @@ import { BotGroupTurnRow } from './BotGroupTurnRow'
 import { GroupTaskWaitsBar } from './GroupTaskWaitsBar'
 import {
   applyMentionInsertion,
-  computeGroupDraftAudience,
   detectActiveMentionQuery,
   isBareMentionOnlyDraft,
   parseGroupThreadCommand,
   prefixDraftWithMention,
   scanGroupMentions,
-  type GroupDraftAudience,
   type GroupMemberOption,
 } from './groupMentions'
-import { formatBotRuntimeBadge, useBotGroupSeatLive } from './useBotGroupSeatLive'
+import { useBotGroupSeatLive } from './useBotGroupSeatLive'
 import './botGroupRoom.css'
 
 const PAGE_SIZE = 40
@@ -167,176 +163,6 @@ function renderUserTextWithMentions(
   }
   if (cursor < text.length) parts.push(text.slice(cursor))
   return parts.length > 0 ? parts : text
-}
-
-function GroupAudiencePill({
-  replyMode,
-  audience,
-  members,
-  botById,
-  defaultAgentRuntime,
-  zh,
-  onSelectMode,
-}: {
-  replyMode: BotGroupReplyMode
-  audience: GroupDraftAudience
-  members: readonly GroupMemberOption[]
-  botById: ReadonlyMap<string, BotSummary>
-  defaultAgentRuntime: AgentRuntimeConfig
-  zh: boolean
-  onSelectMode: (mode: BotGroupReplyMode) => void
-}) {
-  const [open, setOpen] = useState(false)
-  useEffect(() => {
-    if (!open) return
-    const onKeyDown = (e: globalThis.KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault()
-        e.stopPropagation()
-        setOpen(false)
-      }
-    }
-    window.addEventListener('keydown', onKeyDown, true)
-    return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [open])
-  const nameById = useMemo(() => new Map(members.map((m) => [m.botId, m.name])), [members])
-  const targetNames = audience.botIds
-    .map((id) => nameById.get(id))
-    .filter((n): n is string => Boolean(n))
-
-  const singleBot = audience.botIds.length === 1 ? botById.get(audience.botIds[0]) : undefined
-  const singleRuntimeBadge = singleBot
-    ? formatBotRuntimeBadge(singleBot, defaultAgentRuntime, zh)
-    : null
-
-  const label = useMemo(() => {
-    if (audience.isCompact) {
-      return targetNames.length === members.length
-        ? (zh ? '将压缩全员上下文' : 'Compact all')
-        : (zh ? `将压缩：${targetNames.map((n) => `@${n}`).join('、')}` : `Compact: ${targetNames.join(', ')}`)
-    }
-    if (audience.explicitMention) {
-      if (targetNames.length === members.length && members.length > 1) {
-        return zh ? `本条将唤醒：全部 ${members.length} 人` : `Wakes all ${members.length}`
-      }
-      return zh
-        ? `本条将唤醒：${targetNames.map((n) => `@${n}`).join('、')}`
-        : `Wakes: ${targetNames.map((n) => `@${n}`).join(', ')}`
-    }
-    if (replyMode.kind === 'bot') {
-      const leadName = nameById.get(replyMode.botId)
-      if (leadName) {
-        return zh ? `未@时：由 @${leadName} 负责` : `Default: @${leadName} leads`
-      }
-    }
-    if (replyMode.kind === 'all') {
-      return zh ? `未@时：全员 (${members.length}) 并行回复` : `Default: all ${members.length} reply`
-    }
-    return zh ? '未@时：仅记录备注' : 'Default: mentions only'
-  }, [audience.explicitMention, audience.isCompact, members.length, nameById, replyMode, targetNames, zh])
-
-  return (
-    <div className="relative flex min-w-0 items-center gap-1.5">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={zh ? '默认回复规则' : 'Default reply rule'}
-        className="kv-group-reply-pill"
-      >
-        <span className="truncate font-medium text-[var(--text)]">{label}</span>
-        <ChevronDown
-          size={12}
-          className={`shrink-0 transition-transform duration-[var(--kv-dur-fast)] ${open ? 'rotate-180' : ''}`}
-        />
-      </button>
-      {singleRuntimeBadge && !audience.isCompact && (
-        <span className="hidden shrink-0 items-center gap-1 rounded bg-[color-mix(in_srgb,var(--text)_5%,transparent)] px-1.5 py-0.5 text-[10.5px] text-[var(--text-muted)] sm:inline-flex">
-          {singleRuntimeBadge}
-          {singleBot?.paused && (
-            <span className="text-warning">· {zh ? '已暂停' : 'Paused'}</span>
-          )}
-        </span>
-      )}
-
-      {open && (
-        <>
-          <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} aria-hidden="true" />
-          <div
-            role="menu"
-            className="kv-menu chat-motion-popover absolute bottom-full left-0 z-40 mb-2 w-64"
-          >
-            <div className="px-2.5 py-1.5 text-[11px] font-medium text-[var(--text-muted)]">
-              {zh ? '未显式 @ 点名时默认谁回复' : 'Who replies when no @mention is used'}
-            </div>
-            <button
-              type="button"
-              role="menuitemradio"
-              aria-checked={replyMode.kind === 'all'}
-              onClick={() => {
-                onSelectMode({ kind: 'all' })
-                setOpen(false)
-              }}
-              className="kv-menu-item flex w-full items-center gap-2.5"
-            >
-              <Users size={15} className="shrink-0 text-[var(--text-muted)]" />
-              <span className="min-w-0 flex-1 truncate">
-                {zh ? '全部成员并行回复' : 'All members reply'}
-              </span>
-              {replyMode.kind === 'all' && <Check size={13.5} className="shrink-0" />}
-            </button>
-            <button
-              type="button"
-              role="menuitemradio"
-              aria-checked={replyMode.kind === 'mentions'}
-              onClick={() => {
-                onSelectMode({ kind: 'mentions' })
-                setOpen(false)
-              }}
-              className="kv-menu-item flex w-full items-center gap-2.5"
-            >
-              <AtSign size={15} className="shrink-0 text-[var(--text-muted)]" />
-              <span className="min-w-0 flex-1 truncate">
-                {zh ? '仅在 @点名时回复' : 'Only when @mentioned'}
-              </span>
-              {replyMode.kind === 'mentions' && <Check size={13.5} className="shrink-0" />}
-            </button>
-            {members.length > 0 && (
-              <div className="my-1 border-t border-[var(--theme-surface-border)]" />
-            )}
-            {members.map((m) => {
-              const b = botById.get(m.botId)
-              const checked = replyMode.kind === 'bot' && replyMode.botId === m.botId
-              return (
-                <button
-                  key={m.botId}
-                  type="button"
-                  role="menuitemradio"
-                  aria-checked={checked}
-                  onClick={() => {
-                    onSelectMode({ kind: 'bot', botId: m.botId })
-                    setOpen(false)
-                  }}
-                  className="kv-menu-item flex w-full items-center gap-2.5"
-                >
-                  {b ? (
-                    <BotAvatar avatar={b.avatar} color={b.color} size={18} roundedFull />
-                  ) : (
-                    <Users size={14} />
-                  )}
-                  <span className="min-w-0 flex-1 truncate">
-                    {zh ? `@${m.name} 主理` : `@${m.name} leads`}
-                  </span>
-                  {checked && <Check size={13.5} className="shrink-0" />}
-                </button>
-              )
-            })}
-          </div>
-        </>
-      )}
-    </div>
-  )
 }
 
 export interface BotGroupRoomViewProps {
@@ -758,10 +584,24 @@ export function BotGroupRoomView({
   const mentionCandidates = useMemo(() => {
     if (!activeMention || !room) return []
     const q = activeMention.query.trim().toLowerCase()
+    const leadBotId =
+      room.leadBotId
+      || (room.replyMode.kind === 'bot' ? room.replyMode.botId : room.members[0]?.botId)
+      || null
+    const remoteByKey = new Map((room.remoteMembers ?? []).map((rm) => [rm.memberKey, rm]))
     const list: Array<
-      | { kind: 'everyone'; key: string; label: string; insertName: string; desc: string }
-      | { kind: 'bot'; key: string; bot: BotSummary | undefined; name: string; desc: string }
-      | { kind: 'folder'; key: string; path: string; name: string }
+      | { kind: 'everyone'; key: string; label: string; insertName: string; tag: string; tooltip: string }
+      | {
+          kind: 'bot'
+          key: string
+          bot: BotSummary | undefined
+          remoteAvatar?: BotSummary['avatar'] | null
+          remoteColor?: string | null
+          name: string
+          tag: string
+          tooltip: string
+        }
+      | { kind: 'folder'; key: string; path: string; name: string; tag: string; tooltip: string }
     > = []
     for (const opt of memberOptions) {
       if (
@@ -770,12 +610,24 @@ export function BotGroupRoomView({
         || (opt.slug ?? '').toLowerCase().includes(q)
       ) {
         const bot = botById.get(opt.botId)
+        const remote = remoteByKey.get(opt.botId)
+        const desc = bot?.soulSummary || remote?.soulSummary || (opt.slug ? `@${opt.slug}` : '')
+        const tag = bot?.paused
+          ? (zh ? '已暂停' : 'Paused')
+          : opt.botId === leadBotId
+            ? (zh ? '主理' : 'Lead')
+            : remote
+              ? (remote.environmentLabel || (zh ? '远端' : 'Remote'))
+              : 'Bot'
         list.push({
           kind: 'bot',
           key: opt.botId,
           bot,
+          remoteAvatar: remote?.avatar ?? null,
+          remoteColor: remote?.color ?? null,
           name: opt.name,
-          desc: bot?.soulSummary || (opt.slug ? `@${opt.slug}` : ''),
+          tag,
+          tooltip: desc ? `${opt.name} — ${desc}` : opt.name,
         })
       }
     }
@@ -784,12 +636,12 @@ export function BotGroupRoomView({
       list.push({
         kind: 'everyone',
         key: '__everyone__',
-        label: `@${everyoneName}`,
+        label: everyoneName,
         insertName: everyoneName,
-        desc: zh ? '唤醒群内全部成员并行回复' : 'Wake all members in parallel',
+        tag: zh ? '全体' : 'All',
+        tooltip: zh ? '全体成员 — 唤醒群内全部成员并行回复' : 'everyone — Wake all members in parallel',
       })
     }
-    // Authorized folder hints when room has folders
     for (const folder of room.folders ?? []) {
       const normalized = folder.replace(/\\/g, '/')
       const leaf = normalized.split('/').filter(Boolean).pop() || folder
@@ -799,6 +651,8 @@ export function BotGroupRoomView({
           key: `folder:${folder}`,
           path: folder,
           name: leaf,
+          tag: zh ? '目录' : 'Folder',
+          tooltip: folder,
         })
       }
     }
@@ -1060,11 +914,6 @@ export function BotGroupRoomView({
     }
   }
 
-  const audience = useMemo(
-    () => computeGroupDraftAudience(draft, memberOptions, room?.replyMode ?? { kind: 'all' }),
-    [draft, memberOptions, room?.replyMode],
-  )
-
   const bareMentionBlocked = useMemo(
     () => pendingAttachments.length === 0 && isBareMentionOnlyDraft(draft, memberOptions),
     [draft, memberOptions, pendingAttachments.length],
@@ -1274,21 +1123,6 @@ export function BotGroupRoomView({
     }
   }
 
-  const handleChangeReplyMode = async (nextMode: BotGroupReplyMode) => {
-    if (!room) return
-    try {
-      const updated = await api.botGroupRoomUpdate({
-        groupId: room.id,
-        revision: room.revision,
-        replyMode: nextMode,
-      })
-      setPageRoom(updated)
-      void refreshBotsSnapshot()
-    } catch (err) {
-      notifyError(botErrorMessage(err))
-    }
-  }
-
   const commitRenameThread = async (targetThreadId: string) => {
     if (!room) return
     const nextTitle = threadRenameDraft.trim()
@@ -1365,17 +1199,24 @@ export function BotGroupRoomView({
 
   const activeThreadObj = threadId ? room.threads.find((t) => t.id === threadId) ?? null : null
   const activeThreadLabel = activeThreadObj?.title?.trim() || (zh ? '新话题' : 'Untitled')
-  const totalMemberCount = room.members.length + (room.remoteMembers?.length ?? 0)
+  const titlebarSubtitle = !activeThreadObj && room.instructions?.trim()
+    ? room.instructions.trim().split(/\r?\n/)[0]?.trim() || ''
+    : ''
+  const shortPlaceholderName = (() => {
+    const raw = activeThreadObj ? activeThreadLabel : room.name
+    const chars = [...raw.trim()]
+    return chars.length > 14 ? `${chars.slice(0, 13).join('')}…` : raw.trim()
+  })()
   const canSend =
     !sending
     && !bareMentionBlocked
     && (draft.trim().length > 0 || pendingAttachments.length > 0)
   const stopOwnsSendSlot = hasActiveTurns && !canSend
 
-  // Single-row topbar controls (portaled into ChatTitlebar on Windows/Linux; inside 52px row on macOS)
+  // Single-row topbar controls (OpenBot openbot-demo.png + Orca minimalism)
   const singleRowTitlebarControls = (
     <div className="flex min-w-0 flex-1 items-center justify-between gap-2 overflow-hidden" data-tauri-drag-region>
-      {/* Left: Group Pill + Inline Sub-Thread Breadcrumb Dropdown */}
+      {/* Left: Clean Group Pill [Avatars + Name + subtle 1-line subtitle] + inline `/ thread ▾` ONLY when inside sub-thread */}
       <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden" data-tauri-drag-region="false">
         <button
           type="button"
@@ -1383,15 +1224,17 @@ export function BotGroupRoomView({
           aria-expanded={inspectorOpen}
           onClick={toggleInspector}
           title={zh ? `${room.name} · 打开或收起群工作台` : `${room.name} · Toggle group inspector`}
-          className={`${chatTitlebarPillButtonClass} min-w-0 max-w-[280px] !shrink gap-2 px-2 text-[var(--text)]`}
+          className={`${chatTitlebarPillButtonClass} min-w-0 max-w-full !shrink gap-2 px-2 text-[var(--text)]`}
         >
           <BotGroupAvatarStack members={memberBots} avatarSize={20} maxVisible={4} />
-          <span className="min-w-0 truncate text-[14px] font-medium tracking-[-0.01em] text-[var(--text)]">
+          <span className="min-w-0 max-w-[220px] truncate text-[14px] font-medium tracking-[-0.01em] text-[var(--text)]">
             {room.name}
           </span>
-          <span className="shrink-0 rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-1.5 py-0.5 text-[11px] font-medium tabular-nums text-[var(--text-muted)]">
-            {totalMemberCount}
-          </span>
+          {titlebarSubtitle && (
+            <span className="hidden min-w-0 max-w-[260px] truncate text-[12.5px] font-normal text-[var(--text-muted)] md:inline">
+              {titlebarSubtitle}
+            </span>
+          )}
           {room.archived && (
             <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-warning/15 px-1.5 py-0.5 text-[10.5px] font-medium text-warning">
               <Archive size={10} />
@@ -1400,15 +1243,13 @@ export function BotGroupRoomView({
           )}
         </button>
 
-        {/* Inline Single-Row Thread Breadcrumb Dropdown (zero 2nd-row bar!) */}
-        {(activeThreadObj || room.threads.length > 0) && (
+        {/* Inline Single-Row Thread Breadcrumb Dropdown — ONLY shown when inside a sub-thread! */}
+        {activeThreadObj && (
           <div className="relative flex min-w-0 shrink items-center">
-            {activeThreadObj && (
-              <span className="mx-0.5 shrink-0 select-none text-[13px] text-[var(--text-faint,var(--text-muted))]">
-                /
-              </span>
-            )}
-            {renamingThreadId && activeThreadObj && renamingThreadId === activeThreadObj.id ? (
+            <span className="mx-0.5 shrink-0 select-none text-[13px] text-[var(--text-faint,var(--text-muted))]">
+              /
+            </span>
+            {renamingThreadId && renamingThreadId === activeThreadObj.id ? (
               <input
                 ref={threadRenameInputRef}
                 type="text"
@@ -1437,9 +1278,7 @@ export function BotGroupRoomView({
                 className={`${chatTitlebarPillButtonClass} min-w-0 max-w-[180px] !shrink gap-1 px-2 text-[13px] text-[var(--text-muted)] hover:text-[var(--text)]`}
               >
                 <span className="min-w-0 truncate font-medium">
-                  {activeThreadObj
-                    ? activeThreadLabel
-                    : (zh ? `话题 (${room.threads.length})` : `Threads (${room.threads.length})`)}
+                  {activeThreadLabel}
                 </span>
                 <ChevronDown size={12.5} className="shrink-0" />
               </button>
@@ -1526,14 +1365,8 @@ export function BotGroupRoomView({
         )}
       </div>
 
-      {/* Right: Stop All (when active) + New Thread + macOS SidebarToggleIcon */}
+      {/* Right: New Thread + macOS SidebarToggleIcon (Stop All lives cleanly in composer Stop button) */}
       <div className="flex shrink-0 items-center gap-1" data-tauri-drag-region="false">
-        {hasActiveTurns && (
-          <Button variant="ghost" size="sm" onClick={() => void handleStop(null)}>
-            <Square size={11.5} />
-            {zh ? '全部停止' : 'Stop All'}
-          </Button>
-        )}
         <IconButton
           size="sm"
           variant="ghost"
@@ -1942,7 +1775,12 @@ export function BotGroupRoomView({
                           </div>
                         ))}
 
-                      {/* 4. Borderless Conversational Bot Replies */}
+                      {/* 4. Borderless Conversational Bot Replies (or calm routing indicator while Lead routes) */}
+                      {msg.routingPending && msg.turns.length === 0 && (
+                        <div className="pl-10 text-[12px] reasoning-shimmer-text" role="status">
+                          {zh ? '正在分派成员…' : 'Routing…'}
+                        </div>
+                      )}
                       {msg.turns.map((turn) => (
                         <BotGroupTurnRow
                           key={turn.operationId}
@@ -2087,115 +1925,146 @@ export function BotGroupRoomView({
               }}
             />
 
-            {/* @Mention & Folder Path Autocomplete Menu */}
+            {/* @Mention & Folder Path Autocomplete Menu (mirrors InputBar.tsx .kv-menu-row--lg) */}
             {activeMention && mentionCandidates.length > 0 && (
               <div
-                className="kv-menu chat-motion-popover custom-scrollbar absolute bottom-full left-2 z-40 mb-2 max-h-60 w-72 overflow-y-auto"
-                role="listbox"
+                className="chat-motion-popover absolute bottom-full left-0 z-40 mb-1 flex flex-col overflow-hidden kv-menu font-sans"
+                style={{
+                  ['--chat-popover-origin' as string]: 'bottom left',
+                  ['--chat-popover-start-y' as string]: '0px',
+                  width: 'min(324px, calc(100% - 16px))',
+                }}
+                data-group-mention-panel="true"
+                data-tauri-drag-region="false"
               >
-                {mentionCandidates.map((cand, idx) => {
-                  const selected = idx === mentionIndex
-                  return (
-                    <button
-                      key={cand.key}
-                      type="button"
-                      role="option"
-                      aria-selected={selected}
-                      onMouseDown={(e) => {
-                        e.preventDefault()
-                        if (cand.kind === 'folder') insertMentionCandidate(cand.path, true)
-                        else insertMentionCandidate(cand.kind === 'everyone' ? cand.insertName : cand.name)
-                      }}
-                      className={`kv-menu-item flex w-full items-center gap-2.5 text-left ${
-                        selected ? 'bg-[color-mix(in_srgb,var(--text)_7%,transparent)]' : ''
-                      }`}
-                    >
-                      {cand.kind === 'everyone' ? (
-                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--text)_8%,transparent)] text-[var(--text-muted)]">
-                          <Users size={12} />
+                <div
+                  role="listbox"
+                  className="chat-popover-scroll min-h-0 max-h-[min(308px,46vh)] overflow-x-hidden overflow-y-auto overscroll-contain p-1"
+                >
+                  {mentionCandidates.map((cand, idx) => {
+                    const selected = idx === mentionIndex
+                    const label =
+                      cand.kind === 'everyone'
+                        ? cand.label
+                        : cand.name
+                    return (
+                      <button
+                        key={cand.key}
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        title={cand.tooltip}
+                        onMouseMove={() => setMentionIndex(idx)}
+                        onMouseDown={(e) => {
+                          e.preventDefault()
+                          if (cand.kind === 'folder') insertMentionCandidate(cand.path, true)
+                          else insertMentionCandidate(cand.kind === 'everyone' ? cand.insertName : cand.name)
+                        }}
+                        className="kv-menu-row kv-menu-row--lg kv-menu-option"
+                      >
+                        {cand.kind === 'everyone' ? (
+                          <Users size={16} strokeWidth={1.75} className="shrink-0 text-[var(--accent)]" aria-hidden="true" />
+                        ) : cand.kind === 'folder' ? (
+                          <FolderOpen size={16} strokeWidth={1.75} className="shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                        ) : cand.bot ? (
+                          <BotAvatar
+                            avatar={cand.bot.avatar}
+                            color={cand.bot.color}
+                            paused={cand.bot.paused}
+                            size={18}
+                            roundedFull
+                          />
+                        ) : cand.remoteAvatar ? (
+                          <BotAvatar
+                            avatar={cand.remoteAvatar}
+                            color={cand.remoteColor ?? undefined}
+                            size={18}
+                            roundedFull
+                          />
+                        ) : (
+                          <Users size={16} strokeWidth={1.75} className="shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                        )}
+                        <span className="min-w-0 flex-1 truncate text-[13px] font-medium">
+                          {label}
                         </span>
-                      ) : cand.kind === 'folder' ? (
-                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded bg-[color-mix(in_srgb,var(--text)_8%,transparent)] text-[var(--text-muted)]">
-                          <FolderOpen size={12} />
+                        <span aria-hidden="true" className="shrink-0 text-[11.5px] text-neutral-400 dark:text-neutral-500">
+                          {cand.tag}
                         </span>
-                      ) : cand.bot ? (
-                        <BotAvatar
-                          avatar={cand.bot.avatar}
-                          color={cand.bot.color}
-                          size={20}
-                          roundedFull
-                        />
-                      ) : null}
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate text-[12.5px] font-medium text-[var(--text)]">
-                          {cand.kind === 'everyone'
-                            ? cand.label
-                            : cand.kind === 'folder'
-                              ? `@${cand.name}`
-                              : `@${cand.name}`}
-                        </div>
-                        <div className="truncate text-[11px] text-[var(--text-muted)]">
-                          {cand.kind === 'folder' ? cand.path : cand.desc}
-                        </div>
-                      </div>
-                    </button>
-                  )
-                })}
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
             )}
 
-            {/* Slash Commands Menu (`/compact`, `/thread`) */}
+            {/* Slash Commands Menu (`/compact`, `/thread`) — mirrors InputBar.tsx .kv-menu-row */}
             {slashCandidates.length > 0 && !activeMention && (
               <div
-                className="kv-menu chat-motion-popover absolute bottom-full left-2 z-40 mb-2 w-72"
-                role="listbox"
+                className="chat-motion-popover absolute bottom-full left-0 z-40 mb-1 flex flex-col overflow-hidden kv-menu font-sans"
+                style={{
+                  ['--chat-popover-origin' as string]: 'bottom left',
+                  ['--chat-popover-start-y' as string]: '0px',
+                  width: 'min(360px, calc(100% - 16px))',
+                }}
+                data-group-slash-panel="true"
+                data-tauri-drag-region="false"
               >
-                {slashCandidates.map((item, idx) => (
-                  <button
-                    key={item.cmd}
-                    type="button"
-                    role="option"
-                    aria-selected={idx === slashIndex}
-                    onMouseDown={(e) => {
-                      e.preventDefault()
-                      insertSlashCommand(item.cmd)
-                    }}
-                    className={`kv-menu-item flex w-full flex-col items-start gap-0.5 text-left ${
-                      idx === slashIndex ? 'bg-[color-mix(in_srgb,var(--text)_7%,transparent)]' : ''
-                    }`}
-                  >
-                    <span className="font-mono text-[12.5px] font-medium text-[var(--text)]">
-                      {item.label}
-                    </span>
-                    <span className="text-[11px] text-[var(--text-muted)]">{item.desc}</span>
-                  </button>
-                ))}
+                <div
+                  role="listbox"
+                  className="chat-popover-scroll min-h-0 max-h-[min(184px,34vh)] overflow-x-hidden overflow-y-auto overscroll-contain p-1"
+                >
+                  {slashCandidates.map((item, idx) => (
+                    <button
+                      key={item.cmd}
+                      type="button"
+                      role="option"
+                      aria-selected={idx === slashIndex}
+                      title={`${item.label} — ${item.desc}`}
+                      onMouseMove={() => setSlashIndex(idx)}
+                      onMouseDown={(e) => {
+                        e.preventDefault()
+                        insertSlashCommand(item.cmd)
+                      }}
+                      className="kv-menu-row kv-menu-option"
+                    >
+                      <Terminal size={14} strokeWidth={1.85} className="shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+                      <span className="min-w-0 flex-1 truncate text-[12px] leading-[18px]">
+                        <span className="font-medium">{item.label}</span>
+                        <span className="ml-1.5 text-[11px] font-normal text-neutral-400 dark:text-neutral-500">
+                          {item.desc}
+                        </span>
+                      </span>
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
 
-            <div className="chat-composer-shell kv-group-composer-card relative rounded-2xl border px-3.5 pb-2.5 pt-3 transition-[box-shadow,border-color] duration-[var(--kv-dur-normal)] ease-[var(--kv-ease-out)]">
-              {/* Quote Reply Bar */}
+            <div
+              data-drag-active={dragActive ? 'true' : undefined}
+              className="chat-composer-shell relative z-10 select-none rounded-[var(--radius-lg)] border px-3 pb-2 pt-3.5 transition-[box-shadow,border-color,background-color] duration-[var(--kv-dur-normal)] ease-[var(--kv-ease-out)]"
+            >
+              {/* Quote Reply Chip (reusing global .kv-quote-chip) */}
               {replyQuote && (
-                <div className="mb-2 flex items-center gap-2 rounded-lg bg-[color-mix(in_srgb,var(--text)_4.5%,transparent)] px-2.5 py-1.5 text-[12px] text-[var(--text-muted)]">
-                  <Quote size={12} className="shrink-0 text-[var(--accent)]" />
-                  <span className="shrink-0 font-medium text-[var(--text)]">
-                    @{replyQuote.authorName}
+                <div className="kv-quote-chip mb-2">
+                  <Quote size={13} className="kv-quote-chip-icon" aria-hidden="true" />
+                  <span className="kv-quote-chip-text" title={`@${replyQuote.authorName}: ${replyQuote.excerpt}`}>
+                    @{replyQuote.authorName}: {replyQuote.excerpt}
                   </span>
-                  <span className="min-w-0 flex-1 truncate">{replyQuote.excerpt}</span>
                   <IconButton
                     size="xs"
                     variant="ghost"
                     label={zh ? '取消引用' : 'Clear quote'}
                     onClick={() => setReplyQuote(null)}
                   >
-                    <X size={12} />
+                    <X size={13} aria-hidden="true" />
                   </IconButton>
                 </div>
               )}
 
               {/* Pending Attachments Bar (reusing global ChatAttachments) */}
               {pendingAttachments.length > 0 && (
-                <div className="mb-2">
+                <div className="mb-2 px-1">
                   <ChatAttachments
                     attachments={pendingAttachments}
                     variant="composer"
@@ -2206,29 +2075,27 @@ export function BotGroupRoomView({
                 </div>
               )}
 
-              <textarea
-                ref={textareaRef}
-                rows={1}
-                value={draft}
-                onChange={(e) => {
-                  setDraft(e.target.value)
-                  setCaretPos(e.target.selectionStart ?? e.target.value.length)
-                }}
-                onClick={(e) => setCaretPos(e.currentTarget.selectionStart ?? draft.length)}
-                onKeyUp={(e) => setCaretPos(e.currentTarget.selectionStart ?? draft.length)}
-                onKeyDown={handleTextareaKeyDown}
-                onPaste={(e) => void handleComposerPaste(e)}
-                placeholder={
-                  activeThreadObj
-                    ? (zh
-                        ? `在「${activeThreadLabel}」发消息，输入 @ 点名或 / 指令，支持粘贴截图…`
-                        : `Message "${activeThreadLabel}", @ to mention, / for commands, paste images…`)
-                    : (zh
-                        ? `在「${room.name}」发消息，输入 @ 点名或 / 指令，支持粘贴截图…`
-                        : `Message ${room.name}, @ to mention, / for commands, paste images…`)
-                }
-                className="kv-group-composer-textarea custom-scrollbar"
-              />
+              <div className="px-1">
+                <textarea
+                  ref={textareaRef}
+                  rows={1}
+                  value={draft}
+                  onChange={(e) => {
+                    setDraft(e.target.value)
+                    setCaretPos(e.target.selectionStart ?? e.target.value.length)
+                  }}
+                  onClick={(e) => setCaretPos(e.currentTarget.selectionStart ?? draft.length)}
+                  onKeyUp={(e) => setCaretPos(e.currentTarget.selectionStart ?? draft.length)}
+                  onKeyDown={handleTextareaKeyDown}
+                  onPaste={(e) => void handleComposerPaste(e)}
+                  placeholder={
+                    activeThreadObj
+                      ? (zh ? `在「${shortPlaceholderName}」发消息…` : `Message ${shortPlaceholderName}…`)
+                      : (zh ? `发消息给「${shortPlaceholderName}」…` : `Message ${shortPlaceholderName}…`)
+                  }
+                  className="kv-group-composer-textarea custom-scrollbar"
+                />
+              </div>
 
               {bareMentionBlocked && (
                 <p className="pb-1 pl-1 text-[11.5px] text-warning" role="status">
@@ -2238,86 +2105,55 @@ export function BotGroupRoomView({
                 </p>
               )}
 
-              {/* Bottom Toolbar inside Composer Card */}
-              <div className="flex items-center justify-between gap-2 pt-1">
-                <div className="flex min-w-0 items-center gap-1">
+              {/* Bottom Toolbar inside Composer Card — mirrors InputBar.tsx .chat-composer-tools */}
+              <div className="chat-composer-tools" data-tauri-drag-region="false">
+                <div className="chat-composer-tool-group">
                   <IconButton
                     size="sm"
                     shape="circle"
+                    variant="ghost"
                     label={zh ? '添加图片或文件' : 'Attach image or file'}
                     onClick={() => void handlePickAttachments()}
                   >
-                    <Paperclip size={15} strokeWidth={1.8} />
+                    <Plus size={16} strokeWidth={1.9} />
                   </IconButton>
-
-                  <IconButton
-                    size="sm"
-                    shape="circle"
-                    label={zh ? '插入 @ 点名' : 'Mention member'}
-                    onClick={() => {
-                      const el = textareaRef.current
-                      const pos = el?.selectionStart ?? draft.length
-                      const needSpace = pos > 0 && !/\s/.test(draft[pos - 1])
-                      const ins = needSpace ? ' @' : '@'
-                      const next = `${draft.slice(0, pos)}${ins}${draft.slice(pos)}`
-                      const nextCaret = pos + ins.length
-                      setDraft(next)
-                      setCaretPos(nextCaret)
-                      requestAnimationFrame(() => {
-                        if (el) {
-                          el.focus()
-                          el.setSelectionRange(nextCaret, nextCaret)
-                        }
-                      })
-                    }}
-                  >
-                    <AtSign size={15.5} strokeWidth={1.8} />
-                  </IconButton>
-
-                  <GroupAudiencePill
-                    replyMode={room.replyMode}
-                    audience={audience}
-                    members={memberOptions}
-                    botById={botById}
-                    defaultAgentRuntime={defaultAgentRuntime}
-                    zh={zh}
-                    onSelectMode={(mode) => void handleChangeReplyMode(mode)}
-                  />
                 </div>
 
-                {/* Circular Send / Stop Crossfade Slot (matching Kivio InputBar) */}
-                <div className="chat-composer-send-slot relative h-8 w-8 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => void handleSend()}
-                    disabled={!canSend}
-                    tabIndex={stopOwnsSendSlot ? -1 : undefined}
-                    aria-hidden={stopOwnsSendSlot}
-                    aria-label={zh ? '发送' : 'Send'}
-                    title={
-                      bareMentionBlocked
-                        ? (zh ? '请补充消息正文' : 'Add message body')
-                        : (zh ? '发送 (Enter)' : 'Send (Enter)')
-                    }
-                    className={`chat-composer-send absolute inset-0 flex items-center justify-center rounded-full transition-[opacity,transform,background-color,color] duration-[var(--kv-dur-fast)] ease-[var(--kv-ease-standard)] ${
-                      stopOwnsSendSlot ? 'pointer-events-none scale-90 opacity-0' : 'opacity-100'
-                    } ${canSend ? 'is-ready' : ''}`}
-                  >
-                    <ArrowUp size={15} strokeWidth={2} />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleStop(null)}
-                    tabIndex={stopOwnsSendSlot ? undefined : -1}
-                    aria-hidden={!stopOwnsSendSlot}
-                    aria-label={zh ? '停止生成' : 'Stop generating'}
-                    title={zh ? '停止全部群成员当前回合' : 'Stop all running turns'}
-                    className={`absolute inset-0 flex items-center justify-center rounded-full bg-[var(--text)] text-[var(--theme-surface)] transition-[opacity,transform] duration-[var(--kv-dur-fast)] ease-[var(--kv-ease-standard)] hover:opacity-85 ${
-                      stopOwnsSendSlot ? 'opacity-100' : 'pointer-events-none scale-90 opacity-0'
-                    }`}
-                  >
-                    <Square size={11.5} strokeWidth={2.4} fill="currentColor" />
-                  </button>
+                {/* Circular Send / Stop Crossfade Slot pushed to far right (matching Kivio InputBar) */}
+                <div className="chat-composer-tool-actions ml-auto flex items-center gap-1">
+                  <div className="chat-composer-send-slot relative h-8 w-8 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => void handleSend()}
+                      disabled={!canSend}
+                      tabIndex={stopOwnsSendSlot ? -1 : undefined}
+                      aria-hidden={stopOwnsSendSlot}
+                      aria-label={zh ? '发送' : 'Send'}
+                      title={
+                        bareMentionBlocked
+                          ? (zh ? '请补充消息正文' : 'Add message body')
+                          : (zh ? '发送 (Enter)' : 'Send (Enter)')
+                      }
+                      className={`chat-composer-send absolute inset-0 flex items-center justify-center rounded-full transition-[opacity,transform,background-color,color] duration-[var(--kv-dur-fast)] ease-[var(--kv-ease-standard)] ${
+                        stopOwnsSendSlot ? 'pointer-events-none scale-90 opacity-0' : 'opacity-100'
+                      } ${canSend ? 'is-ready' : ''}`}
+                    >
+                      <ArrowUp size={15} strokeWidth={2} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleStop(null)}
+                      tabIndex={stopOwnsSendSlot ? undefined : -1}
+                      aria-hidden={!stopOwnsSendSlot}
+                      aria-label={zh ? '停止生成' : 'Stop generating'}
+                      title={zh ? '停止全部群成员当前回合' : 'Stop all running turns'}
+                      className={`absolute inset-0 flex items-center justify-center rounded-full bg-[var(--text)] text-[var(--theme-surface)] transition-[opacity,transform] duration-[var(--kv-dur-fast)] ease-[var(--kv-ease-standard)] hover:opacity-85 ${
+                        stopOwnsSendSlot ? 'opacity-100' : 'pointer-events-none scale-90 opacity-0'
+                      }`}
+                    >
+                      <Square size={11.5} strokeWidth={2.4} fill="currentColor" />
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>

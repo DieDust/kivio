@@ -749,6 +749,7 @@ export interface BotGroupRoom {
   name: string
   revision: number
   sidebarOrder: number
+  leadBotId?: string
   replyMode: BotGroupReplyMode
   instructions?: string | null
   avatar?: BotAvatar | null
@@ -841,6 +842,22 @@ export type BotGroupTurnStatus =
 
 export type BotGroupRemoteTurnState = 'sending' | 'sent' | 'failed' | 'unknown'
 
+export interface BotGroupSeatMessage {
+  id?: string
+  role?: string
+  content?: string
+  reasoning?: string | null
+  tool_calls?: unknown[]
+  toolCalls?: unknown[]
+  artifacts?: unknown[]
+  stream_outcome?: string | null
+  streamOutcome?: string | null
+  run_duration_ms?: number | null
+  runDurationMs?: number | null
+  usage?: Record<string, unknown> | null
+  timestamp?: number
+}
+
 export interface BotGroupTurn {
   operationId: string
   messageId: string
@@ -852,6 +869,7 @@ export interface BotGroupTurn {
   status: BotGroupTurnStatus
   reply?: string | null
   peerAnswer?: string | null
+  seatMessage?: BotGroupSeatMessage | null
   error?: string | null
   errorCode?: string | null
   retryCount?: number
@@ -880,6 +898,7 @@ export interface BotGroupMessage {
   attachments?: BotGroupAttachment[]
   quote?: BotGroupQuote | null
   provenance?: BotGroupProvenance | null
+  routingPending?: boolean
   rootRequestId: string
   rootSequence: number
   hop: number
@@ -897,6 +916,7 @@ export interface BotGroupTranscriptPage {
 export interface BotGroupCreateInput {
   name: string
   botIds: string[]
+  leadBotId?: string | null
   replyMode?: BotGroupReplyMode | null
   instructions?: string | null
   avatar?: BotAvatar | null
@@ -911,6 +931,7 @@ export interface BotGroupUpdateInput {
   revision: number
   name?: string | null
   botIds?: string[] | null
+  leadBotId?: string | null
   replyMode?: BotGroupReplyMode | null
   instructions?: string | null
   instructionsSet?: boolean
@@ -1138,3 +1159,4 @@ export interface BotCreatedResult {
   bot: BotSummary
   homeConversation: BotConversationRef
 }
+

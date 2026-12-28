@@ -15,10 +15,10 @@ use uuid::Uuid;
 
 use super::connector::should_suppress_outbound_reply;
 use super::group_mentions::{
-    excerpt_around_byte, extract_bot_reply_handoffs, format_remote_member_key,
-    is_remote_member_key, parse_remote_member_key, resolve_owner_post_reach_checked,
-    truncate_utf8_tail, BotGroupReplyMode, NamedMember, BOT_GROUP_OP_PREFIX, BOT_GROUP_ROOM_PREFIX,
-    BOT_GROUP_SEAT_CONV_PREFIX, BOT_GROUP_THREAD_PREFIX, MAX_AUTO_HOPS, MAX_QUOTED_HISTORY_BYTES,
+    format_remote_member_key, is_remote_member_key, parse_remote_member_key,
+    resolve_owner_post_reach_checked, truncate_utf8_tail, BotGroupReplyMode, NamedMember,
+    BOT_GROUP_OP_PREFIX, BOT_GROUP_ROOM_PREFIX, BOT_GROUP_SEAT_CONV_PREFIX,
+    BOT_GROUP_THREAD_PREFIX, MAX_AUTO_HOPS, MAX_QUOTED_HISTORY_BYTES,
     ROLLING_SUMMARY_TRIGGER_BYTES,
 };
 use super::group_packet::{
@@ -185,6 +185,9 @@ pub struct BotGroupRoom {
     pub name: String,
     pub revision: i64,
     pub sidebar_order: i64,
+    /// Primary Lead Bot ID for OpenBot-style smart routing & default coordination.
+    pub lead_bot_id: String,
+    /// Backward-compatibility mirror kept in sync as `Bot { bot_id: lead_bot_id }`.
     pub reply_mode: BotGroupReplyMode,
     pub members: Vec<BotGroupMemberSeat>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -424,6 +427,10 @@ pub struct BotGroupTurn {
     pub created_at: i64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub completed_at: Option<i64>,
+    /// Canonical assistant `ChatMessage` projected from the member seat conversation on read
+    /// (content, reasoning, tool_calls, artifacts, stream_outcome, run_duration_ms, usage).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seat_message: Option<Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -447,6 +454,8 @@ pub struct BotGroupMessage {
     pub root_sequence: i64,
     pub hop: u32,
     pub created_at: i64,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub routing_pending: bool,
     pub turns: Vec<BotGroupTurn>,
 }
 
@@ -466,6 +475,8 @@ pub struct BotGroupCreateInput {
     pub name: String,
     #[serde(default)]
     pub bot_ids: Vec<String>,
+    #[serde(default)]
+    pub lead_bot_id: Option<String>,
     #[serde(default)]
     pub reply_mode: Option<BotGroupReplyMode>,
     #[serde(default)]
@@ -491,6 +502,8 @@ pub struct BotGroupUpdateInput {
     pub name: Option<String>,
     #[serde(default)]
     pub bot_ids: Option<Vec<String>>,
+    #[serde(default)]
+    pub lead_bot_id: Option<String>,
     #[serde(default)]
     pub reply_mode: Option<BotGroupReplyMode>,
     #[serde(default)]
@@ -576,6 +589,30 @@ pub struct SettledGroupTurnOutcome {
 }
 
 #[derive(Debug, Clone)]
+pub struct PendingSmartRouteMember {
+    pub id: String,
+    pub name: String,
+    pub soul_summary: Option<String>,
+    pub is_lead: bool,
+    pub is_remote: bool,
+}
+
+/// Snapshot returned when an unaddressed plain owner post defers recipient selection to the
+/// async tool-less Lead smart-routing pass (so the user bubble commits in 0ms).
+#[derive(Debug, Clone)]
+pub struct PendingSmartRouteContext {
+    pub group_id: String,
+    pub thread_id: Option<String>,
+    pub message_id: String,
+    pub room_name: String,
+    pub instructions: Option<String>,
+    pub lead_bot_id: String,
+    pub roster: Vec<PendingSmartRouteMember>,
+    pub recent_summary: Vec<String>,
+    pub owner_text: String,
+}
+
+#[derive(Debug, Clone)]
 pub struct GroupSeatBinding {
     pub room: BotGroupRoom,
     pub thread_id: Option<String>,
@@ -588,6 +625,53 @@ pub fn mint_group_seat_conversation_id() -> String {
 
 pub fn normalize_thread_id(thread_id: Option<&str>) -> Option<&str> {
     thread_id.map(str::trim).filter(|s| !s.is_empty())
+}
+
+/// Returns `true` when an unaddressed plain owner post is a short greeting, acknowledgement,
+/// or trivial numeric/punctuation ping (e.g. `"12"`, `"hi"`, `"你好"`, `"ok"`, `"谢谢"`, `"?"`)
+/// that should route deterministically to the Lead Bot in 0ms without burning an LLM routing call.
+pub fn is_trivial_lead_fast_path(text: &str) -> bool {
+    let compact: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    if compact.is_empty() {
+        return true;
+    }
+    let char_count = compact.chars().count();
+    let lower = compact.to_lowercase();
+    if matches!(
+        lower.as_str(),
+        "hi" | "hello"
+            | "hey"
+            | "ok"
+            | "okay"
+            | "yes"
+            | "no"
+            | "thanks"
+            | "thankyou"
+            | "thx"
+            | "ping"
+            | "test"
+            | "你好"
+            | "您好"
+            | "哈喽"
+            | "在吗"
+            | "好的"
+            | "好"
+            | "行"
+            | "嗯"
+            | "收到"
+            | "谢谢"
+            | "感谢"
+            | "继续"
+            | "测试"
+    ) {
+        return true;
+    }
+    if compact.chars().all(|c| {
+        c.is_ascii_digit() || c.is_ascii_punctuation() || matches!(c, '？' | '！' | '。' | '，')
+    }) {
+        return true;
+    }
+    char_count <= 3
 }
 
 fn thread_db_key(thread_id: Option<&str>) -> &str {
@@ -637,7 +721,8 @@ pub(crate) fn init_group_room_schema(conn: &Connection) -> Result<(), String> {
             last_read_sequence        INTEGER NOT NULL DEFAULT 0,
             summary_text              TEXT,
             summary_up_to_sequence    INTEGER NOT NULL DEFAULT 0,
-            remote_members_json       TEXT NOT NULL DEFAULT '[]'
+            remote_members_json       TEXT NOT NULL DEFAULT '[]',
+            lead_bot_id               TEXT NOT NULL DEFAULT ''
         );
         CREATE INDEX IF NOT EXISTS idx_bot_group_rooms_order
             ON bot_group_rooms(sidebar_order ASC, created_at DESC);
@@ -657,7 +742,8 @@ pub(crate) fn init_group_room_schema(conn: &Connection) -> Result<(), String> {
             attachments_json        TEXT NOT NULL DEFAULT '[]',
             quote_json              TEXT,
             provenance_json         TEXT,
-            dispatch_floor_sequence INTEGER NOT NULL DEFAULT 0
+            dispatch_floor_sequence INTEGER NOT NULL DEFAULT 0,
+            routing_pending         INTEGER NOT NULL DEFAULT 0
         );
         CREATE INDEX IF NOT EXISTS idx_bot_group_room_messages_thread
             ON bot_group_room_messages(group_id, thread_id, sequence ASC);
@@ -735,6 +821,7 @@ pub(crate) fn init_group_room_schema(conn: &Connection) -> Result<(), String> {
         ("summary_text", "TEXT"),
         ("summary_up_to_sequence", "INTEGER NOT NULL DEFAULT 0"),
         ("remote_members_json", "TEXT NOT NULL DEFAULT '[]'"),
+        ("lead_bot_id", "TEXT NOT NULL DEFAULT ''"),
     ] {
         ensure_column(conn, "bot_group_rooms", col, ddl)?;
     }
@@ -743,6 +830,7 @@ pub(crate) fn init_group_room_schema(conn: &Connection) -> Result<(), String> {
         ("quote_json", "TEXT"),
         ("provenance_json", "TEXT"),
         ("dispatch_floor_sequence", "INTEGER NOT NULL DEFAULT 0"),
+        ("routing_pending", "INTEGER NOT NULL DEFAULT 0"),
     ] {
         ensure_column(conn, "bot_group_room_messages", col, ddl)?;
     }
@@ -1025,7 +1113,34 @@ const ROOM_SELECT_COLS: &str =
      r.former_conversations_json, r.threads_json, r.latest_json, r.created_at, r.updated_at,
      r.instructions, r.avatar_json, r.color, r.folders_json, r.isolated_memory, r.archived,
      r.last_read_sequence, r.summary_text, r.summary_up_to_sequence, r.remote_members_json,
-     COALESCE((SELECT MAX(m.sequence) FROM bot_group_room_messages m WHERE m.group_id = r.id), 0)";
+     COALESCE((SELECT MAX(m.sequence) FROM bot_group_room_messages m WHERE m.group_id = r.id), 0),
+     r.lead_bot_id";
+
+fn resolve_effective_lead_bot_id(
+    explicit_lead: Option<&str>,
+    reply_mode: &BotGroupReplyMode,
+    members: &[BotGroupMemberSeat],
+    remote_members: &[BotGroupRemoteMember],
+) -> String {
+    let is_member = |id: &str| {
+        members.iter().any(|m| m.bot_id == id) || remote_members.iter().any(|r| r.member_key == id)
+    };
+    if let Some(id) = explicit_lead.map(str::trim).filter(|s| !s.is_empty()) {
+        if is_member(id) {
+            return id.to_string();
+        }
+    }
+    if let BotGroupReplyMode::Bot { bot_id } = reply_mode {
+        if is_member(bot_id) {
+            return bot_id.clone();
+        }
+    }
+    members
+        .first()
+        .map(|m| m.bot_id.clone())
+        .or_else(|| remote_members.first().map(|r| r.member_key.clone()))
+        .unwrap_or_default()
+}
 
 fn decode_room_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<BotGroupRoom> {
     let reply_mode_raw: String = row.get(4)?;
@@ -1036,13 +1151,33 @@ fn decode_room_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<BotGroupRoom> {
     let avatar_raw: Option<String> = row.get(12)?;
     let folders_raw: String = row.get(14)?;
     let remote_raw: String = row.get(20)?;
+    let raw_lead: String = row.get(22)?;
+    let stored_reply_mode: BotGroupReplyMode =
+        serde_json::from_str(&reply_mode_raw).unwrap_or(BotGroupReplyMode::Mentions);
+    let members: Vec<BotGroupMemberSeat> = serde_json::from_str(&members_raw).unwrap_or_default();
+    let remote_members: Vec<BotGroupRemoteMember> =
+        serde_json::from_str(&remote_raw).unwrap_or_default();
+    let lead_bot_id = resolve_effective_lead_bot_id(
+        Some(&raw_lead),
+        &stored_reply_mode,
+        &members,
+        &remote_members,
+    );
+    let reply_mode = if !lead_bot_id.is_empty() {
+        BotGroupReplyMode::Bot {
+            bot_id: lead_bot_id.clone(),
+        }
+    } else {
+        stored_reply_mode
+    };
     Ok(BotGroupRoom {
         id: row.get(0)?,
         name: row.get(1)?,
         revision: row.get(2)?,
         sidebar_order: row.get(3)?,
-        reply_mode: serde_json::from_str(&reply_mode_raw).unwrap_or(BotGroupReplyMode::Mentions),
-        members: serde_json::from_str(&members_raw).unwrap_or_default(),
+        lead_bot_id,
+        reply_mode,
+        members,
         former_conversation_ids: serde_json::from_str(&former_raw).unwrap_or_default(),
         threads: serde_json::from_str(&threads_raw).unwrap_or_default(),
         latest: latest_raw.and_then(|s| serde_json::from_str(&s).ok()),
@@ -1057,7 +1192,7 @@ fn decode_room_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<BotGroupRoom> {
         last_read_sequence: row.get(17)?,
         summary_text: row.get(18)?,
         summary_up_to_sequence: row.get(19)?,
-        remote_members: serde_json::from_str(&remote_raw).unwrap_or_default(),
+        remote_members,
         latest_sequence: row.get(21)?,
     })
 }
@@ -1097,8 +1232,8 @@ fn save_room_conn(conn: &Connection, room: &BotGroupRoom) -> Result<(), String> 
             id, name, revision, sidebar_order, reply_mode_json, members_json,
             former_conversations_json, threads_json, latest_json, created_at, updated_at,
             instructions, avatar_json, color, folders_json, isolated_memory, archived,
-            last_read_sequence, summary_text, summary_up_to_sequence, remote_members_json
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21)
+            last_read_sequence, summary_text, summary_up_to_sequence, remote_members_json, lead_bot_id
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22)
          ON CONFLICT(id) DO UPDATE SET
             name = excluded.name,
             revision = excluded.revision,
@@ -1118,7 +1253,8 @@ fn save_room_conn(conn: &Connection, room: &BotGroupRoom) -> Result<(), String> 
             last_read_sequence = excluded.last_read_sequence,
             summary_text = excluded.summary_text,
             summary_up_to_sequence = excluded.summary_up_to_sequence,
-            remote_members_json = excluded.remote_members_json",
+            remote_members_json = excluded.remote_members_json,
+            lead_bot_id = excluded.lead_bot_id",
         params![
             room.id,
             room.name,
@@ -1141,6 +1277,7 @@ fn save_room_conn(conn: &Connection, room: &BotGroupRoom) -> Result<(), String> 
             room.summary_text,
             room.summary_up_to_sequence,
             remote_members_json,
+            room.lead_bot_id,
         ],
     )
     .map_err(sql_err)?;
@@ -1183,6 +1320,7 @@ fn decode_turn_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<BotGroupTurn> {
         handed_off: handed_raw.and_then(|s| serde_json::from_str(&s).ok()),
         created_at: row.get(16)?,
         completed_at: row.get(17)?,
+        seat_message: None,
     })
 }
 
@@ -1195,7 +1333,7 @@ const TURN_SELECT_COLS: &str =
 
 const MSG_SELECT_COLS: &str = "sequence, id, group_id, thread_id, author_json, kind_json, text,
      root_request_id, root_sequence, hop, created_at,
-     attachments_json, quote_json, provenance_json";
+     attachments_json, quote_json, provenance_json, routing_pending";
 
 type RawMsgRow = (
     i64,
@@ -1212,6 +1350,7 @@ type RawMsgRow = (
     String,
     Option<String>,
     Option<String>,
+    bool,
 );
 
 fn parse_raw_msg_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RawMsgRow> {
@@ -1231,6 +1370,7 @@ fn parse_raw_msg_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<RawMsgRow> {
         r.get::<_, String>(11)?,
         r.get::<_, Option<String>>(12)?,
         r.get::<_, Option<String>>(13)?,
+        r.get::<_, i64>(14)? != 0,
     ))
 }
 
@@ -1250,6 +1390,7 @@ fn hydrate_msg(raw: RawMsgRow, turns: Vec<BotGroupTurn>) -> BotGroupMessage {
         attachments_raw,
         quote_raw,
         provenance_raw,
+        routing_pending,
     ) = raw;
     BotGroupMessage {
         sequence,
@@ -1268,6 +1409,7 @@ fn hydrate_msg(raw: RawMsgRow, turns: Vec<BotGroupTurn>) -> BotGroupMessage {
         root_sequence,
         hop,
         created_at,
+        routing_pending,
         turns,
     }
 }
@@ -1631,17 +1773,27 @@ impl BotStore {
                 stopped_through_sequence: 0,
             })
             .collect();
-        let reply_mode = match input.reply_mode {
-            Some(BotGroupReplyMode::Bot { ref bot_id })
-                if !members.iter().any(|m| &m.bot_id == bot_id)
-                    && !remote_members.iter().any(|r| &r.member_key == bot_id) =>
+        let requested_lead = input
+            .lead_bot_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .or_else(|| match &input.reply_mode {
+                Some(BotGroupReplyMode::Bot { bot_id }) => Some(bot_id.as_str()),
+                _ => None,
+            });
+        let lead_bot_id = if let Some(lid) = requested_lead {
+            if !members.iter().any(|m| m.bot_id == lid)
+                && !remote_members.iter().any(|r| r.member_key == lid)
             {
-                return Err("指定的默认回复数字员工不在本群成员列表中".into());
+                return Err("指定的主理人数字员工不在本群成员列表中".into());
             }
-            Some(mode) => mode,
-            None => BotGroupReplyMode::Bot {
-                bot_id: bots[0].id.clone(),
-            },
+            lid.to_string()
+        } else {
+            bots[0].id.clone()
+        };
+        let reply_mode = BotGroupReplyMode::Bot {
+            bot_id: lead_bot_id.clone(),
         };
         let now = now_secs();
         let group_id = format!("{BOT_GROUP_ROOM_PREFIX}{}", Uuid::new_v4().simple());
@@ -1658,6 +1810,7 @@ impl BotStore {
                 name,
                 revision: 1,
                 sidebar_order: min_order - 1,
+                lead_bot_id,
                 reply_mode,
                 members,
                 former_conversation_ids: Vec::new(),
@@ -1839,22 +1992,38 @@ impl BotStore {
                 }
             }
 
-            if let Some(requested_mode) = input.reply_mode {
-                if let BotGroupReplyMode::Bot { ref bot_id } = requested_mode {
-                    if !room.members.iter().any(|m| &m.bot_id == bot_id)
-                        && !room.remote_members.iter().any(|r| &r.member_key == bot_id)
-                    {
-                        return Err("默认回复的数字员工必须是当前群成员".into());
-                    }
-                }
-                room.reply_mode = requested_mode;
-            } else if let BotGroupReplyMode::Bot { ref bot_id } = room.reply_mode {
-                if !room.members.iter().any(|m| &m.bot_id == bot_id)
-                    && !room.remote_members.iter().any(|r| &r.member_key == bot_id)
+            let requested_lead = input
+                .lead_bot_id
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .or_else(|| match &input.reply_mode {
+                    Some(BotGroupReplyMode::Bot { bot_id }) => Some(bot_id.clone()),
+                    _ => None,
+                });
+            if let Some(lid) = requested_lead {
+                if !room.members.iter().any(|m| m.bot_id == lid)
+                    && !room.remote_members.iter().any(|r| r.member_key == lid)
                 {
-                    room.reply_mode = BotGroupReplyMode::Mentions;
+                    return Err("主理人必须是当前群成员".into());
                 }
+                room.lead_bot_id = lid;
+            } else if !room.members.iter().any(|m| m.bot_id == room.lead_bot_id)
+                && !room
+                    .remote_members
+                    .iter()
+                    .any(|r| r.member_key == room.lead_bot_id)
+            {
+                room.lead_bot_id = room
+                    .members
+                    .first()
+                    .map(|m| m.bot_id.clone())
+                    .unwrap_or_default();
             }
+            room.reply_mode = BotGroupReplyMode::Bot {
+                bot_id: room.lead_bot_id.clone(),
+            };
 
             let now = now_secs();
             let mut affected_parent_ops: Vec<String> = Vec::new();
@@ -2698,14 +2867,16 @@ impl BotStore {
                         )?;
                         cleanup.dissolved_group_ids.push(room.id.clone());
                     } else {
-                        if let BotGroupReplyMode::Bot {
-                            bot_id: ref default_id,
-                        } = room.reply_mode
-                        {
-                            if default_id == bot_id {
-                                room.reply_mode = BotGroupReplyMode::Mentions;
-                            }
+                        if room.lead_bot_id == bot_id {
+                            room.lead_bot_id = room
+                                .members
+                                .first()
+                                .map(|m| m.bot_id.clone())
+                                .unwrap_or_default();
                         }
+                        room.reply_mode = BotGroupReplyMode::Bot {
+                            bot_id: room.lead_bot_id.clone(),
+                        };
                         purge_group_operation_keys_for_callers(&tx, None, &room_retired)?;
                         room.revision += 1;
                         room.updated_at = now;
@@ -2762,7 +2933,9 @@ impl BotStore {
         &self,
         input: BotGroupSendInput,
     ) -> Result<(BotGroupMessage, Vec<PreparedGroupTurnDelivery>), String> {
-        self.commit_owner_group_post_with_attachments(input, Vec::new())
+        let (msg, deliveries, _pending) =
+            self.commit_owner_group_post_smart(input, Vec::new(), false)?;
+        Ok((msg, deliveries))
     }
 
     pub fn commit_owner_group_post_with_attachments(
@@ -2770,6 +2943,32 @@ impl BotStore {
         input: BotGroupSendInput,
         attachments: Vec<BotGroupAttachment>,
     ) -> Result<(BotGroupMessage, Vec<PreparedGroupTurnDelivery>), String> {
+        let (msg, deliveries, _pending) =
+            self.commit_owner_group_post_smart(input, attachments, false)?;
+        Ok((msg, deliveries))
+    }
+
+    /// Commits an owner post using OpenBot's Lead + Smart Routing model:
+    /// - Deterministic 0ms fast-paths (explicit `@Name`/`@everyone`, quote reply, `/compact`,
+    ///   single member, or short/trivial greetings like `"12"`, `"hi"`, `"你好"`) attach turns
+    ///   immediately with `routing_pending = false`.
+    /// - Substantive plain unaddressed messages in multi-member rooms (when `defer_smart_routing`
+    ///   is `true`) commit the owner bubble immediately with `routing_pending = true` and return
+    ///   `Some(PendingSmartRouteContext)` for the async tool-less Lead router; the host then
+    ///   calls `attach_routed_group_turns` once routing completes.
+    pub fn commit_owner_group_post_smart(
+        &self,
+        input: BotGroupSendInput,
+        attachments: Vec<BotGroupAttachment>,
+        defer_smart_routing: bool,
+    ) -> Result<
+        (
+            BotGroupMessage,
+            Vec<PreparedGroupTurnDelivery>,
+            Option<PendingSmartRouteContext>,
+        ),
+        String,
+    > {
         let trimmed_text = input.text.trim();
         if trimmed_text.is_empty() && attachments.is_empty() {
             return Err("发送内容不能为空".into());
@@ -2807,7 +3006,7 @@ impl BotStore {
                     let existing_id: String =
                         serde_json::from_str(&stored_receipt).map_err(sql_err)?;
                     if let Some(existing) = load_message_conn(&tx, &existing_id)? {
-                        return Ok((existing, Vec::new()));
+                        return Ok((existing, Vec::new(), None));
                     }
                 }
             }
@@ -2819,7 +3018,7 @@ impl BotStore {
                 {
                     return Err("消息 ID 已被不同的群聊请求占用".into());
                 }
-                return Ok((existing, Vec::new()));
+                return Ok((existing, Vec::new(), None));
             }
 
             let mut room = load_room_conn(&tx, &input.group_id)?;
@@ -2827,7 +3026,7 @@ impl BotStore {
                 return Err("该群聊已归档，请先恢复后再发送消息".into());
             }
             if room.revision != input.revision {
-                return Err("群聊成员或回复模式刚刚发生变更，已为你刷新，请再次点击发送".into());
+                return Err("群聊成员或主理人刚刚发生变更，已为你刷新，请再次点击发送".into());
             }
             let seats = room.active_members(input.thread_id.as_deref())?.to_vec();
             if seats.is_empty() && room.remote_members.is_empty() {
@@ -2835,16 +3034,30 @@ impl BotStore {
             }
 
             let named_members = build_named_members(&room, &seats, &all_bots);
+            let effective_lead_id = if !room.lead_bot_id.is_empty()
+                && named_members.iter().any(|m| m.id == room.lead_bot_id)
+            {
+                room.lead_bot_id.clone()
+            } else {
+                named_members
+                    .first()
+                    .map(|m| m.id.clone())
+                    .unwrap_or_default()
+            };
+            let lead_mode = BotGroupReplyMode::Bot {
+                bot_id: effective_lead_id.clone(),
+            };
             let mut reach = resolve_owner_post_reach_checked(
                 trimmed_text,
                 &named_members,
-                &room.reply_mode,
+                &lead_mode,
                 !attachments.is_empty(),
             )?;
 
             // Deterministic Quote Follow-up fast path: if the owner quoted a specific member's
             // message without explicitly @mentioning someone else (and not /compact), route
             // directly to the quoted member!
+            let mut quote_routed = false;
             if !reach.addressed_explicitly && reach.compact_command.is_none() {
                 if let Some(quoted_bot_id) = input
                     .quote
@@ -2855,16 +3068,29 @@ impl BotStore {
                 {
                     if named_members.iter().any(|m| m.id == quoted_bot_id) {
                         reach.target_bot_ids = vec![quoted_bot_id.to_string()];
+                        quote_routed = true;
                     }
                 }
             }
 
             let is_compact = reach.compact_command.is_some();
+            if is_compact && !reach.addressed_explicitly {
+                // Unaddressed `/compact` compacts every active local seat in the room/thread.
+                reach.target_bot_ids = seats.iter().map(|s| s.bot_id.clone()).collect();
+            }
             let compact_instructions = reach.compact_command.clone().flatten();
+
+            let should_defer_to_lead_router = defer_smart_routing
+                && !is_compact
+                && !reach.addressed_explicitly
+                && !quote_routed
+                && named_members.len() > 1
+                && !is_trivial_lead_fast_path(trimmed_text);
 
             let (recent, _) =
                 load_room_messages_conn(&tx, &room.id, input.thread_id.as_deref(), None, 60)?;
-            let dispatch_floor_seq = latest_room_sequence_conn(&tx, &room.id, input.thread_id.as_deref())?;
+            let dispatch_floor_seq =
+                latest_room_sequence_conn(&tx, &room.id, input.thread_id.as_deref())?;
 
             let now = now_secs();
             let tid_opt = normalize_thread_id(input.thread_id.as_deref()).map(str::to_string);
@@ -2886,8 +3112,8 @@ impl BotStore {
                 "INSERT INTO bot_group_room_messages (
                     id, group_id, thread_id, author_json, kind_json, text,
                     root_request_id, root_sequence, hop, created_at,
-                    attachments_json, quote_json, provenance_json, dispatch_floor_sequence
-                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, 0, ?8, ?9, ?10, ?11, ?12)",
+                    attachments_json, quote_json, provenance_json, dispatch_floor_sequence, routing_pending
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, 0, ?8, ?9, ?10, ?11, ?12, ?13)",
                 params![
                     message_id,
                     room.id,
@@ -2906,6 +3132,7 @@ impl BotStore {
                         .map_err(sql_err)?,
                     serde_json::to_string(&provenance).map_err(sql_err)?,
                     dispatch_floor_seq,
+                    i64::from(should_defer_to_lead_router),
                 ],
             )
             .map_err(sql_err)?;
@@ -2916,217 +3143,74 @@ impl BotStore {
             )
             .map_err(sql_err)?;
 
-            let room_title = room.display_title(tid_opt.as_deref());
-            let roster_facts = self.build_roster_facts(&room, &seats, &all_bots);
-            let stopped_tasks = collect_stopped_tasks(&recent);
-            let group_mem = self.read_group_memory_if_isolated(&room);
-            let lead_id = match &room.reply_mode {
-                BotGroupReplyMode::Bot { bot_id } => Some(bot_id.as_str()),
-                _ => None,
-            };
-            let is_parallel_fanout = reach.target_bot_ids.len() > 1;
-            let mut deliveries = Vec::with_capacity(reach.target_bot_ids.len());
-
-            for (order, target_bot_id) in reach.target_bot_ids.iter().enumerate() {
-                let parallel_siblings: Vec<String> = if is_parallel_fanout {
-                    reach
-                        .target_bot_ids
-                        .iter()
-                        .filter(|other| *other != target_bot_id)
-                        .filter_map(|other| {
-                            named_members
-                                .iter()
-                                .find(|m| &m.id == other)
-                                .map(|m| m.name.clone())
-                        })
-                        .collect()
-                } else {
-                    Vec::new()
-                };
-
-                if let Some(remote) = room
-                    .remote_members
-                    .iter()
-                    .find(|r| &r.member_key == target_bot_id)
-                {
-                    if is_compact {
-                        continue;
+            let (deliveries, pending_route) = if should_defer_to_lead_router {
+                let roster_facts = self.build_roster_facts(&room, &seats, &all_bots);
+                let roster: Vec<PendingSmartRouteMember> = roster_facts
+                    .into_iter()
+                    .map(|f| PendingSmartRouteMember {
+                        is_lead: f.id == effective_lead_id,
+                        id: f.id,
+                        name: f.name,
+                        soul_summary: f.soul_summary,
+                        is_remote: f.is_remote,
+                    })
+                    .collect();
+                let mut recent_summary = Vec::new();
+                for m in recent.iter().rev().take(3).rev() {
+                    if !m.text.trim().is_empty() {
+                        recent_summary.push(format!(
+                            "主人: {}",
+                            truncate_utf8_tail(m.text.trim(), 240)
+                        ));
                     }
-                    let operation_id = format!("{BOT_GROUP_OP_PREFIX}{}", Uuid::new_v4().simple());
-                    let dummy_seat = BotGroupMemberSeat {
-                        bot_id: remote.member_key.clone(),
-                        conversation_id: format!("remote_seat:{}", remote.member_key),
-                        stopped_through_sequence: 0,
-                    };
-                    let ctx_json = build_incremental_context_json(
-                        &recent,
-                        &dummy_seat,
-                        None,
-                        MAX_QUOTED_HISTORY_BYTES,
-                        Some(dispatch_floor_seq),
-                        is_parallel_fanout.then_some(message_id),
-                        room.summary_up_to_sequence,
-                    );
-                    let prompt = format_group_context_packet(&GroupContextPacketInput {
-                        room_title: &room_title,
-                        bot_id: &remote.member_key,
-                        bot_name: &remote.bot_name,
-                        instructions: room.instructions.as_deref(),
-                        folders: &[],
-                        isolated_memory: room.isolated_memory,
-                        roster: &roster_facts,
-                        parallel_siblings: &parallel_siblings,
-                        stopped_tasks: &stopped_tasks,
-                        group_memory_md: group_mem.as_deref(),
-                        summary_text: room.summary_text.as_deref(),
-                        summary_up_to_sequence: room.summary_up_to_sequence,
-                        context_json: &ctx_json,
-                        provenance: Some(&provenance),
-                        quote: input.quote.as_ref(),
-                        attachments: &attachments,
-                        headline: "主人在群聊中发言",
-                        post_id: message_id,
-                        post_body: trimmed_text,
-                        is_lead: lead_id == Some(remote.member_key.as_str()),
-                    });
-                    let avatar = remote.avatar.clone().unwrap_or_default();
-                    tx.execute(
-                        "INSERT INTO bot_group_room_turns (
-                            operation_id, message_id, group_id, thread_id, turn_order,
-                            bot_id, bot_name, avatar_json, color, conversation_id,
-                            status, prompt, created_at, remote_state, remote_env_id, remote_env_label
-                         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'pending', ?11, ?12, 'sending', ?13, ?14)",
-                        params![
-                            operation_id,
-                            message_id,
-                            room.id,
-                            tid_db,
-                            order as i64,
-                            remote.member_key,
-                            remote.bot_name,
-                            serde_json::to_string(&avatar).map_err(sql_err)?,
-                            remote.color,
-                            dummy_seat.conversation_id,
-                            prompt,
-                            now,
-                            remote.environment_id,
-                            remote.environment_label,
-                        ],
-                    )
-                    .map_err(sql_err)?;
-                    deliveries.push(PreparedGroupTurnDelivery {
+                    for t in &m.turns {
+                        if t.status == BotGroupTurnStatus::Completed && !t.quiet {
+                            if let Some(ref r) = t.reply {
+                                recent_summary.push(format!(
+                                    "@{}: {}",
+                                    t.bot_name,
+                                    truncate_utf8_tail(r.trim(), 240)
+                                ));
+                            }
+                        }
+                    }
+                }
+                (
+                    Vec::new(),
+                    Some(PendingSmartRouteContext {
                         group_id: room.id.clone(),
                         thread_id: tid_opt.clone(),
                         message_id: message_id.to_string(),
-                        operation_id,
-                        bot_id: remote.member_key.clone(),
-                        conversation_id: dummy_seat.conversation_id,
-                        prompt,
-                        is_compact: false,
-                        compact_instructions: None,
-                        waiting_paused: false,
-                        attachments: attachments.clone(),
-                        is_remote: true,
-                        remote_environment_id: Some(remote.environment_id.clone()),
-                        remote_bot_id: Some(remote.bot_id.clone()),
-                        root_request_id: message_id.to_string(),
-                    });
-                    continue;
-                }
-
-                let Some(bot) = all_bots.iter().find(|b| &b.id == target_bot_id) else {
-                    continue;
-                };
-                let Some(seat) = seats.iter().find(|s| &s.bot_id == target_bot_id) else {
-                    continue;
-                };
-                let operation_id = format!("{BOT_GROUP_OP_PREFIX}{}", Uuid::new_v4().simple());
-                let prompt = if is_compact {
-                    match compact_instructions.as_deref() {
-                        Some(inst) => format!("/compact {inst}"),
-                        None => "/compact".to_string(),
-                    }
-                } else {
-                    let ctx_json = build_incremental_context_json(
-                        &recent,
-                        seat,
-                        None,
-                        MAX_QUOTED_HISTORY_BYTES,
-                        Some(dispatch_floor_seq),
-                        is_parallel_fanout.then_some(message_id),
-                        room.summary_up_to_sequence,
-                    );
-                    format_group_context_packet(&GroupContextPacketInput {
-                        room_title: &room_title,
-                        bot_id: &bot.id,
-                        bot_name: &bot.name,
-                        instructions: room.instructions.as_deref(),
-                        folders: &room.folders,
-                        isolated_memory: room.isolated_memory,
-                        roster: &roster_facts,
-                        parallel_siblings: &parallel_siblings,
-                        stopped_tasks: &stopped_tasks,
-                        group_memory_md: group_mem.as_deref(),
-                        summary_text: room.summary_text.as_deref(),
-                        summary_up_to_sequence: room.summary_up_to_sequence,
-                        context_json: &ctx_json,
-                        provenance: Some(&provenance),
-                        quote: input.quote.as_ref(),
-                        attachments: &attachments,
-                        headline: "主人在群聊中发言",
-                        post_id: message_id,
-                        post_body: trimmed_text,
-                        is_lead: lead_id == Some(bot.id.as_str()),
-                    })
-                };
-                let waiting_paused = bot.paused;
-                let status = if waiting_paused {
-                    BotGroupTurnStatus::WaitingPaused
-                } else {
-                    BotGroupTurnStatus::Pending
-                };
-                tx.execute(
-                    "INSERT INTO bot_group_room_turns (
-                        operation_id, message_id, group_id, thread_id, turn_order,
-                        bot_id, bot_name, avatar_json, color, conversation_id,
-                        status, prompt, created_at
-                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
-                    params![
-                        operation_id,
-                        message_id,
-                        room.id,
-                        tid_db,
-                        order as i64,
-                        bot.id,
-                        bot.name,
-                        serde_json::to_string(&bot.avatar).map_err(sql_err)?,
-                        bot.color,
-                        seat.conversation_id,
-                        status.as_str(),
-                        prompt,
-                        now,
-                    ],
+                        room_name: room.display_title(tid_opt.as_deref()),
+                        instructions: room.instructions.clone(),
+                        lead_bot_id: effective_lead_id,
+                        roster,
+                        recent_summary,
+                        owner_text: trimmed_text.to_string(),
+                    }),
                 )
-                .map_err(sql_err)?;
-
-                deliveries.push(PreparedGroupTurnDelivery {
-                    group_id: room.id.clone(),
-                    thread_id: tid_opt.clone(),
-                    message_id: message_id.to_string(),
-                    operation_id,
-                    bot_id: bot.id.clone(),
-                    conversation_id: seat.conversation_id.clone(),
-                    prompt,
+            } else {
+                let d = self.insert_owner_turns_tx(
+                    &tx,
+                    &room,
+                    tid_opt.as_deref(),
+                    &seats,
+                    &all_bots,
+                    &named_members,
+                    &recent,
+                    dispatch_floor_seq,
+                    message_id,
+                    trimmed_text,
+                    &provenance,
+                    input.quote.as_ref(),
+                    &attachments,
+                    &reach.target_bot_ids,
                     is_compact,
-                    compact_instructions: compact_instructions.clone(),
-                    waiting_paused,
-                    attachments: attachments.clone(),
-                    is_remote: false,
-                    remote_environment_id: None,
-                    remote_bot_id: None,
-                    root_request_id: message_id.to_string(),
-                });
-            }
+                    compact_instructions.as_deref(),
+                    now,
+                )?;
+                (d, None)
+            };
 
             if !is_compact {
                 if let Some(ref tid) = tid_opt {
@@ -3166,8 +3250,344 @@ impl BotStore {
                 )?;
             }
             tx.commit().map_err(sql_err)?;
-            Ok((saved, deliveries))
+            Ok((saved, deliveries, pending_route))
         })
+    }
+
+    /// Completes an async Lead smart-routing pass by clearing `routing_pending = 0` on `message_id`
+    /// and atomically creating turns for the resolved `target_bot_ids` (falling back to the room's
+    /// Lead if empty or invalid).
+    pub fn attach_routed_group_turns(
+        &self,
+        group_id: &str,
+        thread_id: Option<&str>,
+        message_id: &str,
+        chosen_bot_ids: &[String],
+    ) -> Result<Vec<PreparedGroupTurnDelivery>, String> {
+        let all_bots = self.list_bots();
+        self.with_conn(|conn| {
+            let tx = conn
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(sql_err)?;
+            let room = load_room_conn(&tx, group_id)?;
+            if room.archived {
+                tx.execute(
+                    "UPDATE bot_group_room_messages SET routing_pending = 0 WHERE id = ?1",
+                    params![message_id],
+                )
+                .map_err(sql_err)?;
+                tx.commit().map_err(sql_err)?;
+                return Ok(Vec::new());
+            }
+            let Some(msg) = load_message_conn(&tx, message_id)? else {
+                tx.commit().map_err(sql_err)?;
+                return Ok(Vec::new());
+            };
+            if !msg.turns.is_empty() {
+                tx.execute(
+                    "UPDATE bot_group_room_messages SET routing_pending = 0 WHERE id = ?1",
+                    params![message_id],
+                )
+                .map_err(sql_err)?;
+                tx.commit().map_err(sql_err)?;
+                return Ok(Vec::new());
+            }
+            let tid_opt = normalize_thread_id(thread_id).map(str::to_string);
+            let seats = room.active_members(tid_opt.as_deref())?.to_vec();
+            let named_members = build_named_members(&room, &seats, &all_bots);
+
+            // Validate & deduplicate chosen targets against active members; fallback to Lead.
+            let mut targets: Vec<String> = Vec::new();
+            for raw in chosen_bot_ids {
+                let id = raw.trim();
+                if named_members.iter().any(|m| m.id == id) && !targets.iter().any(|x| x == id) {
+                    targets.push(id.to_string());
+                }
+            }
+            if targets.is_empty() {
+                if named_members.iter().any(|m| m.id == room.lead_bot_id) {
+                    targets.push(room.lead_bot_id.clone());
+                } else if let Some(first) = named_members.first() {
+                    targets.push(first.id.clone());
+                }
+            }
+
+            let dispatch_floor_seq: i64 = tx
+                .query_row(
+                    "SELECT dispatch_floor_sequence FROM bot_group_room_messages WHERE id = ?1",
+                    params![message_id],
+                    |r| r.get(0),
+                )
+                .unwrap_or_else(|_| msg.sequence.saturating_sub(1));
+            let (recent, _) = load_room_messages_conn(&tx, &room.id, tid_opt.as_deref(), None, 60)?;
+            let provenance = msg.provenance.unwrap_or_else(|| BotGroupProvenance {
+                triggered_by: "owner".to_string(),
+                source_conversation_id: None,
+                source_title: None,
+                schedule_task_id: None,
+                automation_id: None,
+                note: false,
+            });
+            let now = now_secs();
+            let deliveries = self.insert_owner_turns_tx(
+                &tx,
+                &room,
+                tid_opt.as_deref(),
+                &seats,
+                &all_bots,
+                &named_members,
+                &recent,
+                dispatch_floor_seq,
+                message_id,
+                &msg.text,
+                &provenance,
+                msg.quote.as_ref(),
+                &msg.attachments,
+                &targets,
+                false,
+                None,
+                now,
+            )?;
+            tx.execute(
+                "UPDATE bot_group_room_messages SET routing_pending = 0 WHERE id = ?1",
+                params![message_id],
+            )
+            .map_err(sql_err)?;
+            tx.commit().map_err(sql_err)?;
+            Ok(deliveries)
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn insert_owner_turns_tx(
+        &self,
+        tx: &rusqlite::Transaction<'_>,
+        room: &BotGroupRoom,
+        tid_opt: Option<&str>,
+        seats: &[BotGroupMemberSeat],
+        all_bots: &[Bot],
+        named_members: &[NamedMember],
+        recent: &[BotGroupMessage],
+        dispatch_floor_seq: i64,
+        message_id: &str,
+        trimmed_text: &str,
+        provenance: &BotGroupProvenance,
+        quote: Option<&BotGroupQuote>,
+        attachments: &[BotGroupAttachment],
+        target_bot_ids: &[String],
+        is_compact: bool,
+        compact_instructions: Option<&str>,
+        now: i64,
+    ) -> Result<Vec<PreparedGroupTurnDelivery>, String> {
+        let tid_db = thread_db_key(tid_opt);
+        let room_title = room.display_title(tid_opt);
+        let roster_facts = self.build_roster_facts(room, seats, all_bots);
+        let stopped_tasks = collect_stopped_tasks(recent);
+        let group_mem = self.read_group_memory_if_isolated(room);
+        let lead_id = (!room.lead_bot_id.is_empty()).then_some(room.lead_bot_id.as_str());
+        let is_parallel_fanout = target_bot_ids.len() > 1;
+        let mut deliveries = Vec::with_capacity(target_bot_ids.len());
+
+        for (order, target_bot_id) in target_bot_ids.iter().enumerate() {
+            let parallel_siblings: Vec<String> = if is_parallel_fanout {
+                target_bot_ids
+                    .iter()
+                    .filter(|other| *other != target_bot_id)
+                    .filter_map(|other| {
+                        named_members
+                            .iter()
+                            .find(|m| &m.id == other)
+                            .map(|m| m.name.clone())
+                    })
+                    .collect()
+            } else {
+                Vec::new()
+            };
+
+            if let Some(remote) = room
+                .remote_members
+                .iter()
+                .find(|r| &r.member_key == target_bot_id)
+            {
+                if is_compact {
+                    continue;
+                }
+                let operation_id = format!("{BOT_GROUP_OP_PREFIX}{}", Uuid::new_v4().simple());
+                let dummy_seat = BotGroupMemberSeat {
+                    bot_id: remote.member_key.clone(),
+                    conversation_id: format!("remote_seat:{}", remote.member_key),
+                    stopped_through_sequence: 0,
+                };
+                let ctx_json = build_incremental_context_json(
+                    recent,
+                    &dummy_seat,
+                    None,
+                    MAX_QUOTED_HISTORY_BYTES,
+                    Some(dispatch_floor_seq),
+                    is_parallel_fanout.then_some(message_id),
+                    room.summary_up_to_sequence,
+                );
+                let prompt = format_group_context_packet(&GroupContextPacketInput {
+                    room_title: &room_title,
+                    bot_id: &remote.member_key,
+                    bot_name: &remote.bot_name,
+                    instructions: room.instructions.as_deref(),
+                    folders: &[],
+                    isolated_memory: room.isolated_memory,
+                    roster: &roster_facts,
+                    parallel_siblings: &parallel_siblings,
+                    stopped_tasks: &stopped_tasks,
+                    group_memory_md: group_mem.as_deref(),
+                    summary_text: room.summary_text.as_deref(),
+                    summary_up_to_sequence: room.summary_up_to_sequence,
+                    context_json: &ctx_json,
+                    provenance: Some(provenance),
+                    quote,
+                    attachments,
+                    headline: "主人在群聊中发言",
+                    post_id: message_id,
+                    post_body: trimmed_text,
+                    is_lead: lead_id == Some(remote.member_key.as_str()),
+                });
+                let avatar = remote.avatar.clone().unwrap_or_default();
+                tx.execute(
+                    "INSERT INTO bot_group_room_turns (
+                        operation_id, message_id, group_id, thread_id, turn_order,
+                        bot_id, bot_name, avatar_json, color, conversation_id,
+                        status, prompt, created_at, remote_state, remote_env_id, remote_env_label
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'pending', ?11, ?12, 'sending', ?13, ?14)",
+                    params![
+                        operation_id,
+                        message_id,
+                        room.id,
+                        tid_db,
+                        order as i64,
+                        remote.member_key,
+                        remote.bot_name,
+                        serde_json::to_string(&avatar).map_err(sql_err)?,
+                        remote.color,
+                        dummy_seat.conversation_id,
+                        prompt,
+                        now,
+                        remote.environment_id,
+                        remote.environment_label,
+                    ],
+                )
+                .map_err(sql_err)?;
+                deliveries.push(PreparedGroupTurnDelivery {
+                    group_id: room.id.clone(),
+                    thread_id: tid_opt.map(str::to_string),
+                    message_id: message_id.to_string(),
+                    operation_id,
+                    bot_id: remote.member_key.clone(),
+                    conversation_id: dummy_seat.conversation_id,
+                    prompt,
+                    is_compact: false,
+                    compact_instructions: None,
+                    waiting_paused: false,
+                    attachments: attachments.to_vec(),
+                    is_remote: true,
+                    remote_environment_id: Some(remote.environment_id.clone()),
+                    remote_bot_id: Some(remote.bot_id.clone()),
+                    root_request_id: message_id.to_string(),
+                });
+                continue;
+            }
+
+            let Some(bot) = all_bots.iter().find(|b| &b.id == target_bot_id) else {
+                continue;
+            };
+            let Some(seat) = seats.iter().find(|s| &s.bot_id == target_bot_id) else {
+                continue;
+            };
+            let operation_id = format!("{BOT_GROUP_OP_PREFIX}{}", Uuid::new_v4().simple());
+            let prompt = if is_compact {
+                match compact_instructions {
+                    Some(inst) => format!("/compact {inst}"),
+                    None => "/compact".to_string(),
+                }
+            } else {
+                let ctx_json = build_incremental_context_json(
+                    recent,
+                    seat,
+                    None,
+                    MAX_QUOTED_HISTORY_BYTES,
+                    Some(dispatch_floor_seq),
+                    is_parallel_fanout.then_some(message_id),
+                    room.summary_up_to_sequence,
+                );
+                format_group_context_packet(&GroupContextPacketInput {
+                    room_title: &room_title,
+                    bot_id: &bot.id,
+                    bot_name: &bot.name,
+                    instructions: room.instructions.as_deref(),
+                    folders: &room.folders,
+                    isolated_memory: room.isolated_memory,
+                    roster: &roster_facts,
+                    parallel_siblings: &parallel_siblings,
+                    stopped_tasks: &stopped_tasks,
+                    group_memory_md: group_mem.as_deref(),
+                    summary_text: room.summary_text.as_deref(),
+                    summary_up_to_sequence: room.summary_up_to_sequence,
+                    context_json: &ctx_json,
+                    provenance: Some(provenance),
+                    quote,
+                    attachments,
+                    headline: "主人在群聊中发言",
+                    post_id: message_id,
+                    post_body: trimmed_text,
+                    is_lead: lead_id == Some(bot.id.as_str()),
+                })
+            };
+            let waiting_paused = bot.paused;
+            let status = if waiting_paused {
+                BotGroupTurnStatus::WaitingPaused
+            } else {
+                BotGroupTurnStatus::Pending
+            };
+            tx.execute(
+                "INSERT INTO bot_group_room_turns (
+                    operation_id, message_id, group_id, thread_id, turn_order,
+                    bot_id, bot_name, avatar_json, color, conversation_id,
+                    status, prompt, created_at
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                params![
+                    operation_id,
+                    message_id,
+                    room.id,
+                    tid_db,
+                    order as i64,
+                    bot.id,
+                    bot.name,
+                    serde_json::to_string(&bot.avatar).map_err(sql_err)?,
+                    bot.color,
+                    seat.conversation_id,
+                    status.as_str(),
+                    prompt,
+                    now,
+                ],
+            )
+            .map_err(sql_err)?;
+
+            deliveries.push(PreparedGroupTurnDelivery {
+                group_id: room.id.clone(),
+                thread_id: tid_opt.map(str::to_string),
+                message_id: message_id.to_string(),
+                operation_id,
+                bot_id: bot.id.clone(),
+                conversation_id: seat.conversation_id.clone(),
+                prompt,
+                is_compact,
+                compact_instructions: compact_instructions.map(str::to_string),
+                waiting_paused,
+                attachments: attachments.to_vec(),
+                is_remote: false,
+                remote_environment_id: None,
+                remote_bot_id: None,
+                root_request_id: message_id.to_string(),
+            });
+        }
+        Ok(deliveries)
     }
 
     /// Cross-chat bridge (`send_to_group` / UI "Send to group"): posts a brief from another
@@ -4199,7 +4619,7 @@ impl BotStore {
                 group_id,
                 tid_db,
                 speaker_bot_id,
-                mailed_raw,
+                _mailed_raw,
                 handed_off_raw,
                 parent_operation_id,
                 prior_status_raw,
@@ -4335,333 +4755,19 @@ impl BotStore {
                 }
             }
 
-            // 2. Plan `@Name` mention handoffs ONLY when Completed, non-quiet, non-compact, and
-            //    never already handed off.
+            // 2. Single clean delegation model: prose `@Name` mentions in Bot replies NEVER
+            //    auto-trigger `MentionHandoff` turns. Teammates are woken exclusively via explicit
+            //    structured `bot_send(action="assign" | "transfer" | "send" | "reply")` calls.
             if handed_off_raw.is_none()
                 && effective_status == BotGroupTurnStatus::Completed
                 && !quiet
                 && !is_compact_post
             {
-                let full_prose = reply_text.map(str::trim).unwrap_or("");
-                if full_prose.is_empty() {
-                    tx.execute(
-                        "UPDATE bot_group_room_turns SET handed_off_json = '[]' WHERE operation_id = ?1",
-                        params![operation_id],
-                    )
-                    .map_err(sql_err)?;
-                } else if let Ok(seats) = room.active_members(tid_opt.as_deref()).map(|s| s.to_vec()) {
-                    let speaker_active = is_remote_member_key(&speaker_bot_id)
-                        || seats.iter().any(|s| {
-                            s.bot_id == speaker_bot_id
-                                && s.stopped_through_sequence < source_msg.root_sequence
-                        });
-                    if !speaker_active {
-                        tx.execute(
-                            "UPDATE bot_group_room_turns SET handed_off_json = '[]' WHERE operation_id = ?1",
-                            params![operation_id],
-                        )
-                        .map_err(sql_err)?;
-                    } else {
-                        let mut mailed: Vec<String> =
-                            serde_json::from_str(&mailed_raw).unwrap_or_default();
-                        // Enforce per-root_request_id `mailed` mutual-exclusion: any teammate this
-                        // speaker already mailed or assigned as a subtask on the same root request
-                        // (including across a `WaitingPeer -> PeerAssignSynthesis` wake!) must not
-                        // be re-woken by a redundant `@Name` mention when synthesizing/crediting.
-                        if let Ok(mut stmt) = tx.prepare_cached(
-                            "SELECT t.mailed_json
-                             FROM bot_group_room_turns t
-                             JOIN bot_group_room_messages m ON m.id = t.message_id
-                             WHERE m.root_request_id = ?1 AND t.bot_id = ?2",
-                        ) {
-                            if let Ok(rows) = stmt.query_map(
-                                params![source_msg.root_request_id, speaker_bot_id],
-                                |r| r.get::<_, String>(0),
-                            ) {
-                                for raw_json in rows.flatten() {
-                                    if let Ok(ids) = serde_json::from_str::<Vec<String>>(&raw_json) {
-                                        for id in ids {
-                                            if !mailed.contains(&id) {
-                                                mailed.push(id);
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        if let Ok(mut stmt) = tx.prepare_cached(
-                            "SELECT DISTINCT c.bot_id
-                             FROM bot_group_room_turns c
-                             JOIN bot_group_room_turns p ON p.operation_id = c.parent_operation_id
-                             JOIN bot_group_room_messages m ON m.id = p.message_id
-                             WHERE m.root_request_id = ?1 AND p.bot_id = ?2",
-                        ) {
-                            if let Ok(rows) = stmt.query_map(
-                                params![source_msg.root_request_id, speaker_bot_id],
-                                |r| r.get::<_, String>(0),
-                            ) {
-                                for cid in rows.flatten() {
-                                    if !mailed.contains(&cid) {
-                                        mailed.push(cid);
-                                    }
-                                }
-                            }
-                        }
-                        let named_members = build_named_members(&room, &seats, &all_bots);
-
-                        let mentions = extract_bot_reply_handoffs(
-                            full_prose,
-                            &named_members,
-                            &speaker_bot_id,
-                            &mailed,
-                        )
-                        .into_iter()
-                        .filter(|(target_id, _)| {
-                            room.remote_members.iter().any(|r| &r.member_key == target_id)
-                                || (seats.iter().any(|s| {
-                                    &s.bot_id == target_id
-                                        && s.stopped_through_sequence < source_msg.root_sequence
-                                }) && all_bots.iter().any(|b| &b.id == target_id))
-                        })
-                        .collect::<Vec<_>>();
-
-                        let target_ids: Vec<String> =
-                            mentions.iter().map(|(id, _)| id.clone()).collect();
-                        tx.execute(
-                            "UPDATE bot_group_room_turns SET handed_off_json = ?1 WHERE operation_id = ?2",
-                            params![
-                                serde_json::to_string(&target_ids).map_err(sql_err)?,
-                                operation_id
-                            ],
-                        )
-                        .map_err(sql_err)?;
-
-                        if !mentions.is_empty() {
-                            let next_hop = source_msg.hop.saturating_add(1);
-                            if next_hop > MAX_AUTO_HOPS {
-                                let paused_names: Vec<String> = target_ids
-                                    .iter()
-                                    .filter_map(|id| {
-                                        named_members
-                                            .iter()
-                                            .find(|m| &m.id == id)
-                                            .map(|m| m.name.clone())
-                                    })
-                                    .collect();
-                                let pause_id = format!("pause:{operation_id}");
-                                let pause_kind = BotGroupMessageKind::AutoHopPaused {
-                                    from_bot_id: speaker_bot_id.clone(),
-                                    from_bot_name: speaker_name.clone(),
-                                    paused_bot_ids: target_ids,
-                                    paused_bot_names: paused_names.clone(),
-                                    hop_count: source_msg.hop.max(MAX_AUTO_HOPS),
-                                    resumed: false,
-                                };
-                                let pause_author = BotGroupAuthor::Bot {
-                                    id: speaker_bot_id.clone(),
-                                    name: speaker_name.clone(),
-                                };
-                                tx.execute(
-                                    "INSERT OR IGNORE INTO bot_group_room_messages (
-                                        id, group_id, thread_id, author_json, kind_json, text,
-                                        root_request_id, root_sequence, hop, created_at,
-                                        attachments_json, quote_json, provenance_json, dispatch_floor_sequence
-                                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, '[]', NULL, NULL, 0)",
-                                    params![
-                                        pause_id,
-                                        room.id,
-                                        tid_db,
-                                        serde_json::to_string(&pause_author).map_err(sql_err)?,
-                                        serde_json::to_string(&pause_kind).map_err(sql_err)?,
-                                        format!(
-                                            "已连续自动协作 {} 轮，暂停自动唤醒 {}",
-                                            MAX_AUTO_HOPS,
-                                            paused_names.join("、")
-                                        ),
-                                        source_msg.root_request_id,
-                                        source_msg.root_sequence,
-                                        next_hop,
-                                        now,
-                                    ],
-                                )
-                                .map_err(sql_err)?;
-                            } else {
-                                let (recent, _) = load_room_messages_conn(
-                                    &tx,
-                                    &room.id,
-                                    tid_opt.as_deref(),
-                                    None,
-                                    60,
-                                )?;
-                                let root_post_body =
-                                    load_message_conn(&tx, &source_msg.root_request_id)?
-                                        .map(|m| m.text)
-                                        .unwrap_or_else(|| source_msg.text.clone());
-                                let room_title = room.display_title(tid_opt.as_deref());
-                                let roster_facts =
-                                    self.build_roster_facts(&room, &seats, &all_bots);
-                                let stopped_tasks = collect_stopped_tasks(&recent);
-                                let group_mem = self.read_group_memory_if_isolated(&room);
-                                let lead_id = match &room.reply_mode {
-                                    BotGroupReplyMode::Bot { bot_id } => Some(bot_id.as_str()),
-                                    _ => None,
-                                };
-                                let peer_prov = BotGroupProvenance {
-                                    triggered_by: "peer_bot".to_string(),
-                                    source_conversation_id: None,
-                                    source_title: Some(speaker_name.clone()),
-                                    schedule_task_id: None,
-                                    automation_id: None,
-                                    note: false,
-                                };
-
-                                for (target_bot_id, mention_byte) in mentions {
-                                    let Some(target_bot) =
-                                        all_bots.iter().find(|b| b.id == target_bot_id)
-                                    else {
-                                        continue;
-                                    };
-                                    let Some(target_seat) =
-                                        seats.iter().find(|s| s.bot_id == target_bot_id)
-                                    else {
-                                        continue;
-                                    };
-                                    let handoff_msg_id =
-                                        format!("handoff:{operation_id}:{target_bot_id}");
-                                    let woken_op_id =
-                                        format!("{BOT_GROUP_OP_PREFIX}{}", Uuid::new_v4().simple());
-                                    let naming_excerpt =
-                                        excerpt_around_byte(full_prose, mention_byte, 4_200);
-                                    let required_entry = json!({
-                                        "author": { "kind": "bot", "id": speaker_bot_id, "name": speaker_name },
-                                        "text": naming_excerpt,
-                                    });
-                                    let ctx_json = build_incremental_context_json(
-                                        &recent,
-                                        target_seat,
-                                        Some(required_entry),
-                                        MAX_QUOTED_HISTORY_BYTES,
-                                        None,
-                                        None,
-                                        room.summary_up_to_sequence,
-                                    );
-                                    let headline = format!(
-                                        "队友「{speaker_name}」在群内回复中以 @{} 点名请你接力发言；原始请求背景如下",
-                                        target_bot.name
-                                    );
-                                    let prompt =
-                                        format_group_context_packet(&GroupContextPacketInput {
-                                            room_title: &room_title,
-                                            bot_id: &target_bot.id,
-                                            bot_name: &target_bot.name,
-                                            instructions: room.instructions.as_deref(),
-                                            folders: &room.folders,
-                                            isolated_memory: room.isolated_memory,
-                                            roster: &roster_facts,
-                                            parallel_siblings: &[],
-                                            stopped_tasks: &stopped_tasks,
-                                            group_memory_md: group_mem.as_deref(),
-                                            summary_text: room.summary_text.as_deref(),
-                                            summary_up_to_sequence: room.summary_up_to_sequence,
-                                            context_json: &ctx_json,
-                                            provenance: Some(&peer_prov),
-                                            quote: None,
-                                            attachments: &[],
-                                            headline: &headline,
-                                            post_id: &source_msg.root_request_id,
-                                            post_body: &root_post_body,
-                                            is_lead: lead_id == Some(target_bot.id.as_str()),
-                                        });
-
-                                    let handoff_author = BotGroupAuthor::Bot {
-                                        id: speaker_bot_id.clone(),
-                                        name: speaker_name.clone(),
-                                    };
-                                    let handoff_kind = BotGroupMessageKind::MentionHandoff {
-                                        from_bot_id: speaker_bot_id.clone(),
-                                        from_bot_name: speaker_name.clone(),
-                                        to_bot_id: target_bot.id.clone(),
-                                        to_bot_name: target_bot.name.clone(),
-                                    };
-                                    tx.execute(
-                                        "INSERT INTO bot_group_room_messages (
-                                            id, group_id, thread_id, author_json, kind_json, text,
-                                            root_request_id, root_sequence, hop, created_at,
-                                            attachments_json, quote_json, provenance_json, dispatch_floor_sequence
-                                         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, '[]', NULL, ?11, 0)",
-                                        params![
-                                            handoff_msg_id,
-                                            room.id,
-                                            tid_db,
-                                            serde_json::to_string(&handoff_author)
-                                                .map_err(sql_err)?,
-                                            serde_json::to_string(&handoff_kind)
-                                                .map_err(sql_err)?,
-                                            format!(
-                                                "{} 点名 @{} 接力协作",
-                                                speaker_name, target_bot.name
-                                            ),
-                                            source_msg.root_request_id,
-                                            source_msg.root_sequence,
-                                            next_hop,
-                                            now,
-                                            serde_json::to_string(&peer_prov).map_err(sql_err)?,
-                                        ],
-                                    )
-                                    .map_err(sql_err)?;
-
-                                    let waiting_paused = target_bot.paused;
-                                    let status = if waiting_paused {
-                                        BotGroupTurnStatus::WaitingPaused
-                                    } else {
-                                        BotGroupTurnStatus::Pending
-                                    };
-                                    tx.execute(
-                                        "INSERT INTO bot_group_room_turns (
-                                            operation_id, message_id, group_id, thread_id, turn_order,
-                                            bot_id, bot_name, avatar_json, color, conversation_id,
-                                            status, prompt, created_at
-                                         ) VALUES (?1, ?2, ?3, ?4, 0, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
-                                        params![
-                                            woken_op_id,
-                                            handoff_msg_id,
-                                            room.id,
-                                            tid_db,
-                                            target_bot.id,
-                                            target_bot.name,
-                                            serde_json::to_string(&target_bot.avatar)
-                                                .map_err(sql_err)?,
-                                            target_bot.color,
-                                            target_seat.conversation_id,
-                                            status.as_str(),
-                                            prompt,
-                                            now,
-                                        ],
-                                    )
-                                    .map_err(sql_err)?;
-
-                                    deliveries.push(PreparedGroupTurnDelivery {
-                                        group_id: room.id.clone(),
-                                        thread_id: tid_opt.clone(),
-                                        message_id: handoff_msg_id,
-                                        operation_id: woken_op_id,
-                                        bot_id: target_bot.id.clone(),
-                                        conversation_id: target_seat.conversation_id.clone(),
-                                        prompt,
-                                        is_compact: false,
-                                        compact_instructions: None,
-                                        waiting_paused,
-                                        attachments: Vec::new(),
-                                        is_remote: false,
-                                        remote_environment_id: None,
-                                        remote_bot_id: None,
-                                        root_request_id: source_msg.root_request_id.clone(),
-                                    });
-                                }
-                            }
-                        }
-                    }
-                }
+                tx.execute(
+                    "UPDATE bot_group_room_turns SET handed_off_json = '[]' WHERE operation_id = ?1",
+                    params![operation_id],
+                )
+                .map_err(sql_err)?;
             }
 
             // 3. Check cross-chat return hook if no follow-up deliveries and all turns on this
@@ -6466,48 +6572,57 @@ mod tests {
         assert_eq!(replayed.sequence, msg1.sequence);
         assert!(replay_deliv.is_empty());
 
-        // 2. Walk 6 automatic `@Name` handoffs and verify the 7th triggers `AutoHopPaused` fuse!
-        let mut current_op = deliveries1[0].operation_id.clone();
-        let mut speaker_is_a = true;
-        for hop in 1..=MAX_AUTO_HOPS {
-            let next_name = if speaker_is_a {
-                "前端专家"
-            } else {
-                "架构师"
-            };
-            let reply = format!("第 {hop} 步方案确认，请 @{next_name} 接力核对");
-            let (_, handoffs) = store
-                .settle_group_turn_and_plan_handoffs(
-                    &current_op,
-                    BotGroupTurnStatus::Completed,
-                    Some(&reply),
-                    Some(800),
-                    None,
-                )
-                .unwrap()
-                .unwrap();
-            assert_eq!(handoffs.len(), 1, "hop {hop} should wake 1 peer");
-            current_op = handoffs[0].operation_id.clone();
-            speaker_is_a = !speaker_is_a;
-        }
-
-        // Hop 7 exceeds MAX_AUTO_HOPS (6) -> zero automatic deliveries, inserts `AutoHopPaused` card!
-        let next_name = if speaker_is_a {
-            "前端专家"
-        } else {
-            "架构师"
-        };
-        let (_, fuse_deliveries) = store
+        // 2. Prose `@Name` mentions in a Bot's completed reply MUST NOT auto-trigger `MentionHandoff`!
+        let first_op = deliveries1[0].operation_id.clone();
+        let (_, prose_handoffs) = store
             .settle_group_turn_and_plan_handoffs(
-                &current_op,
+                &first_op,
                 BotGroupTurnStatus::Completed,
-                Some(&format!("还要再改一轮，请 @{next_name} 再看下")),
-                Some(500),
+                Some("方案已初步确认，请 @前端专家 关注下（仅作人类阅读标注，不自动唤醒）"),
+                Some(400),
                 None,
             )
             .unwrap()
             .unwrap();
-        assert!(fuse_deliveries.is_empty());
+        assert!(
+            prose_handoffs.is_empty(),
+            "Prose @Name in Bot reply must NOT auto-trigger MentionHandoff"
+        );
+
+        // 2b. Walk 6 explicit structured `bot_send(action=transfer)` hops and verify the 7th triggers `AutoHopPaused` fuse!
+        let seat_a = room.members[0].conversation_id.clone();
+        let seat_b = room.members[1].conversation_id.clone();
+        let mut speaker_is_a = true;
+        for hop in 1..=MAX_AUTO_HOPS {
+            let (caller_seat, next_name) = if speaker_is_a {
+                (&seat_a, "前端专家")
+            } else {
+                (&seat_b, "架构师")
+            };
+            let (_rec, deliv) = store
+                .commit_in_group_peer_transfer(
+                    caller_seat,
+                    next_name,
+                    &format!("第 {hop} 步接力"),
+                    &format!("请核对第 {hop} 步方案"),
+                    None,
+                )
+                .unwrap();
+            assert!(deliv.is_some(), "hop {hop} should wake 1 peer");
+            speaker_is_a = !speaker_is_a;
+        }
+
+        // Hop 7 exceeds MAX_AUTO_HOPS (6) -> zero automatic deliveries, inserts `AutoHopPaused` card!
+        let (caller_seat, next_name) = if speaker_is_a {
+            (&seat_a, "前端专家")
+        } else {
+            (&seat_b, "架构师")
+        };
+        let (fuse_receipt, fuse_deliv) = store
+            .commit_in_group_peer_transfer(caller_seat, next_name, "超限接力", "还要再改一轮", None)
+            .unwrap();
+        assert_eq!(fuse_receipt["status"], "paused_hop_limit");
+        assert!(fuse_deliv.is_none());
 
         let page = store
             .read_group_room_page(&room.id, None, None, Some(20))
@@ -6869,7 +6984,13 @@ mod tests {
         assert!(store.get_group_room(&r1.id).is_err());
         let r2_after = store.get_group_room(&r2.id).unwrap();
         assert_eq!(r2_after.members.len(), 2);
-        assert_eq!(r2_after.reply_mode, BotGroupReplyMode::Mentions);
+        assert_eq!(r2_after.lead_bot_id, b.id);
+        assert_eq!(
+            r2_after.reply_mode,
+            BotGroupReplyMode::Bot {
+                bot_id: b.id.clone()
+            }
+        );
 
         // Operation keys belonging to dissolved room r1 are cascade-cleaned; stale TTL keys are pruned
         let remaining_r1_keys: i64 = store
@@ -6947,13 +7068,13 @@ mod tests {
         assert_eq!(room.remote_members.len(), 1);
         assert!(room.isolated_memory);
 
-        // 1. Parallel post to A, B, and remote member
+        // 1. Explicit `@everyone` parallel post to A, B, and remote member
         let (msg1, delivs) = store
             .commit_owner_group_post(BotGroupSendInput {
                 group_id: room.id.clone(),
                 revision: room.revision,
                 message_id: "par_iso_1".into(),
-                text: "请各位独立评估发布风险".into(),
+                text: "@everyone 请各位独立评估发布风险".into(),
                 ..Default::default()
             })
             .unwrap();
@@ -7558,5 +7679,109 @@ mod tests {
             )
             .unwrap();
         assert_eq!(index_exists, 1);
+    }
+
+    #[test]
+    fn openbot_lead_smart_routing_fast_path_and_deferred_attach_work_cleanly() {
+        let (_dir, store, a, b, c) = make_test_store();
+        let room = store
+            .create_group_room(
+                BotGroupCreateInput {
+                    name: "架构联审组".into(),
+                    bot_ids: vec![a.id.clone(), b.id.clone(), c.id.clone()],
+                    lead_bot_id: Some(b.id.clone()),
+                    instructions: Some("由前端专家统筹，架构师管后端，测试员管质量".into()),
+                    ..Default::default()
+                },
+                |_| mint_group_seat_conversation_id(),
+            )
+            .unwrap();
+        assert_eq!(room.lead_bot_id, b.id);
+
+        // 1. Plain trivial `"12"` routes deterministically to Lead ONLY in 0ms (no deferred routing)
+        let (m_trivial, d_trivial, pending_trivial) = store
+            .commit_owner_group_post_smart(
+                BotGroupSendInput {
+                    group_id: room.id.clone(),
+                    revision: room.revision,
+                    message_id: "ob_msg_12".into(),
+                    text: "12".into(),
+                    ..Default::default()
+                },
+                Vec::new(),
+                true,
+            )
+            .unwrap();
+        assert!(!m_trivial.routing_pending);
+        assert!(pending_trivial.is_none());
+        assert_eq!(d_trivial.len(), 1);
+        assert_eq!(d_trivial[0].bot_id, b.id);
+
+        // 2. Explicit `@everyone` routes to all 3 in 0ms with parallel sibling isolation
+        let (m_all, d_all, pending_all) = store
+            .commit_owner_group_post_smart(
+                BotGroupSendInput {
+                    group_id: room.id.clone(),
+                    revision: room.revision,
+                    message_id: "ob_msg_all".into(),
+                    text: "@everyone 分别点评这套设计".into(),
+                    ..Default::default()
+                },
+                Vec::new(),
+                true,
+            )
+            .unwrap();
+        assert!(!m_all.routing_pending);
+        assert!(pending_all.is_none());
+        assert_eq!(d_all.len(), 3);
+
+        // 3. Substantive unaddressed domain question defers to Lead smart router (`routing_pending = true`)
+        let (m_sub, d_sub, pending_sub) = store
+            .commit_owner_group_post_smart(
+                BotGroupSendInput {
+                    group_id: room.id.clone(),
+                    revision: room.revision,
+                    message_id: "ob_msg_domain".into(),
+                    text: "CI 构建挂了，请帮我排查下构建脚本失败原因".into(),
+                    ..Default::default()
+                },
+                Vec::new(),
+                true,
+            )
+            .unwrap();
+        assert!(m_sub.routing_pending);
+        assert!(d_sub.is_empty());
+        let ctx = pending_sub.expect("substantive unaddressed post should defer to Lead router");
+        assert_eq!(ctx.lead_bot_id, b.id);
+        assert_eq!(ctx.roster.len(), 3);
+
+        // Attach specialist `c.id` -> clears `routing_pending` and creates exactly 1 turn for `c`
+        let attached = store
+            .attach_routed_group_turns(&room.id, None, &m_sub.id, &[c.id.clone()])
+            .unwrap();
+        assert_eq!(attached.len(), 1);
+        assert_eq!(attached[0].bot_id, c.id);
+
+        let page = store
+            .read_group_room_page(&room.id, None, None, Some(10))
+            .unwrap();
+        let saved_sub = page.messages.iter().find(|m| m.id == m_sub.id).unwrap();
+        assert!(!saved_sub.routing_pending);
+        assert_eq!(saved_sub.turns.len(), 1);
+        assert_eq!(saved_sub.turns[0].bot_id, c.id);
+
+        // 4. Switching Lead via `update_group_room(lead_bot_id)` works cleanly
+        let (updated, _, _) = store
+            .update_group_room(
+                BotGroupUpdateInput {
+                    group_id: room.id.clone(),
+                    revision: room.revision,
+                    lead_bot_id: Some(a.id.clone()),
+                    ..Default::default()
+                },
+                |_| mint_group_seat_conversation_id(),
+            )
+            .unwrap();
+        assert_eq!(updated.lead_bot_id, a.id);
     }
 }

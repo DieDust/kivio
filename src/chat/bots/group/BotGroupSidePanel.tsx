@@ -40,7 +40,6 @@ import type {
   BotGroupMemoryDocument,
   BotGroupMessage,
   BotGroupRemoteMember,
-  BotGroupReplyMode,
   BotGroupRoom,
   BotSummary,
 } from '../../../api/botContracts'
@@ -57,7 +56,7 @@ import { Button, IconButton } from '../../../components/Button'
 import { notifyError } from '../../../components/appNoticeStore'
 import { confirmDialog } from '../../../components/dialogQueue'
 import type { Lang } from '../../../components/i18n'
-import { Input, Select, TextArea, Toggle } from '../../../settings/public/controls'
+import { Input, TextArea, Toggle } from '../../../settings/public/controls'
 import { htmlRenderReferenceFromToolCall } from '../../artifactPresentation'
 import { openAttachment } from '../../attachmentPreview'
 import { setHash } from '../../chatRoutes'
@@ -88,22 +87,6 @@ const SIDE_TABS = [
 
 const MAX_GROUP_FOLDERS = 8
 const MAX_GROUP_MEMBERS = 12
-
-function encodeReplyMode(mode: BotGroupReplyMode): string {
-  if (mode.kind === 'all') return 'all'
-  if (mode.kind === 'mentions') return 'mentions'
-  return `bot:${mode.botId}`
-}
-
-function decodeReplyMode(val: string, memberIds: readonly string[]): BotGroupReplyMode {
-  if (val === 'all') return { kind: 'all' }
-  if (val === 'mentions') return { kind: 'mentions' }
-  if (val.startsWith('bot:')) {
-    const id = val.slice(4)
-    if (memberIds.includes(id)) return { kind: 'bot', botId: id }
-  }
-  return { kind: 'mentions' }
-}
 
 export interface BotGroupSidePanelProps {
   open: boolean
@@ -275,6 +258,10 @@ export function BotGroupSidePanel({
     () => room.members.map((m) => botById.get(m.botId)).filter((b): b is BotSummary => Boolean(b)),
     [botById, room.members],
   )
+  const leadBotId =
+    room.leadBotId
+    || (room.replyMode.kind === 'bot' ? room.replyMode.botId : room.members[0]?.botId)
+    || ''
   const folders = room.folders ?? []
   const remoteMembers = room.remoteMembers ?? []
   const isolatedMemory = room.isolatedMemory !== false
@@ -399,15 +386,14 @@ export function BotGroupSidePanel({
       notifyError(zh ? '本机群聊至少需要 2 位成员。' : 'A group room requires at least 2 members.')
       return
     }
-    const nextReplyMode =
-      room.replyMode.kind === 'bot' && room.replyMode.botId === botId
-        ? ({ kind: 'mentions' } as const)
-        : undefined
+    const nextLeadId = leadBotId === botId ? (nextIds[0] ?? null) : undefined
     await commitRoomUpdate({
       groupId: room.id,
       revision: room.revision,
       botIds: nextIds,
-      ...(nextReplyMode ? { replyMode: nextReplyMode } : {}),
+      ...(nextLeadId
+        ? { leadBotId: nextLeadId, replyMode: { kind: 'bot', botId: nextLeadId } }
+        : {}),
     })
   }
 
@@ -637,18 +623,6 @@ export function BotGroupSidePanel({
     }
   }
 
-  const replyModeOptions = useMemo(
-    () => [
-      ...memberBots.map((b) => ({
-        value: `bot:${b.id}`,
-        label: zh ? `由 @${b.name} 主理协调` : `Lead: @${b.name}`,
-      })),
-      { value: 'all', label: zh ? '全员独立并行回复' : 'All members reply in parallel' },
-      { value: 'mentions', label: zh ? '仅在 @点名时回复' : 'Only when @mentioned' },
-    ],
-    [memberBots, zh],
-  )
-
   const unaddedLocalBots = useMemo(
     () => bots.filter((b) => !memberIds.includes(b.id)),
     [bots, memberIds],
@@ -767,27 +741,6 @@ export function BotGroupSidePanel({
                     : 'Describe group purpose, member roles, or output conventions (auto-saved on blur)…'
                 }
                 aria-label={zh ? '群目标与协作规范' : 'Group instructions'}
-              />
-            </section>
-
-            {/* Default Reply Mode */}
-            <section className="space-y-1.5">
-              <span className="block text-[12px] font-medium text-[var(--text-muted)]">
-                {zh ? '默认回复路由' : 'Default Reply Mode'}
-              </span>
-              <Select
-                size="sm"
-                value={encodeReplyMode(room.replyMode)}
-                onChange={(val) => {
-                  const next = decodeReplyMode(val, memberIds)
-                  void commitRoomUpdate({
-                    groupId: room.id,
-                    revision: room.revision,
-                    replyMode: next,
-                  })
-                }}
-                options={replyModeOptions}
-                ariaLabel={zh ? '默认回复路由' : 'Default reply mode'}
               />
             </section>
 
@@ -935,10 +888,10 @@ export function BotGroupSidePanel({
                 </Button>
               </div>
 
-              <div className="space-y-1.5">
+              <div className="space-y-1">
                 {room.members.map((seat) => {
                   const bot = botById.get(seat.botId)
-                  const isLead = room.replyMode.kind === 'bot' && room.replyMode.botId === seat.botId
+                  const isLead = leadBotId === seat.botId
                   const live = liveByConversationId.get(seat.conversationId)
                   const isWaiting = waitingConversationIds.has(seat.conversationId)
                   const rtBadge = formatBotRuntimeBadge(bot, defaultAgentRuntime, zh)
@@ -946,7 +899,7 @@ export function BotGroupSidePanel({
                   return (
                     <div
                       key={seat.botId}
-                      className="flex items-start gap-2.5 rounded-xl border border-[var(--divider)] bg-[var(--theme-surface)] px-2.5 py-2"
+                      className="group flex items-start gap-2.5 rounded-xl border border-transparent px-2 py-2 transition-colors duration-[var(--kv-dur-fast)] hover:border-[var(--divider)] hover:bg-[var(--theme-surface)]"
                     >
                       <span className="relative mt-0.5 shrink-0">
                         {bot && (
@@ -966,58 +919,53 @@ export function BotGroupSidePanel({
                       </span>
 
                       <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="truncate text-[12.5px] font-medium text-[var(--text)]">
-                            {bot?.name ?? seat.botId}
-                          </span>
-                          {isLead && (
-                            <span className="inline-flex items-center gap-0.5 rounded bg-[color-mix(in_srgb,var(--accent)_12%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent)]">
-                              <Crown size={10} />
-                              {zh ? '主理' : 'Lead'}
+                        <div className="flex items-center justify-between gap-1.5">
+                          <div className="flex min-w-0 items-center gap-1.5">
+                            <span className="truncate text-[13px] font-medium text-[var(--text)]">
+                              {bot?.name ?? seat.botId}
                             </span>
-                          )}
-                          <span className="truncate rounded bg-[color-mix(in_srgb,var(--text)_6%,transparent)] px-1.5 py-0.5 text-[10px] text-[var(--text-muted)]">
+                            {isLead && (
+                              <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-[color-mix(in_srgb,var(--accent)_11%,transparent)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--accent)]">
+                                <Crown size={10} />
+                                {zh ? '主理' : 'Lead'}
+                              </span>
+                            )}
+                            {bot?.paused && (
+                              <span className="shrink-0 rounded bg-warning/15 px-1.5 py-0.5 text-[10px] text-warning">
+                                {zh ? '暂停' : 'Paused'}
+                              </span>
+                            )}
+                          </div>
+                          <span className="shrink-0 text-[11px] text-[var(--text-faint,var(--text-muted))] group-hover:hidden">
                             {rtBadge}
                           </span>
-                          {bot?.paused && (
-                            <span className="rounded bg-warning/15 px-1.5 py-0.5 text-[10px] text-warning">
-                              {zh ? '暂停' : 'Paused'}
-                            </span>
-                          )}
-                        </div>
-                        {bot?.soulSummary && (
-                          <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[var(--text-muted)]">
-                            {bot.soulSummary}
-                          </p>
-                        )}
-                        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-1">
-                          <div className="flex flex-wrap items-center gap-1">
-                            <Button
-                              size="sm"
+                          {/* Hover-revealed clean action row (OpenBot channels.css serenity) */}
+                          <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-[var(--kv-dur-fast)] group-focus-within:opacity-100 group-hover:opacity-100">
+                            <IconButton
+                              size="xs"
                               variant="ghost"
+                              label={zh ? `点名 @${bot?.name ?? seat.botId}` : `Mention @${bot?.name ?? seat.botId}`}
                               onClick={() => onMentionMember(bot?.name ?? seat.botId)}
                             >
-                              <AtSign size={11.5} />
-                              {zh ? '点名' : 'Mention'}
-                            </Button>
+                              <AtSign size={12} />
+                            </IconButton>
                             {!isLead && (
-                              <Button
-                                size="sm"
+                              <IconButton
+                                size="xs"
                                 variant="ghost"
+                                label={zh ? `设 ${bot?.name ?? seat.botId} 为主理人` : `Set ${bot?.name ?? seat.botId} as Lead`}
                                 onClick={() =>
                                   void commitRoomUpdate({
                                     groupId: room.id,
                                     revision: room.revision,
+                                    leadBotId: seat.botId,
                                     replyMode: { kind: 'bot', botId: seat.botId },
                                   })
                                 }
                               >
-                                <Crown size={11.5} />
-                                {zh ? '设为主理' : 'Set Lead'}
-                              </Button>
+                                <Crown size={12} />
+                              </IconButton>
                             )}
-                          </div>
-                          <div className="flex shrink-0 items-center gap-0.5">
                             {bot && (
                               <IconButton
                                 size="xs"
@@ -1029,19 +977,22 @@ export function BotGroupSidePanel({
                               </IconButton>
                             )}
                             {(room.members.length > 2 || (room.members.length > 1 && remoteMembers.length > 0)) && (
-                              <span className="ml-0.5 border-l border-[var(--divider)] pl-1">
-                                <IconButton
-                                  size="xs"
-                                  variant="danger"
-                                  label={zh ? `移出 ${bot?.name ?? seat.botId}` : `Remove ${bot?.name ?? seat.botId}`}
-                                  onClick={() => void handleRemoveLocalMember(seat.botId)}
-                                >
-                                  <UserMinus size={12.5} />
-                                </IconButton>
-                              </span>
+                              <IconButton
+                                size="xs"
+                                variant="danger"
+                                label={zh ? `移出 ${bot?.name ?? seat.botId}` : `Remove ${bot?.name ?? seat.botId}`}
+                                onClick={() => void handleRemoveLocalMember(seat.botId)}
+                              >
+                                <UserMinus size={12} />
+                              </IconButton>
                             )}
                           </div>
                         </div>
+                        {bot?.soulSummary && (
+                          <p className="mt-0.5 line-clamp-2 text-[11.5px] leading-snug text-[var(--text-muted)]">
+                            {bot.soulSummary}
+                          </p>
+                        )}
                       </div>
                     </div>
                   )
@@ -1051,7 +1002,7 @@ export function BotGroupSidePanel({
                 {remoteMembers.map((rm) => (
                   <div
                     key={rm.memberKey}
-                    className="flex items-start gap-2.5 rounded-xl border border-[var(--divider)] bg-[var(--theme-surface)] px-2.5 py-2"
+                    className="group flex items-start gap-2.5 rounded-xl border border-transparent px-2 py-2 transition-colors duration-[var(--kv-dur-fast)] hover:border-[var(--divider)] hover:bg-[var(--theme-surface)]"
                   >
                     <span className="mt-0.5 shrink-0">
                       <BotAvatar
@@ -1062,38 +1013,40 @@ export function BotGroupSidePanel({
                       />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="truncate text-[12.5px] font-medium text-[var(--text)]">
-                          {rm.botName}
-                        </span>
-                        <span className="inline-flex items-center gap-1 rounded bg-[color-mix(in_srgb,var(--accent)_10%,transparent)] px-1.5 py-0.5 text-[10px] text-[var(--accent)]">
-                          <Globe size={10} />
-                          {rm.environmentLabel || rm.environmentId}
-                        </span>
+                      <div className="flex items-center justify-between gap-1.5">
+                        <div className="flex min-w-0 items-center gap-1.5">
+                          <span className="truncate text-[13px] font-medium text-[var(--text)]">
+                            {rm.botName}
+                          </span>
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded bg-[color-mix(in_srgb,var(--accent)_10%,transparent)] px-1.5 py-0.5 text-[10px] text-[var(--accent)]">
+                            <Globe size={10} />
+                            {rm.environmentLabel || rm.environmentId}
+                          </span>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-[var(--kv-dur-fast)] group-focus-within:opacity-100 group-hover:opacity-100">
+                          <IconButton
+                            size="xs"
+                            variant="ghost"
+                            label={zh ? `点名 @${rm.botName}` : `Mention @${rm.botName}`}
+                            onClick={() => onMentionMember(rm.botName)}
+                          >
+                            <AtSign size={12} />
+                          </IconButton>
+                          <IconButton
+                            size="xs"
+                            variant="danger"
+                            label={zh ? `移出远端成员 ${rm.botName}` : `Remove remote ${rm.botName}`}
+                            onClick={() => void handleRemoveRemoteMember(rm.memberKey)}
+                          >
+                            <UserMinus size={12} />
+                          </IconButton>
+                        </div>
                       </div>
                       {rm.soulSummary && (
-                        <p className="mt-0.5 line-clamp-2 text-[11px] text-[var(--text-muted)]">
+                        <p className="mt-0.5 line-clamp-2 text-[11.5px] text-[var(--text-muted)]">
                           {rm.soulSummary}
                         </p>
                       )}
-                      <div className="mt-1 flex items-center justify-between gap-1">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => onMentionMember(rm.botName)}
-                        >
-                          <AtSign size={11.5} />
-                          {zh ? '点名' : 'Mention'}
-                        </Button>
-                        <IconButton
-                          size="xs"
-                          variant="danger"
-                          label={zh ? `移出远端成员 ${rm.botName}` : `Remove remote ${rm.botName}`}
-                          onClick={() => void handleRemoveRemoteMember(rm.memberKey)}
-                        >
-                          <UserMinus size={12.5} />
-                        </IconButton>
-                      </div>
                     </div>
                   </div>
                 ))}

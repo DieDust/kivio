@@ -314,7 +314,9 @@ describe('BotGroupRoomView', () => {
 
     await screen.findByText('大家一起评估一下新的群聊存储结构')
 
-    const textarea = screen.getByPlaceholderText(/在「架构与审查群」发消息/)
+    const textarea = screen.getByPlaceholderText('发消息给「架构与审查群」…')
+    // Default reply mode picker must NOT appear in composer footer (lives in BotGroupSidePanel)
+    expect(screen.queryByRole('button', { name: '默认回复规则' })).not.toBeInTheDocument()
     fireEvent.change(textarea, { target: { value: '@方团 请重点检查外键级联删除' } })
     fireEvent.click(screen.getByRole('button', { name: '发送' }))
 
@@ -450,11 +452,18 @@ describe('BotGroupRoomView', () => {
     )
 
     await screen.findByText('大家一起评估一下新的群聊存储结构')
-    const textarea = screen.getByPlaceholderText(/在「架构与审查群」发消息/) as HTMLTextAreaElement
+    const textarea = screen.getByPlaceholderText('发消息给「架构与审查群」…') as HTMLTextAreaElement
 
-    // Typing `@方` opens mention popup; IME composing Enter MUST NOT insert mention or send!
+    // Typing `@方` opens single-line .kv-menu-row--lg mention popup; IME composing Enter MUST NOT insert mention or send!
     fireEvent.change(textarea, { target: { value: '@方', selectionStart: 2 } })
-    expect(screen.getByRole('listbox')).toBeInTheDocument()
+    const listbox = screen.getByRole('listbox')
+    expect(listbox).toBeInTheDocument()
+    const options = within(listbox).getAllByRole('option')
+    expect(options.length).toBeGreaterThan(0)
+    for (const opt of options) {
+      expect(opt.className).toContain('kv-menu-row--lg')
+      expect(opt.className).not.toContain('kv-menu-item')
+    }
     const imeEvent = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
     Object.defineProperty(imeEvent, 'isComposing', { value: true })
     textarea.dispatchEvent(imeEvent)
@@ -645,7 +654,7 @@ describe('BotGroupRoomView', () => {
     })
 
     // Bare @mention is blocked from sending (even on Enter)
-    const textarea = screen.getByPlaceholderText(/在「架构与审查群」发消息/)
+    const textarea = screen.getByPlaceholderText('发消息给「架构与审查群」…')
     fireEvent.change(textarea, { target: { value: '@方团' } })
     expect(screen.getByText(/避免发送纯 @点名/)).toBeInTheDocument()
     expect(container.querySelector('button[aria-label="发送"]')).toBeDisabled()
@@ -764,6 +773,127 @@ describe('BotGroupRoomView', () => {
     expect(await screen.findByText('从主群消息分叉')).toBeInTheDocument()
     expect(screen.queryByText('简报备注')).not.toBeInTheDocument()
     expect(screen.getByText('需要深入分析鉴权竞态条件')).toBeInTheDocument()
-    expect(screen.getByPlaceholderText(/在「性能优化专题」发消息/)).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('在「性能优化专题」发消息…')).toBeInTheDocument()
+  })
+
+  it('renders clean calm running rows without boxed runtime badges, pulsing avatar rings, or titlebar Stop All', async () => {
+    const titlebarHost = document.createElement('div')
+    document.body.appendChild(titlebarHost)
+    vi.mocked(api.botGroupRoomPage).mockResolvedValue({
+      room: ROOM,
+      hasEarlier: false,
+      messages: [
+        {
+          ...PAGE.messages[0],
+          id: 'bgm_running_clean',
+          turns: [
+            {
+              operationId: 'bgt_op_run1',
+              messageId: 'bgm_running_clean',
+              botId: 'bot_a',
+              botName: '墨墨',
+              avatar: { kind: 'mascot', id: 'seahorse' },
+              color: '#1d6bf0',
+              conversationId: 'conv_bgs_a',
+              status: 'running',
+              quiet: false,
+              createdAt: 2000,
+            },
+          ],
+        },
+      ],
+    })
+
+    try {
+      const { container } = render(
+        <BotGroupRoomView
+          lang="zh"
+          sidebarCollapsed={false}
+          onExpandSidebar={vi.fn()}
+          onNewConversation={vi.fn()}
+          onSelectConversation={vi.fn()}
+          titlebarHost={titlebarHost}
+        />,
+      )
+
+      const thinking = await screen.findByText('正在思考…')
+      expect(thinking.className).toContain('reasoning-shimmer-text')
+      // No titlebar Stop All button, no member count pill, no Main thread switcher clutter
+      expect(within(titlebarHost).queryByRole('button', { name: /全部停止/ })).not.toBeInTheDocument()
+      expect(titlebarHost.querySelector('[data-group-thread-breadcrumb]')).toBeNull()
+      // No boxed runtime badge (`Codex`) stamped on the chat row (lives in tooltip & side panel)
+      const article = container.querySelector('article')!
+      expect(within(article).queryByText('Codex')).not.toBeInTheDocument()
+      // Bot author name is tinted with its own ink color
+      expect(within(article).getByText('墨墨')).toHaveStyle({ color: '#1d6bf0' })
+      // No pulsing avatar ring class
+      expect(container.querySelector('.kv-group-bot-avatar-slot.is-running')).toBeNull()
+      // Solid filled stop icon + label (never empty checkbox outline)
+      const stopBtn = screen.getByRole('button', { name: '停止 墨墨' })
+      expect(stopBtn.querySelector('svg')?.getAttribute('fill')).toBe('currentColor')
+    } finally {
+      titlebarHost.remove()
+    }
+  })
+
+  it('renders projected seatMessage tool traces directly without refetching seat conversation and handles routingPending', async () => {
+    vi.mocked(api.botGroupRoomPage).mockResolvedValue({
+      room: { ...ROOM, leadBotId: 'bot_a' },
+      hasEarlier: false,
+      messages: [
+        {
+          ...PAGE.messages[0],
+          id: 'bgm_projected',
+          turns: [
+            {
+              operationId: 'bgt_op_proj',
+              messageId: 'bgm_projected',
+              botId: 'bot_a',
+              botName: '墨墨',
+              avatar: { kind: 'mascot', id: 'seahorse' },
+              color: '#1d6bf0',
+              conversationId: 'conv_bgs_a',
+              status: 'completed',
+              reply: '来自 seatMessage 投影的回复。',
+              seatMessage: {
+                id: 'asst_proj',
+                role: 'assistant',
+                content: '来自 seatMessage 投影的回复。',
+                reasoning: '直接投影的思考链',
+                tool_calls: [{ id: 'tc_p1', name: 'read_file', status: 'completed' }],
+              },
+              quiet: false,
+              createdAt: 2000,
+              completedAt: 2400,
+            },
+          ],
+        },
+        {
+          ...PAGE.messages[0],
+          sequence: 2,
+          id: 'bgm_routing',
+          text: '12',
+          routingPending: true,
+          turns: [],
+        },
+      ],
+    })
+
+    render(
+      <BotGroupRoomView
+        lang="zh"
+        sidebarCollapsed={false}
+        onExpandSidebar={vi.fn()}
+        onNewConversation={vi.fn()}
+        onSelectConversation={vi.fn()}
+      />,
+    )
+
+    expect(await screen.findByText('来自 seatMessage 投影的回复。')).toBeInTheDocument()
+    expect(screen.getByText('正在分派成员…')).toBeInTheDocument()
+    // Should NOT redundantly fetch seat conversation when seatMessage is already projected
+    expect(chatApi.getConversation).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: /思考过程 · 1 项工具调用/ }))
+    expect(await screen.findByText('直接投影的思考链')).toBeInTheDocument()
   })
 })

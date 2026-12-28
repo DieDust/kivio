@@ -5,7 +5,6 @@ import { getSettingsCached, subscribeSettings } from '../../../api/settingsCache
 import { api, isTauriRuntime } from '../../../api/tauri'
 import type {
   BotGroupRemoteMember,
-  BotGroupReplyMode,
   BotGroupRoom,
   BotSummary,
 } from '../../../api/botContracts'
@@ -30,22 +29,6 @@ import './botGroupRoom.css'
 const MIN_GROUP_MEMBERS = 2
 const MAX_GROUP_MEMBERS = 12
 const MAX_GROUP_NAME_LENGTH = 64
-
-function encodeReplyModeValue(mode: BotGroupReplyMode): string {
-  if (mode.kind === 'all') return 'all'
-  if (mode.kind === 'mentions') return 'mentions'
-  return `bot:${mode.botId}`
-}
-
-function decodeReplyModeValue(value: string, pickedIds: readonly string[]): BotGroupReplyMode {
-  if (value === 'all') return { kind: 'all' }
-  if (value === 'mentions') return { kind: 'mentions' }
-  if (value.startsWith('bot:')) {
-    const botId = value.slice(4)
-    if (pickedIds.includes(botId)) return { kind: 'bot', botId }
-  }
-  return { kind: 'mentions' }
-}
 
 export function BotGroupModal({
   open,
@@ -74,7 +57,7 @@ export function BotGroupModal({
   const [pickedIds, setPickedIds] = useState<string[]>([])
   const [pickedRemotes, setPickedRemotes] = useState<BotGroupRemoteMember[]>([])
   const [peerEnvs, setPeerEnvs] = useState<AutomationLinkedEnvironmentBots[]>([])
-  const [replyModeVal, setReplyModeVal] = useState<string>('mentions')
+  const [leadBotId, setLeadBotId] = useState<string>('')
   const [defaultAgentRuntime, setDefaultAgentRuntime] = useState<AgentRuntimeConfig | null>(null)
   const [search, setSearch] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -126,7 +109,11 @@ export function BotGroupModal({
       const existingIds = room.members.map((m) => m.botId)
       setPickedIds(existingIds)
       setPickedRemotes(room.remoteMembers ?? [])
-      setReplyModeVal(encodeReplyModeValue(room.replyMode))
+      setLeadBotId(
+        room.leadBotId
+          || (room.replyMode.kind === 'bot' ? room.replyMode.botId : existingIds[0])
+          || '',
+      )
     } else {
       const initialIds = bots.slice(0, 2).map((b) => b.id)
       const distinctInitial: string[] = []
@@ -145,7 +132,7 @@ export function BotGroupModal({
       setName('')
       setNameEdited(false)
       setInstructions('')
-      setReplyModeVal(chosen[0] ? `bot:${chosen[0]}` : 'mentions')
+      setLeadBotId(chosen[0] ?? '')
     }
     setSearch('')
     setSubmitting(false)
@@ -180,13 +167,12 @@ export function BotGroupModal({
   const effectiveName = nameEdited ? name : (name || suggestedName)
 
   useEffect(() => {
-    if (replyModeVal.startsWith('bot:')) {
-      const botId = replyModeVal.slice(4)
-      if (!pickedIds.includes(botId)) {
-        setReplyModeVal('mentions')
-      }
+    if (pickedIds.length === 0) {
+      if (leadBotId) setLeadBotId('')
+    } else if (!pickedIds.includes(leadBotId)) {
+      setLeadBotId(pickedIds[0])
     }
-  }, [pickedIds, replyModeVal])
+  }, [leadBotId, pickedIds])
 
   const pickedLowerNames = useMemo(() => {
     const map = new Map<string, string>()
@@ -207,23 +193,14 @@ export function BotGroupModal({
     )
   }, [bots, search])
 
-  const replyModeOptions = useMemo(() => {
-    const base = [
-      {
-        value: 'all',
-        label: zh ? '全部成员并行回复（未 @ 点名时）' : 'All members reply (when no @mention)',
-      },
-      {
-        value: 'mentions',
-        label: zh ? '仅被 @ 点名的成员回复' : 'Only @mentioned members reply',
-      },
-    ]
-    const perBot = pickedBots.map((b) => ({
-      value: `bot:${b.id}`,
-      label: zh ? `默认由 @${b.name} 主导回复` : `Default to @${b.name}`,
-    }))
-    return [...base, ...perBot]
-  }, [pickedBots, zh])
+  const leadOptions = useMemo(
+    () =>
+      pickedBots.map((b) => ({
+        value: b.id,
+        label: b.name,
+      })),
+    [pickedBots],
+  )
 
   const togglePick = (bot: BotSummary) => {
     if (submitting) return
@@ -304,7 +281,10 @@ export function BotGroupModal({
     }
     const rawFinalName = effectiveName.trim() || suggestedName || (zh ? '数字员工群聊' : 'Bot Group')
     const finalName = [...rawFinalName].slice(0, MAX_GROUP_NAME_LENGTH).join('')
-    const replyMode = decodeReplyModeValue(replyModeVal, pickedIds)
+    const effectiveLeadId = pickedIds.includes(leadBotId) ? leadBotId : (pickedIds[0] ?? null)
+    const replyMode = effectiveLeadId
+      ? ({ kind: 'bot', botId: effectiveLeadId } as const)
+      : ({ kind: 'mentions' } as const)
     const trimmedInstructions = instructions.trim()
     setSubmitting(true)
     try {
@@ -314,6 +294,7 @@ export function BotGroupModal({
             revision: room.revision,
             name: finalName,
             botIds: pickedIds,
+            leadBotId: effectiveLeadId,
             replyMode,
             instructions: trimmedInstructions || null,
             instructionsSet: true,
@@ -322,6 +303,7 @@ export function BotGroupModal({
         : await api.botGroupRoomCreate({
             name: finalName,
             botIds: pickedIds,
+            leadBotId: effectiveLeadId,
             replyMode,
             instructions: trimmedInstructions || null,
             remoteMembers: pickedRemotes.length > 0 ? pickedRemotes : null,
@@ -590,21 +572,23 @@ export function BotGroupModal({
           />
         </div>
 
-        {/* Default Reply Mode */}
-        <div className="flex items-center justify-between gap-3">
-          <span className="shrink-0 text-[12px] font-medium text-[var(--text-muted)]">
-            {zh ? '默认谁来回复' : 'Default replies'}
-          </span>
-          <div className="min-w-0 flex-1 max-w-[290px]">
-            <Select
-              size="sm"
-              value={replyModeVal}
-              onChange={setReplyModeVal}
-              options={replyModeOptions}
-              ariaLabel={zh ? '默认回复规则' : 'Default reply rule'}
-            />
+        {/* Group Lead Selector (replaces old All/Mentions/Bot routing dropdown) */}
+        {leadOptions.length > 0 && (
+          <div className="flex items-center justify-between gap-3">
+            <span className="shrink-0 text-[12px] font-medium text-[var(--text-muted)]">
+              {zh ? '群主理人' : 'Group Lead'}
+            </span>
+            <div className="min-w-0 flex-1 max-w-[290px]">
+              <Select
+                size="sm"
+                value={leadBotId}
+                onChange={setLeadBotId}
+                options={leadOptions}
+                ariaLabel={zh ? '群主理人' : 'Group Lead'}
+              />
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       <div className="relative z-10 flex items-center justify-between gap-2 border-t border-[var(--divider)] pt-3">

@@ -434,6 +434,7 @@ export function useBotGroupSeatLive(
     const byConv = new Map<string, string[]>()
     for (const msg of roomMessages) {
       for (const turn of msg.turns) {
+        if (turn.seatMessage) continue
         if (
           turn.status === 'completed'
           || turn.status === 'failed'

@@ -392,8 +392,8 @@ pub fn format_group_context_packet(input: &GroupContextPacketInput<'_>) -> Strin
         }
     }
     facts.push_str("群协作规则：\n");
-    facts.push_str("- 在最终回复正文中写出队友的 `@名称` 会自动唤醒该队友接力发言（仅提及无需其发言时请勿带 `@`）。\n");
-    facts.push_str("- 需向同群队友派发子任务并等待其完成后汇总，请调用 `bot_send(action=\"assign\", to=\"队友名\", subject=\"...\", body=\"...\")`（本回合将自动挂起等待队友完成并唤醒你汇总）；需直接移交主责请调用 `bot_send(action=\"transfer\", ...)`。\n");
+    facts.push_str("- 在最终回复正文中提及 `@队友名` 仅作人类阅读标注，不会自动唤醒任何队友。\n");
+    facts.push_str("- 如需向同群队友派发子任务并等待其完成后汇总，请显式调用 `bot_send(action=\"assign\", to=\"队友名\", subject=\"...\", body=\"...\")`（本回合将自动挂起等待队友完成并唤醒你汇总）；如需直接移交主责请调用 `bot_send(action=\"transfer\", ...)`。\n");
     if input.isolated_memory {
         facts.push_str("- 本群已开启独立记忆隔离：沉淀本群共识与决策请调用 `bot_send(action=\"remember\", fact=\"...\")` 写入 `GROUP_MEMORY.md`，切勿将群讨论混入个人 `MEMORY.md`。\n");
     }

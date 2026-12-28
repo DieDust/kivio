@@ -10,7 +10,6 @@ import {
   GitBranch,
   Globe,
   Hourglass,
-  Loader2,
   PauseCircle,
   Play,
   Reply,
@@ -210,32 +209,43 @@ export function BotGroupTurnRow({
   const isPending = turn.status === 'pending'
   const isWaitingPaused = turn.status === 'waiting_paused'
   const isWaitingPeer = turn.status === 'waiting_peer'
-  const isFailed = turn.status === 'failed'
+  const seatStreamOutcome = turn.seatMessage?.stream_outcome ?? turn.seatMessage?.streamOutcome ?? null
+  const seatContent = typeof turn.seatMessage?.content === 'string' ? turn.seatMessage.content.trim() : ''
+  const rawSettledContent = useMemo(() => {
+    const rep = turn.reply?.trim() || seatContent
+    const ans = turn.peerAnswer?.trim() ?? ''
+    if (rep && ans && !rep.includes(ans)) return `${rep}\n\n${ans}`
+    return rep || ans
+  }, [seatContent, turn.peerAnswer, turn.reply])
+  const isLegacyError =
+    turn.status === 'completed'
+    && (seatStreamOutcome === 'error' || rawSettledContent.startsWith('⚠️ '))
+  const isFailed = turn.status === 'failed' || isLegacyError
   const isStopped = turn.status === 'stopped'
   const isActive = isRunning || isPending || isWaitingPaused || isWaitingPeer
   const activeLive = isRunning && live?.running ? live : undefined
 
-  const settledContent = useMemo(() => {
-    const rep = turn.reply?.trim() ?? ''
-    const ans = turn.peerAnswer?.trim() ?? ''
-    if (rep && ans && !rep.includes(ans)) return `${rep}\n\n${ans}`
-    return rep || ans
-  }, [turn.peerAnswer, turn.reply])
-
-  const displayContent = activeLive && activeLive.text ? activeLive.text : settledContent
+  const displayContent = isLegacyError
+    ? ''
+    : (activeLive && activeLive.text ? activeLive.text : rawSettledContent)
+  const seatReasoning = typeof turn.seatMessage?.reasoning === 'string' ? turn.seatMessage.reasoning.trim() : ''
   const displayReasoning = isRunning
     ? (activeLive?.reasoning ?? '')
-    : (settled?.reasoning || live?.reasoning || '')
+    : (seatReasoning || settled?.reasoning || live?.reasoning || '')
 
   const allToolRecords = useMemo<ToolCallRecord[]>(() => {
     if (isRunning && activeLive?.tools.length) {
       return activeLive.tools as unknown as ToolCallRecord[]
     }
+    const projectedTools = (turn.seatMessage?.tool_calls ?? turn.seatMessage?.toolCalls ?? []) as ToolCallRecord[]
+    if (projectedTools.length > 0) {
+      return projectedTools
+    }
     if (settled?.toolCalls.length) {
       return settled.toolCalls
     }
     return (live?.tools ?? []) as unknown as ToolCallRecord[]
-  }, [activeLive?.tools, isRunning, live?.tools, settled?.toolCalls])
+  }, [activeLive?.tools, isRunning, live?.tools, settled?.toolCalls, turn.seatMessage?.toolCalls, turn.seatMessage?.tool_calls])
 
   const htmlRenderRefs = useMemo(() => {
     const refs: GroupHtmlRenderRef[] = []
@@ -292,7 +302,7 @@ export function BotGroupTurnRow({
 
   return (
     <article
-      className="kv-group-bot-turn"
+      className="kv-group-bot-turn group/turn"
       style={{ ['--bot-ink' as string]: inkColor }}
     >
       {/* Left Avatar Column */}
@@ -302,10 +312,10 @@ export function BotGroupTurnRow({
         onClick={() => bot && onOpenBotHome?.(bot)}
         title={
           bot && onOpenBotHome
-            ? (zh ? `打开 ${turn.botName} 的主对话` : `Open ${turn.botName}`)
-            : turn.botName
+            ? (zh ? `打开 ${turn.botName} 的主对话 · ${runtimeBadge}` : `Open ${turn.botName} · ${runtimeBadge}`)
+            : `${turn.botName} · ${runtimeBadge}`
         }
-        className={`kv-group-bot-avatar-slot ${isRunning ? 'is-running' : ''} disabled:cursor-default`}
+        className="kv-group-bot-avatar-slot disabled:cursor-default"
       >
         <BotAvatar
           avatar={avatar}
@@ -318,18 +328,24 @@ export function BotGroupTurnRow({
 
       {/* Right Content Column */}
       <div className="min-w-0 flex-1">
-        {/* Author Header & Hover Actions */}
+        {/* Author Header & Hover Actions (OpenBot-clean: Bot name tinted with its own ink color) */}
         <div className="flex min-h-[24px] items-center justify-between gap-2">
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <span className="truncate text-[13.5px] font-semibold text-[var(--text)]">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <span
+              className="truncate text-[13.5px] font-semibold"
+              style={{ color: inkColor }}
+              title={`${turn.botName} · ${runtimeBadge}`}
+            >
               {turn.botName}
             </span>
 
-            {/* Speaking Bot Runtime / Model or Remote Device Micro-Badge */}
-            <span className="inline-flex max-w-[140px] shrink-0 items-center gap-1 truncate rounded bg-[color-mix(in_srgb,var(--text)_5.5%,transparent)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--text-muted)]">
-              {turn.remoteEnvironmentId && <Globe size={10} className="shrink-0 text-[var(--accent)]" />}
-              <span className="truncate">{runtimeBadge}</span>
-            </span>
+            {/* Remote device indicator only when speaking from a paired remote host */}
+            {turn.remoteEnvironmentId && turn.remoteEnvironmentLabel && (
+              <span className="inline-flex max-w-[140px] shrink-0 items-center gap-1 truncate text-[11.5px] text-[var(--text-muted)]">
+                <Globe size={11} className="shrink-0 opacity-75" />
+                <span className="truncate">{turn.remoteEnvironmentLabel}</span>
+              </span>
+            )}
 
             {turn.remoteState && (
               <span
@@ -364,25 +380,22 @@ export function BotGroupTurnRow({
             )}
 
             {isRunning && (
-              <span className="inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--accent,#1d6bf0)]">
-                <Loader2 size={11.5} className="animate-spin" />
-                <span className="truncate">
-                  {activeLive?.activeToolName
-                    ? activeLive.activeToolName
-                    : activeLive?.statusNote
-                      ? activeLive.statusNote
-                      : (zh ? '正在思考…' : 'Thinking…')}
-                </span>
+              <span className="reasoning-shimmer-text truncate text-[12px]">
+                {activeLive?.activeToolName
+                  ? activeLive.activeToolName
+                  : activeLive?.statusNote
+                    ? activeLive.statusNote
+                    : (zh ? '正在思考…' : 'Thinking…')}
               </span>
             )}
             {isPending && (
-              <span className="text-[12px] text-[var(--text-muted)]">
+              <span className="reasoning-shimmer-text text-[12px]">
                 {zh ? '等待响应…' : 'Starting…'}
               </span>
             )}
             {isWaitingPeer && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-[color-mix(in_srgb,var(--accent)_11%,transparent)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent)]">
-                <Hourglass size={10.5} />
+              <span className="inline-flex items-center gap-1 text-[12px] text-[var(--text-muted)]">
+                <Hourglass size={11} className="opacity-75" />
                 {zh
                   ? `等待队友子任务回传${turn.waitingForOperationIds?.length ? ` (${turn.waitingForOperationIds.length})` : ''}`
                   : `Waiting for peer${turn.waitingForOperationIds?.length ? ` (${turn.waitingForOperationIds.length})` : ''}`}
@@ -395,7 +408,7 @@ export function BotGroupTurnRow({
               </span>
             )}
             {isStopped && (
-              <span className="rounded-full bg-[color-mix(in_srgb,var(--text)_7%,transparent)] px-2 py-0.5 text-[11px] text-[var(--text-muted)]">
+              <span className="text-[11.5px] text-[var(--text-muted)]">
                 {zh ? '已停止' : 'Stopped'}
               </span>
             )}
@@ -405,27 +418,29 @@ export function BotGroupTurnRow({
                 {zh ? '执行异常' : 'Failed'}
               </span>
             )}
-            {turn.status === 'completed' && durationLabel && (
-              <span className="text-[11.5px] tabular-nums text-[var(--text-faint,var(--text-muted))]">
+            {turn.status === 'completed' && !isLegacyError && durationLabel && (
+              <span className="text-[11.5px] tabular-nums text-[var(--text-faint,var(--text-muted))] opacity-0 transition-opacity duration-[var(--kv-dur-fast)] group-hover/turn:opacity-100">
                 {durationLabel}
               </span>
             )}
           </div>
 
-          {/* Hover-revealed clean icon actions (or always visible Stop while active) */}
+          {/* Hover-revealed clean icon actions (or subtle solid-filled Stop button while active) */}
           <div
             className={`kv-group-turn-actions flex shrink-0 items-center gap-0.5 ${
               isActive ? 'is-active' : ''
             }`}
           >
             {isActive ? (
-              <IconButton
-                size="xs"
-                label={zh ? `停止 ${turn.botName}` : `Stop ${turn.botName}`}
+              <Button
+                size="sm"
+                variant="ghost"
+                aria-label={zh ? `停止 ${turn.botName}` : `Stop ${turn.botName}`}
                 onClick={() => onStopTurn(turn.botId)}
               >
-                <Square size={11.5} />
-              </IconButton>
+                <Square size={9} fill="currentColor" strokeWidth={0} />
+                <span>{zh ? '停止' : 'Stop'}</span>
+              </Button>
             ) : (
               <>
                 {displayContent.trim().length > 0 && (
@@ -581,7 +596,7 @@ export function BotGroupTurnRow({
               >
                 {isFailed ? (
                   <span>
-                    {turn.error || (zh ? '本回合执行失败，可原地重试或改派其他成员接手。' : 'Turn failed. Retry or reassign to another member.')}
+                    {turn.error || (isLegacyError ? rawSettledContent.replace(/^⚠️\s*/, '') : '') || (zh ? '本回合执行失败，可原地重试或改派其他成员接手。' : 'Turn failed. Retry or reassign to another member.')}
                   </span>
                 ) : isWaitingPaused ? (
                   <span>
@@ -647,7 +662,7 @@ export function BotGroupTurnRow({
                           />
                           <div
                             role="menu"
-                            className="kv-menu chat-motion-popover absolute bottom-full left-0 z-40 mb-1.5 min-w-[220px] max-w-[280px]"
+                            className="kv-menu chat-motion-popover absolute bottom-full left-0 z-40 mb-1.5 flex w-[260px] flex-col overflow-hidden p-1"
                           >
                             <div className="px-2.5 py-1 text-[11px] font-medium text-[var(--text-muted)]">
                               {zh ? '选择接手成员' : 'Reassign task to'}
@@ -657,32 +672,29 @@ export function BotGroupTurnRow({
                                 key={cand.botId}
                                 type="button"
                                 role="menuitem"
+                                title={cand.bot?.soulSummary ? `${cand.name} — ${cand.bot.soulSummary}` : cand.name}
                                 onClick={() => {
                                   setReassignMenuOpen(false)
                                   onReassignTurn(turn.operationId, cand.botId)
                                 }}
-                                className="kv-menu-item flex w-full items-start gap-2 text-left"
+                                className="kv-menu-row kv-menu-row--lg kv-menu-option"
                               >
                                 {cand.bot && (
-                                  <span className="mt-0.5 shrink-0">
-                                    <BotAvatar
-                                      avatar={cand.bot.avatar}
-                                      color={cand.bot.color}
-                                      size={18}
-                                      roundedFull
-                                    />
+                                  <BotAvatar
+                                    avatar={cand.bot.avatar}
+                                    color={cand.bot.color}
+                                    size={18}
+                                    roundedFull
+                                  />
+                                )}
+                                <span className="shrink-0 truncate text-[13px] font-medium">
+                                  {cand.name}
+                                </span>
+                                {cand.bot?.soulSummary && (
+                                  <span className="min-w-0 flex-1 truncate text-right text-[11.5px] font-normal text-neutral-400 dark:text-neutral-500">
+                                    {cand.bot.soulSummary}
                                   </span>
                                 )}
-                                <span className="min-w-0 flex-1">
-                                  <span className="block truncate font-medium text-[var(--text)]">
-                                    {cand.name}
-                                  </span>
-                                  {cand.bot?.soulSummary && (
-                                    <span className="block truncate text-[11px] font-normal text-[var(--text-muted)]">
-                                      {cand.bot.soulSummary}
-                                    </span>
-                                  )}
-                                </span>
                               </button>
                             ))}
                           </div>

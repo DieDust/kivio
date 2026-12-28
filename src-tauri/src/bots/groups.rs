@@ -47,7 +47,8 @@ pub use kivio_work::bots::group_rooms::{
     BotGroupMessageKind, BotGroupProvenance, BotGroupQuote, BotGroupRemoteMember, BotGroupRoom,
     BotGroupSendInput, BotGroupTaskWait, BotGroupThread, BotGroupTranscriptPage, BotGroupTurn,
     BotGroupTurnRemoteState, BotGroupTurnStatus, BotGroupUpdateInput, CrossChatReturnTarget,
-    PreparedGroupTurnDelivery, SettledGroupTurnOutcome,
+    PendingSmartRouteContext, PendingSmartRouteMember, PreparedGroupTurnDelivery,
+    SettledGroupTurnOutcome,
 };
 
 pub const GROUP_ROOM_CHANGED_EVENT: &str = "bot-group-room-changed";
@@ -609,8 +610,122 @@ pub async fn delete_thread(
     Ok(room)
 }
 
-/// Reads a transcript page, running 15s-throttled dead-turn self-healing for orphaned turns and
-/// computing live `taskWaits` transparency metadata for the composer bar.
+/// Detects legacy provider error strings stored as plain assistant prose (e.g. `⚠️ FAILED_PRECONDITION`,
+/// `⚠️ API 400 ...`, `⚠️ HTTP 429 ...`) so both `on_queue_settled` and `read_room_page` normalize them
+/// cleanly as retryable `BotGroupTurnStatus::Failed` turns.
+fn looks_like_legacy_provider_error_text(text: &str) -> bool {
+    let trimmed = text.trim();
+    let Some(rest) = trimmed
+        .strip_prefix("⚠️")
+        .or_else(|| trimmed.strip_prefix('⚠'))
+    else {
+        return false;
+    };
+    let lower = rest.trim().to_ascii_lowercase();
+    lower.contains("failed_precondition")
+        || lower.contains("invalid_request")
+        || lower.contains("request failed")
+        || lower.contains("api ")
+        || lower.contains("http ")
+        || lower.contains("400")
+        || lower.contains("401")
+        || lower.contains("403")
+        || lower.contains("429")
+        || lower.contains("500")
+        || lower.contains("502")
+        || lower.contains("503")
+        || lower.contains("504")
+        || lower.contains("rate limit")
+        || lower.contains("quota")
+        || lower.contains("timeout")
+        || lower.contains("timed out")
+        || lower.contains("unauthorized")
+        || lower.contains("forbidden")
+        || lower.contains("请求失败")
+        || lower.contains("调用失败")
+        || lower.contains("error")
+}
+
+/// Orca-style structured seat message projection: loads each referenced seat `Conversation` at
+/// most once per page read, attaches the canonical assistant `ChatMessage` (content, reasoning,
+/// tool_calls, artifacts, stream_outcome, run_duration_ms, usage) onto `turn.seat_message`, and
+/// normalizes legacy `⚠️ ` provider errors to `Failed` (`legacy_stream_error`).
+fn project_seat_messages_on_page(app: &AppHandle, page: &mut BotGroupTranscriptPage) {
+    let mut conv_ids: HashSet<String> = HashSet::new();
+    for msg in &page.messages {
+        for turn in &msg.turns {
+            if is_bot_group_seat_conversation_id(&turn.conversation_id) {
+                conv_ids.insert(turn.conversation_id.clone());
+            }
+        }
+    }
+    let mut loaded: HashMap<String, crate::chat::types::Conversation> =
+        HashMap::with_capacity(conv_ids.len());
+    for cid in conv_ids {
+        if let Ok(conv) = load_conversation(app, &cid) {
+            loaded.insert(cid, conv);
+        }
+    }
+
+    for msg in &mut page.messages {
+        for turn in &mut msg.turns {
+            let mut assistant_stream_error = false;
+            let mut assistant_content_opt: Option<String> = None;
+            if let Some(conv) = loaded.get(&turn.conversation_id) {
+                if let Some(pos) = conv
+                    .messages
+                    .iter()
+                    .rposition(|m| m.id == turn.operation_id)
+                {
+                    if let Some(assistant) = conv.messages[pos + 1..]
+                        .iter()
+                        .take_while(|m| m.role != "user")
+                        .filter(|m| m.role == "assistant")
+                        .last()
+                    {
+                        assistant_stream_error =
+                            assistant.stream_outcome.as_deref() == Some("error");
+                        if !assistant.content.trim().is_empty() {
+                            assistant_content_opt = Some(assistant.content.clone());
+                        }
+                        turn.seat_message = serde_json::to_value(assistant).ok();
+                    }
+                }
+            }
+
+            if turn.status == BotGroupTurnStatus::Completed {
+                let legacy_err_text = if assistant_stream_error {
+                    assistant_content_opt
+                        .clone()
+                        .or_else(|| turn.reply.clone())
+                        .or_else(|| Some("模型响应返回错误状态".to_string()))
+                } else if turn
+                    .reply
+                    .as_deref()
+                    .is_some_and(looks_like_legacy_provider_error_text)
+                {
+                    turn.reply.clone()
+                } else if assistant_content_opt
+                    .as_deref()
+                    .is_some_and(looks_like_legacy_provider_error_text)
+                {
+                    assistant_content_opt.clone()
+                } else {
+                    None
+                };
+                if let Some(err_text) = legacy_err_text {
+                    turn.status = BotGroupTurnStatus::Failed;
+                    turn.error = Some(err_text);
+                    turn.error_code = Some("legacy_stream_error".to_string());
+                    turn.reply = None;
+                }
+            }
+        }
+    }
+}
+
+/// Reads a transcript page, running 15s-throttled dead-turn self-healing for orphaned turns,
+/// projecting canonical `seatMessage` assistant records, and computing live `taskWaits`.
 pub fn read_room_page(
     app: &AppHandle,
     group_id: &str,
@@ -625,6 +740,7 @@ pub fn read_room_page(
     let mut page = bots
         .store
         .read_group_room_page(group_id, thread_id, before_sequence, limit)?;
+    project_seat_messages_on_page(app, &mut page);
     page.task_waits = compute_task_waits(app, group_id, thread_id);
     Ok(page)
 }
@@ -795,17 +911,194 @@ fn compute_task_waits(
     waits
 }
 
+/// Parses strict JSON `{"agentIds": ["..."]}` (tolerating markdown code fences) returned by the
+/// tool-less Lead smart-routing pass, validating against active member IDs and falling back
+/// deterministically to `[lead_bot_id]` on any malformed or empty output.
+fn parse_smart_route_agent_ids(raw: &str, valid_ids: &[String], lead_bot_id: &str) -> Vec<String> {
+    let trimmed = raw.trim();
+    let json_slice = if let (Some(start), Some(end)) = (trimmed.find('{'), trimmed.rfind('}')) {
+        if end >= start {
+            &trimmed[start..=end]
+        } else {
+            trimmed
+        }
+    } else {
+        trimmed
+    };
+    if let Ok(val) = serde_json::from_str::<Value>(json_slice) {
+        if let Some(arr) = val
+            .get("agentIds")
+            .or_else(|| val.get("agent_ids"))
+            .and_then(Value::as_array)
+        {
+            let mut chosen = Vec::new();
+            for item in arr {
+                if let Some(id) = item.as_str().map(str::trim) {
+                    if valid_ids.iter().any(|v| v == id) && !chosen.iter().any(|x| x == id) {
+                        chosen.push(id.to_string());
+                    }
+                }
+            }
+            if !chosen.is_empty() {
+                return chosen;
+            }
+        }
+    }
+    if valid_ids.iter().any(|v| v == lead_bot_id) {
+        vec![lead_bot_id.to_string()]
+    } else {
+        valid_ids.first().cloned().into_iter().collect()
+    }
+}
+
+/// Runs OpenBot-style fast, tool-less Lead smart routing (8s timeout) when the user posts a
+/// substantive plain message with no `@mention` in a multi-member group. Falls back
+/// deterministically to `[lead_bot_id]` when Lead uses an external CLI, no HTTP provider is ready,
+/// or on timeout / error / invalid JSON.
+async fn route_owner_post_via_lead(
+    app: &AppHandle,
+    pending: &PendingSmartRouteContext,
+) -> Vec<String> {
+    let valid_ids: Vec<String> = pending.roster.iter().map(|m| m.id.clone()).collect();
+    let fallback = || {
+        if valid_ids.iter().any(|v| v == &pending.lead_bot_id) {
+            vec![pending.lead_bot_id.clone()]
+        } else {
+            valid_ids.first().cloned().into_iter().collect()
+        }
+    };
+
+    let Some(bots) = super::try_service(app) else {
+        return fallback();
+    };
+    let Some(state) = app.try_state::<AppState>() else {
+        return fallback();
+    };
+    let settings = state.settings_read().clone();
+
+    let Ok(lead_bot) = bots.store.get_bot(&pending.lead_bot_id) else {
+        return fallback();
+    };
+    let (lead_runtime, provider_id, model, _thinking) =
+        super::resolve_effective_bot_runtime_and_model(app, &lead_bot);
+    if lead_runtime.is_external() {
+        return fallback();
+    }
+
+    let Some(provider) = settings
+        .get_provider(&provider_id)
+        .filter(|p| p.authentication_ready())
+        .cloned()
+    else {
+        return fallback();
+    };
+    if model.trim().is_empty() {
+        return fallback();
+    }
+
+    let roster_json: Vec<Value> = pending
+        .roster
+        .iter()
+        .map(|m| {
+            json!({
+                "id": m.id,
+                "name": m.name,
+                "role": m.soul_summary.as_deref().unwrap_or(""),
+                "isLead": m.is_lead,
+                "isRemote": m.is_remote,
+            })
+        })
+        .collect();
+    let system_prompt = "你是群聊主理人路由判定器。只输出严格 JSON：{\"agentIds\":[\"<member_id>\"]}，不要输出任何额外文字或解释。\n\
+        路由规则：\n\
+        1. 寒暄、简短模糊输入（如 \"12\"、\"hi\"、\"在吗\"）或一般综合问题 -> 仅返回主理人 [leadBotId]。\n\
+        2. 明确匹配某位成员专业职责（role）的垂类问题 -> 仅返回该位成员 [specialistId]。\n\
+        3. 明确要求某位成员统筹/汇总其他人意见 -> 仅返回该位统筹成员 [coordinatorId]。\n\
+        4. 明确要求大家/各位分别点评、多视角发表意见 -> 返回相关的多位成员 ID 列表。\n\
+        5. 所有返回的 ID 必须严格来自 roster 中的 id 字段，不可编造。";
+    let user_payload = json!({
+        "groupName": pending.room_name,
+        "instructions": pending.instructions,
+        "leadBotId": pending.lead_bot_id,
+        "roster": roster_json,
+        "recentContext": pending.recent_summary,
+        "message": pending.owner_text,
+    })
+    .to_string();
+
+    let messages = vec![
+        json!({ "role": "system", "content": system_prompt }),
+        json!({ "role": "user", "content": user_payload }),
+    ];
+    let (thinking_enabled, thinking_level) =
+        crate::chat::model_metadata::lightweight_thinking_for_model(Some(&provider), &model);
+    let request = generate_request_from_openai_messages(
+        &model,
+        messages,
+        None,
+        GenerateOptions {
+            thinking_enabled,
+            thinking_level,
+            max_tokens: chat_max_output_tokens_on_wire(Some(&provider), &model, 256),
+            ..GenerateOptions::default()
+        },
+        "Bot group Lead smart routing",
+        GenerateRequestContext::new(None, None),
+    );
+
+    match tokio::time::timeout(
+        Duration::from_secs(8),
+        generate_via_stream_collect(state.inner(), &provider, 1, request),
+    )
+    .await
+    {
+        Ok(Ok(output)) => {
+            parse_smart_route_agent_ids(&output.text, &valid_ids, &pending.lead_bot_id)
+        }
+        _ => fallback(),
+    }
+}
+
+async fn resolve_and_dispatch_smart_route(app: &AppHandle, pending: PendingSmartRouteContext) {
+    let chosen_ids = route_owner_post_via_lead(app, &pending).await;
+    let Some(bots) = super::try_service(app) else {
+        return;
+    };
+    match bots.store.attach_routed_group_turns(
+        &pending.group_id,
+        pending.thread_id.as_deref(),
+        &pending.message_id,
+        &chosen_ids,
+    ) {
+        Ok(deliveries) => {
+            emit_group_changed(app, &pending.group_id);
+            if !deliveries.is_empty() {
+                dispatch_deliveries(app, deliveries).await;
+            }
+        }
+        Err(err) => {
+            eprintln!("[bots] attach_routed_group_turns failed: {err}");
+            emit_group_changed(app, &pending.group_id);
+        }
+    }
+}
+
 pub async fn send_owner_post(
     app: &AppHandle,
     input: BotGroupSendInput,
 ) -> Result<BotGroupMessage, String> {
     let attachments =
         claim_group_attachments(app, &input.group_id, input.attachment_paths.as_deref())?;
-    let (msg, deliveries) = super::service(app)
+    let (msg, deliveries, pending_route) = super::service(app)
         .store
-        .commit_owner_group_post_with_attachments(input, attachments)?;
+        .commit_owner_group_post_smart(input, attachments, true)?;
     emit_group_changed(app, &msg.group_id);
-    if !deliveries.is_empty() {
+    if let Some(pending) = pending_route {
+        let app_clone = app.clone();
+        crate::host::async_runtime::spawn(async move {
+            resolve_and_dispatch_smart_route(&app_clone, pending).await;
+        });
+    } else if !deliveries.is_empty() {
         let app_clone = app.clone();
         crate::host::async_runtime::spawn(async move {
             dispatch_deliveries(&app_clone, deliveries).await;
@@ -1612,15 +1905,21 @@ pub(crate) fn on_queue_settled(app: &AppHandle, operation_id: &str) {
                     .zip(j.finished_at)
                     .map(|(s, f)| (f - s).max(0) as u64)
             });
-            // Critical invariant: if seat assistant recorded `stream_outcome == "error"`, ALWAYS
-            // settle as `Failed` even if `OrchestrationQueue` reported `Completed`!
-            if conv_outcome.as_deref() == Some("error") {
+            // Critical invariant: if seat assistant recorded `stream_outcome == "error"` OR a legacy
+            // `⚠️ ` provider error string, ALWAYS settle as `Failed` even if `OrchestrationQueue`
+            // reported `Completed`!
+            if conv_outcome.as_deref() == Some("error")
+                || conv_reply
+                    .as_deref()
+                    .is_some_and(looks_like_legacy_provider_error_text)
+            {
                 (
                     BotGroupTurnStatus::Failed,
                     None,
                     j.error
                         .clone()
                         .or(conv_err_detail)
+                        .or(conv_reply)
                         .or_else(|| Some("成员模型请求失败".to_string())),
                     Some("stream_error"),
                     dur,
@@ -1926,6 +2225,7 @@ pub(super) fn cross_chat_list_groups(app: &AppHandle) -> Result<Value, String> {
             json!({
                 "groupId": r.id,
                 "name": r.name,
+                "leadBotId": r.lead_bot_id,
                 "instructions": r.instructions,
                 "replyMode": r.reply_mode,
                 "folders": r.folders,
@@ -2249,7 +2549,8 @@ mod tests {
             .unwrap()
             .starts_with("greply_"));
 
-        // 5. Pause `测试员`, settle `架构师` turn mentioning BOTH `@审查员` (already mailed via bot_send!) and `@测试员` (paused)
+        // 5. Pause `测试员`, verify prose `@测试员` does NOT auto-trigger handoff, then explicitly
+        //    delegate via `bot_send(action="transfer")` -> creates `WaitingPaused` turn & claims on unpause!
         crate::bots::update_bot_and_sync(
             &app,
             &bot_c.bot.id,
@@ -2261,20 +2562,36 @@ mod tests {
         .await
         .unwrap();
 
-        let (_, handoffs) = crate::bots::service(&app)
+        let (_, prose_handoffs) = crate::bots::service(&app)
             .store
             .settle_group_turn_and_plan_handoffs(
                 &op_a,
                 BotGroupTurnStatus::Completed,
-                Some("已汇总 @审查员 的意见，接下来请 @测试员 补齐回归用例。"),
+                Some("已汇总 @审查员 的意见，接下来请 @测试员 关注（纯文本提及不自动唤醒）。"),
                 Some(850),
                 None,
             )
             .unwrap()
             .unwrap();
-        assert_eq!(handoffs.len(), 1);
-        assert_eq!(handoffs[0].bot_id, bot_c.bot.id);
-        assert!(handoffs[0].waiting_paused);
+        assert!(
+            prose_handoffs.is_empty(),
+            "Prose @Name in Bot reply must never auto-wake teammates"
+        );
+
+        let transfer_receipt = execute_bot_tool(
+            &app,
+            &seat_a_id,
+            BOT_SEND_TOOL,
+            &json!({
+                "action": "transfer",
+                "to": "测试员",
+                "subject": "补齐回归用例",
+                "body": "请针对索引改造补齐自动化回归用例"
+            }),
+        )
+        .await
+        .unwrap();
+        assert_eq!(transfer_receipt["delivery"], "waiting_paused");
 
         let claimed = crate::bots::service(&app)
             .store
@@ -2938,5 +3255,133 @@ mod tests {
             !resolved_conv_cwd.starts_with(r"\\?\"),
             "dock_resolve_cwd(conv) must strip Windows verbatim prefix: {resolved_conv_cwd}"
         );
+
+        // 5. Smart-route parser & structured `seatMessage` projection + legacy `⚠️ ` error normalization
+        let valid_ids = vec![bot_a.bot.id.clone(), bot_b.bot.id.clone()];
+        assert_eq!(
+            parse_smart_route_agent_ids(
+                &format!("```json\n{{\"agentIds\":[\"{}\"]}}\n```", bot_b.bot.id),
+                &valid_ids,
+                &bot_a.bot.id,
+            ),
+            vec![bot_b.bot.id.clone()]
+        );
+        assert_eq!(
+            parse_smart_route_agent_ids("not valid json", &valid_ids, &bot_a.bot.id),
+            vec![bot_a.bot.id.clone()]
+        );
+        assert_eq!(
+            parse_smart_route_agent_ids(
+                "{\"agentIds\":[\"nonexistent\"]}",
+                &valid_ids,
+                &bot_a.bot.id
+            ),
+            vec![bot_a.bot.id.clone()]
+        );
+
+        // Create a completed turn backed by a rich seat assistant `ChatMessage` (with reasoning)
+        let (msg_proj, deliv_proj) = crate::bots::service(&app)
+            .store
+            .commit_owner_group_post(BotGroupSendInput {
+                group_id: room.id.clone(),
+                revision: room.revision,
+                message_id: "orca_proj_msg".into(),
+                text: "12".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(deliv_proj.len(), 1);
+        assert_eq!(deliv_proj[0].bot_id, bot_a.bot.id);
+        let proj_op = deliv_proj[0].operation_id.clone();
+        repository(&app)
+            .mutate_if(&app, &seat_a, None, |conv| {
+                let u: ChatMessage = serde_json::from_value(json!({
+                    "id": proj_op,
+                    "role": "user",
+                    "content": "12",
+                    "timestamp": 200
+                }))
+                .unwrap();
+                let a: ChatMessage = serde_json::from_value(json!({
+                    "id": "asst_proj_1",
+                    "role": "assistant",
+                    "content": "收到，有什么可以帮你？",
+                    "reasoning": "简短数字输入，礼貌回应即可。",
+                    "run_duration_ms": 340,
+                    "stream_outcome": "completed",
+                    "timestamp": 201
+                }))
+                .unwrap();
+                conv.messages.push(u);
+                conv.messages.push(a);
+                Ok(true)
+            })
+            .await
+            .unwrap();
+        crate::bots::service(&app)
+            .store
+            .settle_group_turn_and_plan_handoffs_full(
+                &proj_op,
+                BotGroupTurnStatus::Completed,
+                Some("收到，有什么可以帮你？"),
+                Some(340),
+                None,
+                None,
+            )
+            .unwrap();
+
+        // Also seed a legacy `⚠️ FAILED_PRECONDITION` turn stored as Completed -> must project as Failed!
+        let (_msg_leg, deliv_leg) = crate::bots::service(&app)
+            .store
+            .commit_owner_group_post(BotGroupSendInput {
+                group_id: room.id.clone(),
+                revision: room.revision,
+                message_id: "orca_legacy_err_msg".into(),
+                text: "@安全官 检查网关".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        let leg_op = deliv_leg[0].operation_id.clone();
+        crate::bots::service(&app)
+            .store
+            .settle_group_turn_and_plan_handoffs_full(
+                &leg_op,
+                BotGroupTurnStatus::Completed,
+                Some("⚠️ FAILED_PRECONDITION: region blocked"),
+                Some(120),
+                None,
+                None,
+            )
+            .unwrap();
+
+        let page = read_room_page(&app, &room.id, None, None, Some(20)).unwrap();
+        let proj_turn = page
+            .messages
+            .iter()
+            .find(|m| m.id == msg_proj.id)
+            .unwrap()
+            .turns
+            .iter()
+            .find(|t| t.operation_id == proj_op)
+            .unwrap();
+        let seat_msg = proj_turn
+            .seat_message
+            .as_ref()
+            .expect("seatMessage must be projected onto BotGroupTurn");
+        assert_eq!(seat_msg["content"], "收到，有什么可以帮你？");
+        assert_eq!(seat_msg["reasoning"], "简短数字输入，礼貌回应即可。");
+
+        let leg_turn = page
+            .messages
+            .iter()
+            .find(|m| m.id == "orca_legacy_err_msg")
+            .unwrap()
+            .turns
+            .iter()
+            .find(|t| t.operation_id == leg_op)
+            .unwrap();
+        assert_eq!(leg_turn.status, BotGroupTurnStatus::Failed);
+        assert_eq!(leg_turn.error_code.as_deref(), Some("legacy_stream_error"));
+        assert!(leg_turn.reply.is_none());
     }
 }

@@ -169,27 +169,6 @@
   border-radius: 999px;
 }
 
-.kv-group-bot-avatar-slot.is-running::after {
-  content: '';
-  position: absolute;
-  inset: -3px;
-  border-radius: 999px;
-  border: 1.5px solid color-mix(in srgb, var(--bot-ink, var(--accent, #1d6bf0)) 52%, transparent);
-  animation: kv-group-avatar-pulse 1.6s var(--kv-ease-inout) infinite;
-  pointer-events: none;
-}
-
-@keyframes kv-group-avatar-pulse {
-  0%, 100% {
-    opacity: 0.32;
-    transform: scale(0.97);
-  }
-  50% {
-    opacity: 0.9;
-    transform: scale(1.04);
-  }
-}
-
 .kv-group-turn-actions {
   opacity: 0;
   transition: opacity var(--kv-dur-fast) var(--kv-ease-out);
@@ -232,25 +211,7 @@
   background: color-mix(in srgb, var(--warning) 7%, var(--theme-surface));
 }
 
-/* ---------- 4. Floating Chat Composer ---------- */
-
-.kv-group-composer-card {
-  border-color: rgb(0 0 0 / 8%);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 5%);
-}
-
-.kv-group-composer-card:focus-within {
-  border-color: var(--kv-focus-border, rgb(0 0 0 / 18%));
-}
-
-.dark .kv-group-composer-card {
-  border-color: rgb(255 255 255 / 7%);
-  box-shadow: none;
-}
-
-.dark .kv-group-composer-card:focus-within {
-  border-color: var(--kv-focus-border, rgb(255 255 255 / 16%));
-}
+/* ---------- 4. Group Composer Textarea (reuses global .chat-composer-shell & .chat-composer-tools) ---------- */
 
 .kv-group-composer-textarea {
   width: 100%;
@@ -261,7 +222,7 @@
   outline: none !important;
   background: transparent !important;
   box-shadow: none !important;
-  padding: 0 4px 6px;
+  padding: 0 0 6px;
   font-size: 14px;
   line-height: 1.56;
   color: var(--text);
@@ -269,26 +230,4 @@
 
 .kv-group-composer-textarea::placeholder {
   color: var(--text-faint, var(--text-muted));
-}
-
-.kv-group-reply-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 28px;
-  max-width: 260px;
-  padding: 0 9px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-muted);
-  background: transparent;
-  transition:
-    color var(--kv-dur-fast) var(--kv-ease-out),
-    background-color var(--kv-dur-fast) var(--kv-ease-out);
-}
-
-.kv-group-reply-pill:hover {
-  color: var(--text);
-  background: color-mix(in srgb, var(--text) 6%, transparent);
 }
