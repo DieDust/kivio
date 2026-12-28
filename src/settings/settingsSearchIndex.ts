@@ -1,4 +1,4 @@
-import type { ComponentType } from 'react'
+import type { JSXElementConstructor } from 'react'
 import type { I18n, Lang } from '../components/i18n'
 import type { SettingsTab } from './public/tabs'
 
@@ -102,7 +102,7 @@ function settingsRows(t: I18n, lang: Lang, scope: SearchScope) {
 }
 
 export type SettingId = ReturnType<typeof settingsRows>[number][1]
-export interface SearchTab { id: SettingsTab; label: string; icon: ComponentType<{ size: number; strokeWidth: number }> }
+export interface SearchTab { id: SettingsTab; label: string; icon: JSXElementConstructor<{ size: number; strokeWidth: number }> }
 export interface SettingsHit { tab: SearchTab; id?: SettingId; label: string }
 
 const tabTerms: Partial<Record<SettingsTab, string>> = {
