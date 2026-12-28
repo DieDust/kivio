@@ -3,7 +3,7 @@ import { selectEnvironmentView } from '../api/environmentView'
 import { useExternalAgents } from './externalRuntimeCatalog'
 import { onExternalAgentsUpdated } from '../api/externalCliSettings'
 import { useBuiltinModelCatalog } from './builtinModelCatalog'
-import { getSettingsCached, peekSettings } from '../api/settingsCache'
+import { getSettingsCached, peekSettings, peekSettingsSnapshot } from '../api/settingsCache'
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentModelPicker, type AgentModelPickerProps } from './AgentModelPicker'
@@ -1176,6 +1176,116 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
     expect(trigger()).not.toHaveTextContent('最大')
   })
 
+  it('keeps the last reached stop through midpoints, reversals and a second grab', async () => {
+    const save = vi.fn()
+    await act(async () => { renderPicker({ thinkingLevel: 'low', onThinkingLevelChange: save }) })
+    openPicker()
+    const track = screen.getByRole('group', { name: '思考强度' })
+    vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 324, 30))
+    const move = (clientX: number, label: string) => {
+      fireEvent.pointerMove(track, { clientX, pointerId: 2 })
+      expect(track.previousElementSibling).toHaveTextContent(label)
+    }
+    fireEvent.pointerDown(track, { button: 0, clientX: 112, pointerId: 2 })
+    move(60, 'Low')
+    move(16, 'Low')
+    fireEvent.pointerUp(track, { clientX: 16, pointerId: 2 })
+    expect(save).not.toHaveBeenCalled()
+    expect(track.querySelector<HTMLElement>('.kv-effort__progress')!.style.getPropertyValue('--kv-effort-ratio')).toBe(String(4 / 300))
+    fireEvent.pointerDown(track, { button: 0, clientX: 16, pointerId: 2 })
+    move(12, 'Off')
+    move(109, 'Off')
+    move(112, 'Low')
+    move(206, 'Low')
+    move(298, 'Medium')
+    move(310, 'Medium')
+    move(312, 'High')
+    move(216, 'High')
+    move(212, 'Medium')
+    fireEvent.pointerUp(track, { clientX: 102, pointerId: 2 })
+    expect(track.previousElementSibling).toHaveTextContent('Low')
+    expect(save).not.toHaveBeenCalled()
+  })
+
+  it('preserves the exact release through a settings refresh before the conversation acknowledges it', async () => {
+    const caps = { levels: ['low', 'high', 'max'], offMode: 'supported' }
+    const publish = (revision: number) => vi.mocked(peekSettingsSnapshot)
+      .mockReturnValue({ version: { epoch: 'effort', revision } } as ReturnType<typeof peekSettingsSnapshot>)
+    publish(1)
+    try {
+      thinkingCapabilitiesForModel.mockResolvedValue(caps)
+      const save = vi.fn()
+      const view = renderPicker({ thinkingLevel: 'low', model: 'refresh-during-save', onThinkingLevelChange: save })
+      await waitFor(() => expect(trigger()).toHaveTextContent('Low'))
+      openPicker()
+      const group = () => screen.getByRole('group', { name: '思考强度' })
+      const track = group()
+      const knob = () => group().querySelector<HTMLElement>('.kv-effort__knob')!
+      const initial = knob()
+      vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 324, 30))
+      for (const [i, [from, stop, to, value, label]] of ([
+        [112, 12, 22, 'off', 'Off'], [22, 212, 225, 'high', 'High'],
+      ] as const).entries()) {
+        fireEvent.pointerDown(track, { button: 0, clientX: from, pointerId: 3 })
+        fireEvent.pointerMove(track, { clientX: stop, pointerId: 3 })
+        fireEvent.pointerUp(track, { clientX: to, pointerId: 3 })
+        const left = knob().style.left
+        const stable = () => {
+          expect(group().previousElementSibling).toHaveTextContent(label)
+          expect(knob()).toBe(initial)
+          expect(knob().style.left).toBe(left)
+          expect(screen.getByRole('menuitemradio', { name: 'Max' })).toBeInTheDocument()
+        }
+        stable()
+        let finish!: () => void
+        thinkingCapabilitiesForModel.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(caps) }))
+        publish(i + 2)
+        view.rerenderWith({ thinkingLevel: i ? 'off' : 'low', deviceLabel: String(i) })
+        expect(group()).toHaveAttribute('aria-busy', 'true')
+        stable()
+        await act(async () => { finish() })
+        stable()
+        view.rerenderWith({ thinkingLevel: value, deviceLabel: String(i) })
+        stable()
+      }
+      expect(save.mock.calls).toEqual([['off'], ['high']])
+    } finally {
+      vi.mocked(peekSettingsSnapshot).mockReturnValue(null)
+    }
+  })
+
+  it.each([true, false])('revalidates the gesture before submitting it when marks stay identical: %s', async unchanged => {
+    const caps = { levels: ['low', 'high', 'max'], offMode: 'supported' }
+    const save = vi.fn()
+    const model = 'drag-during-refresh-' + unchanged
+    thinkingCapabilitiesForModel.mockResolvedValue(caps)
+    const view = renderPicker({ thinkingLevel: 'low', model, onThinkingLevelChange: save })
+    await waitFor(() => expect(trigger()).toHaveTextContent('Low'))
+    openPicker()
+    const group = () => screen.getByRole('group', { name: '思考强度' })
+    const track = group()
+    vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 324, 30))
+    let finish!: () => void
+    thinkingCapabilitiesForModel.mockImplementationOnce(() => new Promise(resolve => {
+      finish = () => resolve(unchanged ? caps : { ...caps, levels: ['low', 'high'] })
+    }))
+    try {
+      vi.mocked(peekSettingsSnapshot).mockReturnValue({ version: { epoch: model, revision: 2 } } as ReturnType<typeof peekSettingsSnapshot>)
+      view.rerenderWith({ deviceLabel: 'Local' })
+      expect(group()).toHaveAttribute('aria-busy', 'true')
+      fireEvent.pointerDown(track, { button: 0, clientX: 112, pointerId: 5 })
+      fireEvent.pointerMove(track, { clientX: 312, pointerId: 5 })
+      fireEvent.pointerUp(track, { clientX: 299, pointerId: 5 })
+      expect(group().previousElementSibling).toHaveTextContent('Max')
+      expect(save).not.toHaveBeenCalled()
+      await act(async () => { finish() })
+      expect(group().previousElementSibling).toHaveTextContent(unchanged ? 'Max' : 'Low')
+      expect(save.mock.calls).toEqual(unchanged ? [['max']] : [])
+    } finally {
+      vi.mocked(peekSettingsSnapshot).mockReturnValue(null)
+    }
+  })
+
   it('滑块在同档内连续跟手，松手时取最后坐标并在父级确认后保持原位', async () => {
     const onThinkingLevelChange = vi.fn()
     const view = renderPicker({ thinkingLevel: 'low', onThinkingLevelChange })
@@ -1189,6 +1299,7 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
     expect(ratio()).toBeCloseTo(112 / 300)
     fireEvent.pointerMove(track, { clientX: 143, pointerId: 1 })
     expect(ratio()).toBeCloseTo(131 / 300)
+    fireEvent.pointerMove(track, { clientX: 212, pointerId: 1 })
     fireEvent.pointerUp(track, { clientX: 188, pointerId: 1 })
     expect(ratio()).toBeCloseTo(176 / 300)
     expect(onThinkingLevelChange).toHaveBeenCalledTimes(1)
@@ -1214,14 +1325,14 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
     const track = screen.getByRole('group', { name: '思考强度' })
     vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 324, 30))
     const knob = track.querySelector<HTMLElement>('.kv-effort__knob')!
-    const dragTo = (x: number, to: number) => {
+    const dragTo = (x: number, via: number, to: number) => {
       fireEvent.pointerDown(track, { button: 0, pointerId: 7, clientX: x })
-      fireEvent.pointerMove(track, { pointerId: 7, clientX: to - 8 })
+      fireEvent.pointerMove(track, { pointerId: 7, clientX: via })
       fireEvent.pointerUp(track, { pointerId: 7, clientX: to })
     }
-    dragTo(112, 201)
+    dragTo(112, 212, 201)
     const first = knob.style.left
-    dragTo(201, 287)
+    dragTo(201, 312, 287)
     const released = knob.style.left
     expect(released).not.toBe(first)
     expect(save.mock.calls).toHaveLength(2)

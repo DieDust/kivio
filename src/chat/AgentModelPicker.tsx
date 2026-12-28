@@ -533,11 +533,12 @@ function AgentModelPickerBase({
 
                 {hasEffortFooter && (
                   <EffortSlider
-                    key={JSON.stringify([conversationId, providerId, agentRuntime.externalAgentId, liveModelId, effortSteps.map(s => [s.value, s.disabled])])}
+                    key={JSON.stringify([session, environmentView().environmentId, conversationId, providerId, agentRuntime.externalAgentId, liveModelId, effortSteps.map(s => [s.value, s.disabled])])}
                     steps={effortSteps}
                     value={usesExternal ? external.reasoningDisplayId : thinking.effective}
                     title={liveEffortLabel ?? ''}
-                    disabled={!usesExternal && !thinking.loaded}
+                    disabled={!usesExternal && !thinking.loaded && !thinking.refreshing}
+                    refreshing={!usesExternal && thinking.refreshing}
                     onSelect={value => usesExternal
                       ? external.selectReasoning(value)
                       : onThinkingLevelChange(value as ThinkingLevel)}
@@ -762,13 +763,14 @@ function stepPosition(ratio: number): string {
 
 /**
  * 思考强度滑杆（一行）：左侧档位名，中间轨道按档位等距落点，右侧速度按钮（单档开关 / 多档按两下切 Ultrafast）；
- * 拖动时保留连续位置，标题预览最近的可用档。仅松手提交档位，重开时按实际选择显示。
+ * 拖动时保留连续位置，标题记录最后到达的可用刻度。仅松手提交档位，重开时按实际选择显示。
  */
 function EffortSlider({
   steps,
   value,
   title,
   disabled,
+  refreshing,
   onSelect,
   pending,
   serviceTiers,
@@ -780,6 +782,7 @@ function EffortSlider({
   value: string | null
   title: string
   disabled: boolean
+  refreshing: boolean
   onSelect: (value: string) => void | Promise<void>
   /** 外部 CLI 首次探测中：档位未到，先占住底栏（空凹槽），到了再填，弹层不跳。 */
   pending: boolean
@@ -793,23 +796,48 @@ function EffortSlider({
   const knobRef = useRef<HTMLSpanElement>(null)
   const dotRefs = useRef<(HTMLButtonElement | null)[]>([])
   type Point = { ratio: number; index: number }
-  const [drag, setDrag] = useState<(Point & { pointer: number; offset: number }) | null>(null)
-  type Landing = Point & { awaiting: (string | null)[]; saving: boolean }
+  type Drag = Point & { pointer: number; offset: number }
+  // Pointerup can arrive before React paints the last move. Retain every
+  // crossing synchronously, even for a quick reversal in a single frame.
+  const gesture = useRef<Drag | null>(null)
+  const [drag, showDrag] = useState<Drag | null>(null)
+  const setDrag = (next: Drag | null) => {
+    gesture.current = next
+    showDrag(next)
+  }
+  type Landing = Point & { awaiting: (string | null)[]; write?: 'queued' | Promise<void> }
   const [landing, setLanding] = useState<Landing | null>(null)
   const landedValue = landing && steps[landing.index]?.value
-  // Keep the latest release through a slow save and acknowledgements of
-  // earlier drags. A later external selection still supersedes the preview.
+
+  // Revalidation can start under the pointer. Hold the release until the
+  // same marks are verified. A different model or set of marks remounts
+  // the control and discards the queued selection.
   useLayoutEffect(() => {
-    if (!landing) return
+    if (landing?.write !== 'queued' || disabled || refreshing) return
+    const step = steps[landing.index]
+    const write = step.disabled ? undefined : onSelect(step.value) || undefined
+    setLanding({ ...landing, write })
+    if (write) {
+      void write.then(
+        () => setLanding(current => current?.write === write ? { ...current, write: undefined } : current),
+        () => setLanding(current => current?.write === write ? null : current),
+      )
+    }
+  }, [landing, disabled, refreshing, steps, onSelect])
+
+  // Ignore acknowledgements of earlier drags. An unrelated selection or a
+  // write that settled without being applied restores the host's value.
+  useLayoutEffect(() => {
+    if (!landing || landing.write === 'queued') return
     if (value === landedValue) {
-      if (!landing.saving && landing.awaiting.length) setLanding({ ...landing, awaiting: [], saving: false })
+      if (!landing.write && landing.awaiting.length) setLanding({ ...landing, awaiting: [] })
       return
     }
     if (!landing.awaiting.includes(value)) {
       setLanding(null)
       return
     }
-    if (landing.saving) return
+    if (landing.write) return
     const timer = window.setTimeout(() => setLanding(null), 2000)
     return () => window.clearTimeout(timer)
   }, [value, landing, landedValue])
@@ -831,31 +859,51 @@ function EffortSlider({
   const shownTitle = preview ? steps[preview.index].label : title
   const ratio = preview?.ratio ?? (shownIndex >= 0 ? stepRatio(shownIndex, count) : 0)
 
-  const pointAt = (clientX: number, offset: number): Point | null => {
+  const pointAt = (clientX: number, offset: number, previous: number): Point | null => {
     const rect = trackRef.current?.getBoundingClientRect()
-    if (!rect || !count || disabled) return null
+    if (!rect || !count) return null
     const usable = Math.max(1, rect.width - TRACK_INSET * 2)
     const position = count === 1 ? 1 : Math.min(1, Math.max(0, (clientX - offset - rect.left - TRACK_INSET) / usable))
+    // Cross the mark, not the midpoint. Allow one CSS pixel for fractional
+    // mark coordinates. A fast move may cross several enabled marks at once.
     const target = position * (count - 1)
-    let index = -1
-    for (let i = 0; i < count; i++) {
-      if (!steps[i].disabled && (index < 0 || Math.abs(i - target) <= Math.abs(index - target))) index = i
+    const tolerance = Math.min(0.1, (count - 1) / usable)
+    let index = previous
+    if (index < 0) {
+      // A CLI default may have no explicit starting level.
+      index = -1
+      for (let i = 0; i < count; i++) {
+        if (!steps[i].disabled && (index < 0 || Math.abs(i - target) < Math.abs(index - target))) index = i
+      }
+    } else if (target > index) {
+      for (let i = index + 1; i <= target + tolerance && i < count; i++) {
+        if (!steps[i].disabled) index = i
+      }
+    } else {
+      for (let i = index - 1; i >= target - tolerance && i >= 0; i--) {
+        if (!steps[i].disabled) index = i
+      }
     }
     return index < 0 ? null : { ratio: position, index }
   }
 
-  const commit = (index: number | null) => {
-    if (index == null) return
-    const step = steps[index]
-    if (step && !step.disabled && step.value !== (landedValue ?? value)) return onSelect(step.value)
+  const release = (point: Point) => {
+    if (steps[point.index].value === (landedValue ?? value)) {
+      // A small adjustment within the same level retains its pending write.
+      setLanding({ awaiting: [], ...landing, ...point })
+      return
+    }
+    const awaiting = new Set(landing?.awaiting)
+    awaiting.add(value)
+    if (landedValue) awaiting.add(landedValue)
+    setLanding({ ...point, awaiting: [...awaiting], write: 'queued' })
   }
 
   const moveBy = (delta: number) => {
     let index = shownIndex < 0 ? (delta > 0 ? -1 : count) : shownIndex
     do { index += delta } while (index >= 0 && index < count && steps[index].disabled)
     if (index < 0 || index >= count) return
-    setLanding(null)
-    commit(index)
+    release({ index, ratio: stepRatio(index, count) })
     dotRefs.current[index]?.focus()
   }
 
@@ -907,44 +955,39 @@ function EffortSlider({
           role="group"
           aria-label={t.chatThinkingEffort}
           aria-disabled={disabled || undefined}
+          aria-busy={refreshing || undefined}
           className={`kv-effort__track${drag != null ? ' is-dragging' : ''}${disabled ? ' is-disabled' : ''}`}
           onPointerDown={(event) => {
-            if (drag || disabled || event.button !== 0) return
+            if (gesture.current || disabled || event.button !== 0) return
             const knob = knobRef.current?.getBoundingClientRect()
-            const offset = knob && event.clientX >= knob.left && event.clientX <= knob.right
-              ? event.clientX - knob.left - knob.width / 2 : 0
-            const point = pointAt(event.clientX, offset)
+            const grabbed = knob && knob.width > 0 && event.clientX >= knob.left && event.clientX <= knob.right
+            // Grabbing the knob preserves the grip. Direct clicks on a
+            // mark use its whole button as a target, including the edges.
+            const anchor = grabbed ? knob : dotRefs.current.find(node => node === event.target)?.getBoundingClientRect()
+            const offset = anchor?.width ? event.clientX - anchor.left - anchor.width / 2 : 0
+            const point = pointAt(event.clientX, offset, shownIndex)
             if (!point) return
             event.preventDefault()
             event.currentTarget.setPointerCapture?.(event.pointerId)
             setDrag({ ...point, pointer: event.pointerId, offset })
           }}
           onPointerMove={(event) => {
-            if (!drag || event.pointerId !== drag.pointer) return
-            const point = pointAt(event.clientX, drag.offset)
-            if (point) setDrag({ ...drag, ...point })
+            const active = gesture.current
+            if (!active || event.pointerId !== active.pointer) return
+            const point = pointAt(event.clientX, active.offset, active.index)
+            if (point) setDrag({ ...active, ...point })
           }}
           onPointerUp={(event) => {
-            if (!drag || event.pointerId !== drag.pointer) return
-            const point = pointAt(event.clientX, drag.offset)
+            const active = gesture.current
+            if (!active || event.pointerId !== active.pointer) return
+            const point = pointAt(event.clientX, active.offset, active.index)
             setDrag(null)
             if (!point) return
-            const save = commit(point.index)
-            const awaiting = new Set(landing?.awaiting)
-            awaiting.add(value)
-            if (landedValue) awaiting.add(landedValue)
-            const next = { ...point, awaiting: [...awaiting], saving: Boolean(save) }
-            setLanding(next)
-            if (save) {
-              void save.then(
-                () => setLanding(current => current === next ? { ...next, saving: false } : current),
-                () => setLanding(current => current === next ? null : current),
-              )
-            }
+            release(point)
             dotRefs.current[point.index]?.focus({ preventScroll: true })
           }}
-          onPointerCancel={event => { if (event.pointerId === drag?.pointer) setDrag(null) }}
-          onLostPointerCapture={event => { if (event.pointerId === drag?.pointer) setDrag(null) }}
+          onPointerCancel={event => { if (event.pointerId === gesture.current?.pointer) setDrag(null) }}
+          onLostPointerCapture={event => { if (event.pointerId === gesture.current?.pointer) setDrag(null) }}
           onKeyDown={(event) => {
             if (disabled || drag) return
             if (event.key === 'ArrowRight') { event.preventDefault(); moveBy(1) }
@@ -959,16 +1002,15 @@ function EffortSlider({
               ref={(node) => { dotRefs.current[index] = node }}
               type="button"
               role="menuitemradio"
-              aria-checked={index === valueIndex}
+              aria-checked={index === shownIndex}
               aria-label={step.label}
               title={step.title ?? step.label}
               disabled={disabled || step.disabled}
-              tabIndex={index === (valueIndex >= 0 ? valueIndex : 0) ? 0 : -1}
+              tabIndex={index === (shownIndex >= 0 ? shownIndex : 0) ? 0 : -1}
               // 指针操作由轨道统一处理（连续预览、松手提交）；这里只接键盘触发的 click。
               onClick={(event) => {
                 if (event.detail !== 0 || drag) return
-                setLanding(null)
-                commit(index)
+                release({ index, ratio: stepRatio(index, count) })
               }}
               className="kv-effort__dot"
               style={{ left: stepPosition(stepRatio(index, count)) }}
