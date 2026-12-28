@@ -45,22 +45,22 @@ export function CitationList({ citations, items }: CitationListProps) {
   const rows = useMemo(() => citedSources({ citations, items }), [citations, items])
   if (!rows.length) return null
   return (
-    <div className="not-prose min-w-0 py-1 text-xs">
+    <div className="not-prose min-w-0 pt-1 text-xs">
       <button
         type="button"
-        className="inline-flex items-center gap-1.5 rounded-md py-1 text-[var(--text-muted)] hover:text-[var(--text)]"
+        className="kv-citation-toggle"
         aria-expanded={open}
         onClick={() => setOpen(value => !value)}
       >
-        <Library size={14} aria-hidden />
+        <Library size={14} strokeWidth={1.75} aria-hidden />
         {t.chatMdSources}
-        <span className="tabular-nums">{rows.length}</span>
+        <span className="text-[11px] tabular-nums text-neutral-500">{rows.length}</span>
         <ChevronRight size={13} aria-hidden className={`transition-transform${open ? ' rotate-90' : ''}`} />
       </button>
       {open && (
-        <ol aria-label={t.chatMdSources} className="chat-motion-fade-up my-1 grid min-w-0 gap-1.5">
+        <ol aria-label={t.chatMdSources} className="chat-motion-fade-up mt-1 min-w-0 border-l border-[var(--theme-surface-border)] pl-2">
           {rows.map(({ hit, numbers }) => (
-            <li key={hit.n} className="min-w-0 rounded-lg border border-[var(--border-input)] p-2.5">
+            <li key={hit.n} className="min-w-0">
               <CitationSource hit={hit} numbers={numbers} />
             </li>
           ))}

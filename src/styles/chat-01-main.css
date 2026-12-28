@@ -296,6 +296,68 @@
   line-height: inherit;
 }
 
+/* 引用与导航沿用相同的浅底和选中反馈。卡片随应用主题切换。 */
+.kv-citation-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 21px;
+  margin-inline: 2px;
+  padding: 1px 4px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  color: var(--accent);
+  font-size: 0.8em;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  line-height: 1.4;
+  vertical-align: 0.08em;
+  transition: background-color var(--kv-dur-fast) var(--kv-ease-out);
+}
+
+.kv-citation-chip:is(:hover, [aria-expanded="true"]) {
+  background: color-mix(in srgb, var(--accent) 17%, transparent);
+}
+
+.kv-citation-preview {
+  max-width: calc(100vw - 16px);
+  max-height: min(320px, 100vh - 16px);
+  background: var(--surface-elevated);
+  border: 1px solid var(--theme-surface-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--elevation-md);
+  overflow-wrap: anywhere;
+}
+
+.kv-citation-row,
+.kv-citation-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  min-height: 32px;
+  border-radius: var(--kv-sidebar-radius, 8px);
+  color: var(--text-muted);
+  text-align: left;
+  transition: background-color var(--kv-dur-fast) var(--kv-ease-out);
+}
+
+.kv-citation-row {
+  width: 100%;
+}
+
+.kv-citation-toggle {
+  gap: 6px;
+  min-height: 26px;
+  background: var(--theme-surface-hover);
+}
+
+.kv-citation-row:hover,
+.kv-citation-toggle:hover {
+  color: var(--text);
+  background: var(--theme-surface-active);
+}
+
 /* Markdown 纯图片段落拆掉 <p> 盒，磁贴在正文流里并排换行。 */
 .chat-markdown p:has(> [data-chat-md-image]):not(:has(> :not([data-chat-md-image]):not(br))) {
   display: contents;
