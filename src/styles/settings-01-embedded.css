@@ -45,35 +45,29 @@
 }
 
 [data-setting-id][data-search-hit] {
-  position: relative;
-  isolation: isolate;
   outline: none;
 }
 
-/* Keep the marker inside the card gutter, away from the first glyph and the controls. */
-[data-setting-id][data-search-hit]::before {
-  content: "";
-  position: absolute;
-  inset: 3px -10px;
-  z-index: -1;
-  pointer-events: none;
-  border-radius: var(--kv-sidebar-radius, 8px);
-  box-shadow: inset 3px 0 var(--accent);
-  background: color-mix(in srgb, var(--accent) 9%, transparent);
-  animation: settings-search-highlight 1.8s var(--kv-ease-out);
-}
-
-:is(.kv-group-head, .theme-section-heading, .backup-section-title)[data-search-hit]::before {
-  inset: -5px -8px;
+/* A temporary text mark. Keep dividers, controls and the card's outer corners clear. */
+[data-search-hit] > :is(.kv-row-text, .backup-copy) > .kv-row-label,
+.kv-group-head[data-search-hit] > .kv-group-head-text > .kv-group-title,
+.theme-section-heading[data-search-hit] > div > h3,
+.backup-section-title[data-search-hit] {
+  --search-mark: color-mix(in srgb, var(--warning) 22%, transparent);
+  inline-size: fit-content;
+  border-radius: 3px;
+  background-color: var(--search-mark);
+  box-shadow: 0 0 0 3px var(--search-mark);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: settings-search-highlight 1.8s ease-out both;
+  }
 }
 
 @keyframes settings-search-highlight {
-  0%, 65% { opacity: 1; }
-  100% { opacity: 0; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  [data-setting-id][data-search-hit]::before { animation: none; }
+  0%, 68% { background-color: var(--search-mark); box-shadow: 0 0 0 3px var(--search-mark); }
+  100% { background-color: transparent; box-shadow: 0 0 0 3px transparent; }
 }
 
 .chat-window-shell .settings-embedded {
