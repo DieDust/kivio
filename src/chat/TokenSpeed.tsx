@@ -15,8 +15,8 @@ export function TokenSpeed({ rate, lang, live = false, estimated = false }: {
     : (zh ? '输出 Token 数 ÷ 整轮耗时（含等待和工具调用）' : 'Output tokens divided by elapsed time, including waits and tools')
   const speed = rate > 0 && rate < 0.1 ? '<0.1' : Number(rate.toFixed(1))
   return (
-    <span className="inline-flex items-center gap-1 align-middle tabular-nums" title={title}>
-      <Gauge size={12} strokeWidth={2} aria-hidden />
+    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap align-middle leading-4 tabular-nums" title={title}>
+      <Gauge size={13} strokeWidth={1.75} aria-hidden />
       <span>{!live && (zh ? '平均 ' : 'Avg ')}{(live || estimated) && '~'}{speed} tokens/sec</span>
     </span>
   )

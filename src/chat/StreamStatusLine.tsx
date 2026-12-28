@@ -335,7 +335,10 @@ export const StreamStatusLine = memo(function StreamStatusLine({ active, convers
         >
           {liveStats?.rate != null ? (
             <>
-              {parts.slice(0, 2).join(' · ')} · <TokenSpeed rate={liveStats.rate} lang={lang} live />
+              <span className="inline-flex items-center gap-2 align-middle">
+                <span>{parts.slice(0, 2).join(' · ')}</span>
+                <TokenSpeed rate={liveStats.rate} lang={lang} live />
+              </span>
               {parts.length > 2 && ` · ${parts.slice(2).join(' · ')}`}
             </>
           ) : parts.join(' · ')}
