@@ -27,7 +27,7 @@ function currentTranslateX(element: HTMLElement): number {
 // so this never reflows the message list or interpolates its layout width.
 function followDrawerEdges(row: HTMLElement, host: HTMLElement) {
   const left = row.querySelector<HTMLElement>(':scope > .chat-sidebar-shell')
-  const right = row.querySelector<HTMLElement>(':scope > .chat-dock-shell')
+  const right = row.querySelector<HTMLElement>(':scope > .chat-dock-shell, :scope > .contents > .chat-dock-shell')
   if (!left && !right) return
   const strip = row.closest('.chat-window-shell')?.querySelector<HTMLElement>('.chat-titlebar-strip:not(.chat-titlebar-strip--settings)')
   strip?.classList.add('is-drawer-shifting')
@@ -104,53 +104,66 @@ export function usePanelShiftMotion(
     lastPanelsRef.current = panels
     lastViewRef.current = view
     const host = row?.querySelector<HTMLElement>(':scope > .chat-panel-shift-host')
-    if (!host) return
+    if (!host || !row) return
     const before = lastRectRef.current
-    const rect = host.getBoundingClientRect()
-    lastRectRef.current = { left: rect.left, width: rect.width }
-    if (viewChanged) {
-      animationRef.current?.cancel()
-      animationRef.current = null
-      stopClip.current?.()
-      stopClip.current = undefined
-      host.classList.remove('is-panel-shifting')
-      return
-    }
-    if (!panelsChanged || !before || !row) return
-    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
-    const target = host.querySelector<HTMLElement>(':scope > :not([hidden])')
-    if (!target || typeof target.animate !== 'function') return
+    const shift = () => {
+      const rect = host.getBoundingClientRect()
+      lastRectRef.current = { left: rect.left, width: rect.width }
+      if (viewChanged) {
+        animationRef.current?.cancel()
+        animationRef.current = null
+        stopClip.current?.()
+        stopClip.current = undefined
+        host.classList.remove('is-panel-shifting')
+        return
+      }
+      if (!panelsChanged || !before) return
+      if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+      const target = host.querySelector<HTMLElement>(':scope > :not([hidden])')
+      if (!target || typeof target.animate !== 'function') return
 
-    let visualOffset = 0
-    const running = animationRef.current
-    if (running) {
-      visualOffset = currentTranslateX(target)
-      animationRef.current = null
-      running.cancel()
-      stopClip.current?.()
-      stopClip.current = undefined
+      let visualOffset = 0
+      const running = animationRef.current
+      if (running) {
+        visualOffset = currentTranslateX(target)
+        animationRef.current = null
+        running.cancel()
+        stopClip.current?.()
+        stopClip.current = undefined
+      }
+      const dx = anchorX(before, anchor) + visualOffset - anchorX(rect, anchor)
+      if (Math.abs(dx) < 2 && (anchor !== 'center' || rect.width === before.width)) {
+        host.classList.remove('is-panel-shifting')
+        return
+      }
+      host.classList.add('is-panel-shifting')
+      if (anchor === 'center') stopClip.current = followDrawerEdges(row, host)
+      const animation = target.animate(
+        [{ transform: `translateX(${dx}px)` }, { transform: 'translateX(0)' }],
+        { duration: SHIFT_DURATION_MS, easing: SHIFT_EASING },
+      )
+      animationRef.current = animation
+      const finish = () => {
+        if (animationRef.current !== animation) return
+        animationRef.current = null
+        stopClip.current?.()
+        stopClip.current = undefined
+        host.classList.remove('is-panel-shifting')
+      }
+      animation.addEventListener('finish', finish)
+      animation.addEventListener('cancel', finish)
     }
-    const dx = anchorX(before, anchor) + visualOffset - anchorX(rect, anchor)
-    if (Math.abs(dx) < 2) {
-      host.classList.remove('is-panel-shifting')
-      return
+
+    // The connected sidebar consumes its store in a second layout commit. While its
+    // class still describes the old layout, measuring would see zero movement.
+    // React flushes the projection before this microtask and before the first paint.
+    const sidebar = panelsChanged && anchor === 'center' && row?.querySelector(':scope > .chat-sidebar-shell')
+    if (sidebar && sidebar.classList.contains('is-collapsed') !== (panels[0] === '0')) {
+      let live = true
+      queueMicrotask(() => { if (live) shift() })
+      return () => { live = false }
     }
-    host.classList.add('is-panel-shifting')
-    if (anchor === 'center') stopClip.current = followDrawerEdges(row, host)
-    const animation = target.animate(
-      [{ transform: `translateX(${dx}px)` }, { transform: 'translateX(0)' }],
-      { duration: SHIFT_DURATION_MS, easing: SHIFT_EASING },
-    )
-    animationRef.current = animation
-    const finish = () => {
-      if (animationRef.current !== animation) return
-      animationRef.current = null
-      stopClip.current?.()
-      stopClip.current = undefined
-      host.classList.remove('is-panel-shifting')
-    }
-    animation.addEventListener('finish', finish)
-    animation.addEventListener('cancel', finish)
+    shift()
   }, [anchor, panels, row, view])
 
   useEffect(() => () => {
