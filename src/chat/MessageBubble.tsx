@@ -156,7 +156,7 @@ interface MessageBubbleProps {
   message: ChatMessage
   conversationId?: string | null
   conversationArtifactsById?: ReadonlyMap<string, ChatToolArtifact>
-  tokensPerSec?: number
+  streamElapsedMs?: number
   estimatedWorkDurationMs?: number
   reasoningDurationMs?: number | null
   reasoningDurationMsBySegmentId?: Record<string, number>
@@ -2414,7 +2414,7 @@ function MessageBubbleComponent({
   message,
   conversationId,
   conversationArtifactsById,
-  tokensPerSec,
+  streamElapsedMs,
   estimatedWorkDurationMs,
   reasoningDurationMs,
   reasoningDurationMsBySegmentId,
@@ -3270,7 +3270,8 @@ function MessageBubbleComponent({
             content={bodyText}
             reasoning={message.reasoning}
             timestamp={message.timestamp}
-            tokensPerSec={tokensPerSec}
+            durationMs={messageStreaming ? undefined : message.run_duration_ms ?? streamElapsedMs ?? estimatedWorkDurationMs}
+            estimatedDuration={message.run_duration_ms == null}
             runEntry={message.run_entry ?? message.runEntry}
             streamOutcome={message.stream_outcome ?? message.streamOutcome}
             usage={message.usage}

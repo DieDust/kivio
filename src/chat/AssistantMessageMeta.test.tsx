@@ -3,6 +3,25 @@ import { describe, expect, it, vi } from 'vitest'
 import { AssistantMessageMeta } from './AssistantMessageMeta'
 
 describe('AssistantMessageMeta', () => {
+  it('keeps the average visible on restored messages, using output only', () => {
+    const view = render(<AssistantMessageMeta content="answer" timestamp={0} durationMs={4000}
+      usage={{ input_tokens: 500, output_tokens: 50, total_tokens: 550 }} />)
+    const speed = screen.getByText('平均 12.5 tokens/sec')
+    expect(speed.closest('.msg-hover-reveal')).toBeNull()
+    view.rerender(<AssistantMessageMeta content="answer" timestamp={0} durationMs={5000}
+      usage={{ outputTokens: 1 }} />)
+    expect(screen.getByText('平均 0.2 tokens/sec')).toBeVisible()
+    view.rerender(<AssistantMessageMeta content="回答" reasoning="思考" timestamp={0} durationMs={2000}
+      usage={{ totalTokens: 3000 }} />)
+    expect(screen.getByText('平均 ~2 tokens/sec')).toBeVisible()
+    for (const durationMs of [0, -100, NaN, Infinity, undefined]) {
+      view.rerender(<AssistantMessageMeta content="回答" timestamp={0} durationMs={durationMs} />)
+      expect(screen.queryByText(/tokens\/s/)).toBeNull()
+    }
+    view.rerender(<AssistantMessageMeta content="回答" timestamp={0} durationMs={2000} usage={{ outputTokens: 0 }} />)
+    expect(screen.queryByText(/tokens\/s/)).toBeNull()
+  })
+
   it('does not expose a delete action in the message footer', () => {
     render(
       <AssistantMessageMeta

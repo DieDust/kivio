@@ -1,4 +1,5 @@
 import { memo, useEffect, useRef, useState } from 'react'
+import { TokenSpeed } from './TokenSpeed'
 import { KivioBlob, type BlobMood } from './KivioBlob'
 import { getCoarse, getSnapshot, useStreamCoarse } from './streamingStore'
 import { resolveBlobMood } from './kivioBlobSim'
@@ -132,9 +133,32 @@ interface StreamStatusLineProps {
   lang?: Lang
 }
 
+// Use the existing 250 ms status tick. A fresh view of an in-flight reply starts
+// with a baseline, so restoring a large snapshot never counts as a burst.
+function recentOutputRate() {
+  const samples: { now: number; tokens: number }[] = []
+  let run: string | null = null
+  let started: number | null = null
+  return (now: number, tokens: number, snapshot: ReturnType<typeof getSnapshot>) => {
+    const last = samples.at(-1)
+    if (run !== snapshot.runId || started !== snapshot.startedAt ||
+        (last && (tokens < last.tokens || now <= last.now || now - last.now > 2000))) {
+      samples.length = 0
+    }
+    run = snapshot.runId
+    started = snapshot.startedAt
+    while (samples.length && now - samples[0].now > 2000) samples.shift()
+    samples.push({ now, tokens })
+    const elapsed = now - samples[0].now
+    if (elapsed < 500 || !tokens) return undefined
+    return (tokens - samples[0].tokens) * 1000 / elapsed
+  }
+}
+
 interface LiveStats {
   elapsedMs: number
   tokens: number
+  rate?: number
   running: number
   waitingForJobs: boolean
   waitingForWake: boolean
@@ -145,8 +169,10 @@ interface LiveStats {
   now: number
 }
 
-function readLiveStats(now: number): LiveStats {
+function readLiveStats(now: number, sample?: ReturnType<typeof recentOutputRate>): LiveStats {
   const snapshot = getSnapshot()
+  const tokens = estimateTokensIncremental(snapshot.content, contentTokenCache)
+    + estimateTokensIncremental(snapshot.reasoning, reasoningTokenCache)
   const runningTools = snapshot.toolCalls.filter(tool => tool.status === 'running')
   const scheduledWakes = runningTools.filter(antigravitySchedule).length
   const externalWaits = runningTools
@@ -160,8 +186,8 @@ function readLiveStats(now: number): LiveStats {
     : null
   return {
     elapsedMs: snapshot.startedAt != null ? now - snapshot.startedAt : 0,
-    tokens: estimateTokensIncremental(snapshot.content, contentTokenCache)
-      + estimateTokensIncremental(snapshot.reasoning, reasoningTokenCache),
+    tokens,
+    rate: sample?.(now, tokens, snapshot),
     running: Math.max(0, runningTools.filter(tool => !isNativeWaitToolCall(tool)).length - scheduledWakes - swarmWaits),
     waitingForJobs: runningTools.some(isNativeWaitToolCall),
     waitingForWake: scheduledWakes > 0,
@@ -232,6 +258,7 @@ export const StreamStatusLine = memo(function StreamStatusLine({ active, convers
       doneUntilRef.current = celebrate ? Date.now() + BLOB_DONE_MS : 0
     }
     prevActiveRef.current = active
+    const sample = recentOutputRate()
     const update = () => {
       const now = Date.now()
       setMood(moodFromRun(active, doneUntilRef.current, now))
@@ -239,7 +266,7 @@ export const StreamStatusLine = memo(function StreamStatusLine({ active, convers
         setStats(null)
         return
       }
-      setStats(readLiveStats(now))
+      setStats(readLiveStats(now, sample))
     }
     update()
     // 闲置态不再起 800ms 常驻轮询：streamError 由 useStreamCoarse 边沿驱动，「搞定」窗口由 doneTimer 准时收尾。
@@ -250,7 +277,7 @@ export const StreamStatusLine = memo(function StreamStatusLine({ active, convers
       if (id !== null) clearInterval(id)
       window.clearTimeout(doneTimer)
     }
-  }, [active, hasStreamError])
+  }, [active, hasStreamError, conversationId])
 
   const quip = useStatusQuip(mood, lang)
   const liveStats = active ? (stats ?? readLiveStats(Date.now())) : null
@@ -306,7 +333,12 @@ export const StreamStatusLine = memo(function StreamStatusLine({ active, convers
           className="min-w-0 flex-1 truncate whitespace-nowrap text-xs tabular-nums text-neutral-500"
           title={statusSummary || undefined}
         >
-          {parts.join(' · ')}
+          {liveStats?.rate != null ? (
+            <>
+              {parts.slice(0, 2).join(' · ')} · <TokenSpeed rate={liveStats.rate} lang={lang} live />
+              {parts.length > 2 && ` · ${parts.slice(2).join(' · ')}`}
+            </>
+          ) : parts.join(' · ')}
           {showQuip && (
             <span key={quip} className="kv-blob-quip">
               {parts.length > 0 ? ' · ' : ''}

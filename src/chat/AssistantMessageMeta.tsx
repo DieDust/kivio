@@ -1,10 +1,11 @@
 import { memo, useMemo, useState } from 'react'
-import { useT } from '../components/i18n'
-import { Check, Copy, Gauge, NotebookPen, RotateCcw } from 'lucide-react'
+import { useLang, useT } from '../components/i18n'
+import { Check, Copy, NotebookPen, RotateCcw } from 'lucide-react'
 import { IconButton } from '../components/Button'
 import { copyToClipboard } from '../utils/clipboard'
 import { estimateTokens, formatTokensK } from '../utils/tokens'
 import type { ForkConversationOptions } from './api'
+import { TokenSpeed } from './TokenSpeed'
 import { ForkMessageButton } from './ForkMessageButton'
 import { formatAssistantMessageTime } from './messageFormat'
 import { ReplyWithModelButton } from './ReplyWithModelButton'
@@ -17,7 +18,8 @@ interface AssistantMessageMetaProps {
   content: string
   reasoning?: string
   timestamp: number
-  tokensPerSec?: number
+  durationMs?: number
+  estimatedDuration?: boolean
   runEntry?: string | null
   streamOutcome?: string | null
   usage?: MessageUsage | null
@@ -51,7 +53,8 @@ export const AssistantMessageMeta = memo(function AssistantMessageMeta({
   content,
   reasoning,
   timestamp,
-  tokensPerSec,
+  durationMs,
+  estimatedDuration,
   runEntry,
   streamOutcome,
   usage,
@@ -62,19 +65,21 @@ export const AssistantMessageMeta = memo(function AssistantMessageMeta({
   onSaveToNote,
 }: AssistantMessageMetaProps) {
   const t = useT()
+  const lang = useLang()
   const [copied, setCopied] = useState(false)
   const [saved, setSaved] = useState(false)
   // 优先显示 provider 报告的真实用量；provider 不报时回落到 chars 估算（带 ~ 前缀）。
-  const tokenLabel = useMemo(() => {
+  const { tokenLabel, output, estimated } = useMemo(() => {
     const realUsage = realUsageTokens(usage)
-    if (realUsage) return realUsage.label
-    const estimated = estimateTokens(content) + (reasoning ? estimateTokens(reasoning) : 0)
-    return `~${formatTokensK(estimated)} tokens`
+    const reported = usage?.output_tokens ?? usage?.outputTokens
+    const tokens = reported ?? (estimateTokens(content) + (reasoning ? estimateTokens(reasoning) : 0))
+    return {
+      tokenLabel: realUsage?.label ?? `~${formatTokensK(tokens)} tokens`,
+      output: tokens,
+      estimated: reported == null,
+    }
   }, [content, reasoning, usage])
-  const speed =
-    tokensPerSec != null && Number.isFinite(tokensPerSec)
-      ? Math.max(1, Math.round(tokensPerSec))
-      : null
+  const speed = durationMs && durationMs > 0 ? output * 1000 / durationMs : 0
 
   const handleCopy = async () => {
     const ok = await copyToClipboard(content)
@@ -108,55 +113,51 @@ export const AssistantMessageMeta = memo(function AssistantMessageMeta({
     // 变化存在重绘失效（探针实测 computed opacity 已到 0、屏幕上旧画面滞留）；合成层
     // 的 opacity 由合成器每帧应用，不走重绘路径。**别删**——删了显隐在 macOS 上会
     // 间歇性卡在可见。
-    <div
-      className="msg-hover-reveal mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-neutral-400 opacity-0 transition-opacity duration-[var(--kv-dur-fast)] ease-[var(--kv-ease-out)] [will-change:opacity] focus-within:opacity-100 dark:text-neutral-500"
-    >
-      {timestamp > 0 && <span className="shrink-0">{formatAssistantMessageTime(timestamp)}</span>}
-      {runEntryLabel && <span className="shrink-0">{runEntryLabel}</span>}
-      {streamOutcomeLabel && <span className="shrink-0">{streamOutcomeLabel}</span>}
+    <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-neutral-500">
+      <TokenSpeed rate={speed} lang={lang} estimated={estimated || estimatedDuration} />
+      <div
+        className="msg-hover-reveal flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-neutral-400 opacity-0 transition-opacity duration-[var(--kv-dur-fast)] ease-[var(--kv-ease-out)] [will-change:opacity] focus-within:opacity-100 dark:text-neutral-500"
+      >
+        {timestamp > 0 && <span className="shrink-0">{formatAssistantMessageTime(timestamp)}</span>}
+        {runEntryLabel && <span className="shrink-0">{runEntryLabel}</span>}
+        {streamOutcomeLabel && <span className="shrink-0">{streamOutcomeLabel}</span>}
 
-      <div className="flex items-center gap-0.5">
-        <IconButton
-          size="xs"
-          onClick={() => void handleCopy()}
-          label={copied ? t.chatMessageCopied : t.chatMessageCopy}
-        >
-          {copied ? <Check size={13} strokeWidth={2} className="chat-motion-pop" /> : <Copy size={13} strokeWidth={2} />}
-        </IconButton>
-        {!readOnly && <><IconButton
-          size="xs"
-          onClick={() => void handleSaveToNote()}
-          disabled={!onSaveToNote}
-          label={saved ? t.chatMsgSavedToNote : t.chatMsgSaveToNote}
-        >
-          {saved ? <Check size={13} strokeWidth={2} className="chat-motion-pop" /> : <NotebookPen size={13} strokeWidth={2} />}
-        </IconButton>
-        <IconButton
-          size="xs"
-          onClick={onRegenerate}
-          disabled={!onRegenerate}
-          label={t.chatMsgRegenerate}
-        >
-          <RotateCcw size={13} strokeWidth={2} />
-        </IconButton>
-        {onReplyWithModel && (
-          <ReplyWithModelButton
-            occupied={replyOccupiedModels}
-            onSelect={onReplyWithModel}
-          />
-        )}
-        <ForkMessageButton onFork={onFork} />
-        <SendToGroupButton conversationId={conversationId} content={content} /></>}
+        <div className="flex items-center gap-0.5">
+          <IconButton
+            size="xs"
+            onClick={() => void handleCopy()}
+            label={copied ? t.chatMessageCopied : t.chatMessageCopy}
+          >
+            {copied ? <Check size={13} strokeWidth={2} className="chat-motion-pop" /> : <Copy size={13} strokeWidth={2} />}
+          </IconButton>
+          {!readOnly && <><IconButton
+            size="xs"
+            onClick={() => void handleSaveToNote()}
+            disabled={!onSaveToNote}
+            label={saved ? t.chatMsgSavedToNote : t.chatMsgSaveToNote}
+          >
+            {saved ? <Check size={13} strokeWidth={2} className="chat-motion-pop" /> : <NotebookPen size={13} strokeWidth={2} />}
+          </IconButton>
+          <IconButton
+            size="xs"
+            onClick={onRegenerate}
+            disabled={!onRegenerate}
+            label={t.chatMsgRegenerate}
+          >
+            <RotateCcw size={13} strokeWidth={2} />
+          </IconButton>
+          {onReplyWithModel && (
+            <ReplyWithModelButton
+              occupied={replyOccupiedModels}
+              onSelect={onReplyWithModel}
+            />
+          )}
+          <ForkMessageButton onFork={onFork} />
+          <SendToGroupButton conversationId={conversationId} content={content} /></>}
+        </div>
+
+        <span className="text-neutral-400 dark:text-neutral-500">{tokenLabel}</span>
       </div>
-
-      {speed != null && (
-        <span className="inline-flex items-center gap-1">
-          <Gauge size={12} strokeWidth={2} />
-          <span>{speed} tokens/sec</span>
-        </span>
-      )}
-
-      <span className="text-neutral-400 dark:text-neutral-500">{tokenLabel}</span>
     </div>
   )
 })
