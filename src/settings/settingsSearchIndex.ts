@@ -35,9 +35,10 @@ function settingsRows(t: I18n, lang: Lang, scope: SearchScope) {
     ['general', 'browserCache', zh ? '浏览器本地缓存' : 'Local browser cache', '清理缓存 IndexedDB cache'],
     ['general', 'shortcuts', zh ? '侧边栏「扩展」快捷入口' : 'Sidebar “Extensions” shortcuts', '侧栏 扩展 快捷入口 助手 sidebar extensions'],
     ['general', 'onboarding', zh ? '首次使用引导' : 'Setup wizard', '新手引导 onboarding'],
-    ['themes', 'mode', zh ? '明暗模式' : 'Mode', '外观 深色 浅色 暗色 夜间 黑夜 跟随系统 dark light appearance', !scope.themeDraft],
+    ['themes', 'themeLibrary', zh ? '主题库' : 'Theme library', '主题库 皮肤 配色 颜色 主题导入 主题商店 skin color theme library', !scope.themeDraft],
+    ['themes', 'appearance', zh ? '外观' : 'Appearance', '外观 皮肤 配色 界面风格 样式 skin appearance', !scope.themeDraft],
+    ['themes', 'mode', zh ? '明暗模式' : 'Mode', '外观 深色 浅色 暗色 夜间 黑夜 护眼 暗黑 跟随系统 dark light appearance', !scope.themeDraft],
     ['themes', 'translucent', zh ? '半透明侧边栏' : 'Translucent sidebar', '侧栏 毛玻璃 透明度 blur transparency', !scope.themeDraft],
-    ['themes', 'themeLibrary', zh ? '主题库' : 'Theme library', '颜色 配色 主题导入 color theme', !scope.themeDraft],
     ['hotkeys', 'openChat', t.chatHotkeyLabel, '打开聊天 热键'],
     ['hotkeys', 'closeChat', t.closeChatHotkeyLabel, '关闭聊天 热键'],
     ['hotkeys', 'inputKey', t.tabTranslate, '输入翻译快捷键'],
@@ -120,6 +121,24 @@ const tabTerms: Partial<Record<SettingsTab, string>> = {
   sessions: '对话库 历史记录 sessions',
 }
 
+// Restrict corrections to whole queries. One-character fuzzy matching is too broad
+// for short Chinese labels, and an actual label should always outrank a correction.
+const queryAliases = new Map<string, string>([
+  ['皮夫', '皮肤'], ['皮付', '皮肤'], ['皮膚', '皮肤'], ['pifu', '皮肤'],
+  ['换肤', '皮肤'], ['换皮', '皮肤'], ['换皮肤', '皮肤'], ['换主题', '皮肤'],
+  ['主题皮肤', '皮肤'], ['皮肤主题', '皮肤'], ['主题包', '皮肤'], ['主题颜色', '配色'],
+  ['主体', '主题'], ['主提', '主题'], ['zhuti', '主题'], ['theem', 'theme'],
+  ['外关', '外观'], ['waiguan', '外观'], ['黑暗模式', '深色'], ['夜间模式', '深色'],
+  ['深色模式', '深色'], ['浅色模式', '浅色'], ['白天模式', '浅色'],
+  ['字提', '字体'], ['字休', '字体'], ['子体', '字体'], ['字體', '字体'],
+  ['字浩', '字号'], ['字號', '字号'], ['文字尺寸', '字号'], ['放大字体', '字号'],
+  ['快捷建', '快捷键'], ['快捷健', '快捷键'], ['快键', '快捷键'], ['热建', '热键'],
+  ['密匙', '密钥'], ['秘钥', '密钥'], ['供应器', '供应商'], ['模型提供商', '供应商'],
+  ['连网', '联网搜索'], ['上网搜索', '联网搜索'], ['网络代里', '网络代理'],
+  ['备分', '备份'], ['云同步', '云端备份'], ['缓存清理', '清理缓存'],
+  ['截屏翻译', '截图翻译'], ['扣的模式', 'codemode'], ['code模式', 'codemode'],
+])
+
 function normalize(text: string) {
   return text.normalize('NFKC').toLowerCase().replace(/[\s_“”「」-]+/g, '')
 }
@@ -127,13 +146,15 @@ function normalize(text: string) {
 export function searchSettings(query: string, tabs: SearchTab[], t: I18n, lang: Lang, scope: SearchScope) {
   const term = normalize(query)
   if (!term) return []
+  const alternative = queryAliases.get(term)
   const rows = settingsRows(t, lang, scope)
   const hits: (SettingsHit & { score: number })[] = []
   function add(tab: SearchTab, id: SettingId | undefined, label: string, aliases: string) {
     const title = normalize(label)
-    const score = title === term ? 5 : title.startsWith(term) ? 4 : title.includes(term) ? 3
-      : normalize(aliases).includes(term) ? 2
-      : id && normalize(tab.label + label).includes(term) ? 1 : 0
+    const terms = normalize(aliases)
+    const rank = (value: string) => title === value ? 5 : title.startsWith(value) ? 4 : title.includes(value) ? 3
+      : terms.includes(value) ? 2 : id && normalize(tab.label + label).includes(value) ? 1 : 0
+    const score = rank(term) * 6 || (alternative ? rank(alternative) : 0)
     if (score) hits.push({ tab, id, label, score })
   }
   for (const tab of tabs) {

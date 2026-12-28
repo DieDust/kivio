@@ -134,7 +134,7 @@ export function ThemeTab({ settings, lang, draft, onDraftChange, onCommit }: {
 
   return (
     <div className="theme-page" aria-label={zh ? '主题管理' : 'Theme manager'} aria-busy={Boolean(busy)}>
-      {!draft && <SettingsGroup title={zh ? '外观' : 'Appearance'}>
+      {!draft && <SettingsGroup searchId="appearance" title={zh ? '外观' : 'Appearance'}>
         <SettingRow searchId="mode" label={zh ? '明暗模式' : 'Mode'}>
           <Select value={settings.theme} disabled={Boolean(busy)} className="kv-ctl" ariaLabel={zh ? '明暗模式' : 'Appearance mode'}
             options={[{ value: 'system', label: zh ? '跟随系统' : 'System' }, { value: 'light', label: zh ? '浅色' : 'Light' }, { value: 'dark', label: zh ? '深色' : 'Dark' }]}

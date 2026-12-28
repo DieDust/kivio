@@ -96,6 +96,28 @@ describe('SettingsShell session center language slot', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
+  it('finds both theme sections by nickname, mistyped terms and pinyin without changing the theme', async () => {
+    const user = userEvent.setup()
+    const { container } = render(
+      <SettingsShell variant="embedded" initialTab="about" onClose={vi.fn()} onSettingsChange={vi.fn()} renderReleaseNotes={() => null} />,
+    )
+    const search = await screen.findByRole('combobox', { name: '搜索设置' })
+    for (const query of ['皮肤', '换肤', '皮夫', 'PI FU', 'skin']) {
+      await user.clear(search)
+      await user.type(search, query)
+      expect(screen.getAllByRole('option').map(row => row.textContent)).toEqual(['主题库主题', '外观主题'])
+    }
+    await user.click(screen.getByRole('option', { name: /主题库/ }))
+    const gallery = await screen.findByRole('radiogroup', { name: '主题库' })
+    expect(container.querySelector('[data-search-hit]')).toHaveAttribute('data-setting-id', 'themeLibrary')
+    const selected = gallery.querySelector('[aria-checked="true"]')
+    await user.type(search, '皮肤{ArrowDown}{Enter}')
+    expect(container.querySelector('[data-search-hit]')).toHaveAttribute('data-setting-id', 'appearance')
+    expect(gallery.querySelector('[aria-checked="true"]')).toBe(selected)
+    await user.type(search, '字提')
+    expect(screen.getAllByRole('option').map(row => row.textContent)).toEqual(['界面字体基础', '代码字体基础', '界面字号基础'])
+  })
+
   it('keeps a portaled result mounted when accessibility focus moves before invocation', async () => {
     const user = userEvent.setup()
     render(<SettingsShell variant="embedded" initialTab="about" onClose={vi.fn()} onSettingsChange={vi.fn()} renderReleaseNotes={() => null} />)

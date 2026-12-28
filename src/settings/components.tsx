@@ -714,7 +714,8 @@ export function FieldBlock({
  * 设置分组：标题、说明、右侧操作在卡片外，卡片里只放设置行。
  * 所有设置页都用这一种分组，不在页面里另写标题或卡片。
  */
-export function SettingsGroup({ title, description, actions, children, className = '' }: {
+export function SettingsGroup({ title, description, actions, children, className = '', searchId }: {
+  searchId?: SettingId
   title?: ReactNode
   description?: ReactNode
   actions?: ReactNode
@@ -724,7 +725,7 @@ export function SettingsGroup({ title, description, actions, children, className
   return (
     <section className={`kv-group ${className}`}>
       {(title || description || actions) && (
-        <header className="kv-group-head">
+        <header className="kv-group-head" data-setting-id={searchId}>
           <div className="kv-group-head-text">
             {title && <div className="kv-group-title">{title}</div>}
             {description && <p className="kv-group-desc">{description}</p>}
