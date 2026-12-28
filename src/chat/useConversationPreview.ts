@@ -4,6 +4,8 @@ import type { ConversationStreamSnapshot } from './conversationRuns'
 export type ReadConversationRun = (id: string) => Readonly<ConversationStreamSnapshot> | null
 export const PreviewRunContext = createContext<ReadConversationRun | undefined>(undefined)
 
+// A quick move to a neighboring title should not repeat the initial hover delay.
+let lastPointerExit = -Infinity
 let dismissPreview: (() => void) | undefined
 
 export function useConversationPreview(disabled = false) {
@@ -34,12 +36,18 @@ export function useConversationPreview(disabled = false) {
   const trigger = {
     'aria-describedby': anchor && !disabled ? id : undefined,
     onPointerEnter: (event: React.PointerEvent<HTMLButtonElement>) => {
-      if (event.pointerType !== 'touch' && !event.buttons) show(event.currentTarget, 320)
+      if (event.pointerType === 'touch' || event.buttons) return
+      const gap = performance.now() - lastPointerExit
+      show(event.currentTarget, gap >= 0 && gap < 300 ? 60 : 320)
     },
     onFocus: (event: React.FocusEvent<HTMLButtonElement>) => {
       if (event.currentTarget.matches(':focus-visible')) show(event.currentTarget, 0)
     },
-    onPointerLeave: close, onPointerDown: close, onBlur: close,
+    onPointerLeave: () => {
+      if (anchor) lastPointerExit = performance.now()
+      close()
+    },
+    onPointerDown: close, onBlur: close,
     onKeyDown: (event: React.KeyboardEvent) => { if (event.key === 'Escape') close() },
   }
   return { trigger, anchor: anchor && !disabled ? { id, node: anchor, close } : null }

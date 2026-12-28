@@ -1,6 +1,6 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Box, Clock3, Folder, GitBranch, GitFork, Laptop, LoaderCircle, Monitor, PauseCircle, TriangleAlert } from 'lucide-react'
+import { Box, Clock3, Eye, Folder, FolderGit2, GitFork, Laptop, PauseCircle, TriangleAlert } from 'lucide-react'
 import { environmentView } from '../api/environmentView'
 import { i18n, type Lang } from '../components/i18n'
 import { PreviewRunContext, type useConversationPreview } from './useConversationPreview'
@@ -39,7 +39,7 @@ const terms = {
     reading: '正在读取文件', search: '正在搜索网页', editing: '正在编辑文件', command: '正在运行命令',
     running: '正在生成回复', thinking: '正在思考', tool: '正在使用工具', preparing: '正在准备', retry: '正在重试',
     approval: '等待批准', input: '等待回复', consent: '等待授权', delegation: '等待子任务',
-    branch: '分支', fork: '对话分支', hour: '小时', minute: '分', second: '秒',
+    branch: '分支', fork: '对话分支', hour: '小时', minute: '分钟 ', second: '秒',
   },
   en: {
     local: 'Local', remote: 'Remote', offline: 'Offline', failed: 'Reply failed', unread: 'New reply',
@@ -85,10 +85,13 @@ export function ConversationPreview({ anchor, ...data }: Preview & {
     : run?.retryStatus ? t.retry : currentTool ? activity || t.tool
       : run?.reasoningStreaming ? t.thinking : running ? t.running : unread ? t.unread : ''
   const elapsed = run?.startedAt ? duration(now - run.startedAt, lang) : ''
-  const summary = !running && !preparing && data.summary?.trim() !== title.trim() ? data.summary?.trim() : null
-  const StatusIcon = waiting ? PauseCircle : failed ? TriangleAlert : running || preparing ? LoaderCircle : Clock3
+  const preview = data.summary?.trim()
+  const summary = !running && !preparing && !waiting && !failed && preview !== title.trim() ? preview : null
+  const StatusIcon = waiting ? PauseCircle : failed ? TriangleAlert : running || preparing ? Eye : Clock3
   const remote = device?.route ? device.route !== 'PrimaryLocal' : Boolean(device || data.backgroundDevice || !environmentView().primaryLocal)
-  const DeviceIcon = remote ? Monitor : Laptop
+  // Keep renamed projects recognizable. A matching local folder can also show its parent path.
+  const directory = !remote && data.workdir?.replace(/[\\/]+$/, '')
+  const project = directory && directory.split(/[\\/]/).pop() === data.project ? directory : data.project
   const origin = remote ? (device?.label || t.remote) : t.local
   const route = device?.route === 'Ssh' ? 'SSH' : device?.route === 'KivioLink' ? 'Kivio Link' : ''
   const branch = data.branch || (data.workdir && !data.backgroundDevice ? peekProjectBranch(data.workdir) : '')
@@ -100,10 +103,9 @@ export function ConversationPreview({ anchor, ...data }: Preview & {
     const place = () => {
       const row = node.closest('.kv-conv-row') ?? node
       const rect = row.getBoundingClientRect()
-      const right = node.closest('.chat-sidebar-shell')?.getBoundingClientRect().right ?? rect.right
-      const { width, height } = card.getBoundingClientRect()
-      const fits = right + 14 + width <= window.innerWidth
-      const x = fits ? right + 6 : Math.min(rect.left, window.innerWidth - width - 8)
+      const { offsetWidth: width, offsetHeight: height } = card
+      const fits = rect.right + 11 + width <= window.innerWidth
+      const x = fits ? rect.right + 3 : Math.min(rect.left, window.innerWidth - width - 8)
       const y = fits ? rect.top - 6 : rect.bottom + height + 14 <= window.innerHeight
         ? rect.bottom + 6 : rect.top - height - 6
       card.style.left = Math.max(8, x) + 'px'
@@ -130,23 +132,33 @@ export function ConversationPreview({ anchor, ...data }: Preview & {
 
   return createPortal(
     <div ref={ref} role="tooltip" id={id} className="kv-thread-preview">
-      <div className="flex items-baseline gap-3">
-        <strong className="min-w-0 flex-1 line-clamp-2 whitespace-pre-line text-[13px] font-semibold text-[var(--text)]">{title}</strong>
-        {ago && <span className="shrink-0 text-[11px]">{ago}</span>}
+      <div className="kv-thread-preview-body">
+        <div className="kv-thread-preview-heading">
+          <strong dir="auto">{title}</strong>
+          {ago && <span>{ago}</span>}
+        </div>
+        {summary && unread && <span className="sr-only">{t.unread}</span>}
+        {status && !summary && <div className="kv-thread-preview-activity">
+          <StatusIcon aria-hidden />
+          <span>{status}</span>
+          {elapsed && <span className="kv-thread-preview-time">· {elapsed}</span>}
+        </div>}
+        {summary && <div className="kv-thread-preview-summary" dir="auto">{summary}</div>}
       </div>
-      {status && <div className="mt-1.5 flex items-center gap-1.5">
-        <StatusIcon size={14} aria-hidden className={running && !waiting ? 'shrink-0 motion-safe:animate-spin' : 'shrink-0'} />
-        <span className="truncate">{status}</span>
-        {elapsed && <span className="shrink-0 tabular-nums">· {elapsed}</span>}
-      </div>}
-      {summary && <div className="mt-1 line-clamp-3">{summary}</div>}
       <div className="kv-thread-preview-details">
-        {data.project && <div><Folder /><span>{data.project}</span></div>}
-        <div><DeviceIcon /><span>{[origin, route, device?.online === false && t.offline].filter(Boolean).join(' · ')}</span></div>
-        {data.model && <div><Box /><span>{data.model}</span></div>}
-        {branch && <div><GitBranch /><span>{t.branch} · {branch}</span></div>}
-        {data.fork && <div><GitFork /><span>{t.fork} · {data.fork}</span></div>}
-        {data.detail && <div><Clock3 /><span>{data.detail}</span></div>}
+        {project && <div><Folder aria-hidden /><span dir="auto">{project}</span></div>}
+        <div>
+          <Laptop aria-hidden className={remote && device?.online !== false ? 'is-remote' : undefined} />
+          <span>
+            {origin}
+            {route && <span className={device?.label && route === 'Kivio Link' ? 'sr-only' : undefined}> · {route}</span>}
+            {device?.online === false && ' · ' + t.offline}
+          </span>
+        </div>
+        {branch && <div><FolderGit2 aria-hidden /><span><span className="sr-only">{t.branch} · </span>{branch}</span></div>}
+        {data.fork && <div><GitFork aria-hidden /><span>{t.fork} · {data.fork}</span></div>}
+        {!project && !branch && data.model && <div><Box aria-hidden /><span>{data.model}</span></div>}
+        {data.detail && <div><Clock3 aria-hidden /><span>{data.detail}</span></div>}
       </div>
     </div>, document.body,
   )

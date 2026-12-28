@@ -74,11 +74,11 @@ describe('ConversationList hover preview', () => {
       expect(read).toHaveBeenCalledWith(conversation.id)
       const tip = screen.getByRole('tooltip')
       expect(tip).toHaveTextContent('正在读取文件')
-      expect(tip).toHaveTextContent('2分5秒')
+      expect(tip).toHaveTextContent('2分钟 5秒')
       expect(tip).not.toHaveTextContent(/internal text|private path|最近一条消息/)
       live.toolCalls = [{ id: 'call2', name: 'secret', sensitive: true, status: 'running' }]
       act(() => vi.advanceTimersByTime(1000))
-      expect(tip).toHaveTextContent('2分6秒')
+      expect(tip).toHaveTextContent('2分钟 6秒')
       expect(tip).toHaveTextContent('正在使用工具')
       expect(tip).not.toHaveTextContent('secret')
       fireEvent.scroll(window)
@@ -89,6 +89,44 @@ describe('ConversationList hover preview', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('shortens the delay only when moving on from a visible preview', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'] })
+    try {
+      const next = { ...conversation, id: 'next', title: '查看来源' }
+      render(<ConversationList {...listProps} conversations={[conversation, next]} />)
+      const first = screen.getByRole('button', { name: conversation.title })
+      const second = screen.getByRole('button', { name: next.title })
+      fireEvent.pointerEnter(first)
+      act(() => vi.advanceTimersByTime(320))
+      expect(screen.getByRole('tooltip')).toHaveTextContent(conversation.title)
+      fireEvent.pointerLeave(first)
+      fireEvent.pointerEnter(second)
+      act(() => vi.advanceTimersByTime(59))
+      expect(screen.queryByRole('tooltip')).toBeNull()
+      act(() => vi.advanceTimersByTime(1))
+      expect(screen.getByRole('tooltip')).toHaveTextContent(next.title)
+      fireEvent.pointerLeave(second)
+      act(() => vi.advanceTimersByTime(301))
+      fireEvent.pointerEnter(first)
+      act(() => vi.advanceTimersByTime(319))
+      expect(screen.queryByRole('tooltip')).toBeNull()
+      act(() => vi.advanceTimersByTime(1))
+      expect(screen.getByRole('tooltip')).toHaveTextContent(conversation.title)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps the summary of an unread reply and uses the model when no project is linked', async () => {
+    render(<ConversationList {...listProps} conversationRunMarks={new Map([[conversation.id, 'unread']])} />)
+    fireEvent.pointerEnter(screen.getByRole('button', { name: conversation.title }))
+    const tip = await screen.findByRole('tooltip')
+    expect(tip).toHaveTextContent('有新回复')
+    expect(tip).toHaveTextContent('最近一条消息')
+    expect(tip).toHaveTextContent('model')
+    expect(tip.querySelector('.kv-thread-preview-activity')).toBeNull()
   })
 
   it('distinguishes a Git branch from the parent conversation on keyboard focus', async () => {
