@@ -758,7 +758,7 @@ function stepRatio(index: number, count: number): number {
   return count > 1 ? index / (count - 1) : 1
 }
 
-function stepPosition(ratio: number): string {
+function stepPosition(ratio: number | string): string {
   return `calc(${TRACK_INSET}px + (100% - ${TRACK_INSET * 2}px) * ${ratio})`
 }
 
@@ -945,14 +945,9 @@ function EffortSlider({
           {shownIndex >= 0 && (
             <span
               className="kv-effort__progress"
-              style={{ width: stepPosition(ratio), '--kv-effort-ratio': ratio } as CSSProperties}
+              style={{ width: stepPosition('var(--kv-effort-ratio)'), '--kv-effort-ratio': ratio } as CSSProperties}
               aria-hidden="true"
             >
-              <span className="kv-effort__glow">
-                <span className="kv-effort__fill">
-                  <span key={value ?? 'none'} className="kv-effort__sheen" />
-                </span>
-              </span>
               <span ref={knobRef} className="kv-effort__knob" />
             </span>
           )}
