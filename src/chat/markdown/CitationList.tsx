@@ -1,11 +1,13 @@
 import { memo, useId, useState } from 'react'
 import { ArrowUpRight, BookOpen, ChevronDown, FileText } from 'lucide-react'
-import { useT } from '../../components/i18n'
+import { useLang, useT } from '../../components/i18n'
 import { ChatDisclosureBody } from '../ChatDisclosureBody'
 import { SiteIcon } from '../linkSiteIcon'
 import { CitationSource } from './CitationChip'
 import { isWebCitation } from './citationModel'
 import { openLocalTarget } from './localLink'
+import { FilePreview } from './SourcePreview'
+import { sourceDate, sourceText } from './sourcePresentation'
 import type { SourceRow } from './sourceRows'
 
 function origin(row: SourceRow) {
@@ -41,14 +43,15 @@ function SourceItem({ row, number, conversationId }: {
   row: SourceRow; number: number; conversationId?: string | null
 }) {
   const t = useT()
+  const lang = useLang()
   const hit = row.kind === 'citation' ? row.hit : null
   const web = isWebCitation(hit) ? hit : null
   const kb = isWebCitation(hit) ? null : hit
   const canOpen = !kb || Boolean(kb.kbId && kb.docId)
-  const title = row.kind === 'file' ? row.target.name : web?.title || web?.host || kb?.docName
+  const title = row.kind === 'file' ? row.target.name : sourceText(web?.title) || web?.host || kb?.docName
   const detail = row.kind === 'file'
     ? [row.target.name.match(/\.([a-z0-9]{1,8})$/i)?.[1].toUpperCase() || t.chatMdFile, row.read ? t.chatMdFileRead : t.chatMdFileMention]
-    : web ? [web.host, web.publishedDate] : [t.chatMdLibrary, kb?.page && t.chatMdPage.replace('{n}', String(kb.page)), kb?.headingPath]
+    : web ? [web.host, sourceDate(web.publishedDate, lang)] : [t.chatMdLibrary, kb?.page && t.chatMdPage.replace('{n}', String(kb.page)), kb?.headingPath]
 
   const content = (
     <>
@@ -60,10 +63,12 @@ function SourceItem({ row, number, conversationId }: {
     </>
   )
   return row.kind === 'citation' ? <CitationSource hit={row.hit}>{content}</CitationSource> : (
-    <button type="button" className="kv-citation-row" title={row.target.path}
-      onClick={() => openLocalTarget(row.target, row.href, conversationId, t.chatMsgOpenLinkFailed)}>
-      {content}
-    </button>
+    <FilePreview file={row.target}>
+      <button type="button" className="kv-citation-row"
+        onClick={() => openLocalTarget(row.target, row.href, conversationId, t.chatMsgOpenLinkFailed)}>
+        {content}
+      </button>
+    </FilePreview>
   )
 }
 

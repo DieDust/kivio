@@ -105,6 +105,7 @@ import { ToolCallErrorBoundary } from './ToolCallErrorBoundary'
 import type { AgentPlanState, ChatMessage, ChatMessageSegment, ChatToolArtifact, ModelRef, ToolCallRecord } from './types'
 import { ExternalSubagentRuntimeContext, normalizeStoppedExternalSubagent } from './subagents/externalSubagentMember'
 import { asyncReplyDisplayText } from './asyncQuestionReply'
+import { FilePreview } from './markdown/SourcePreview'
 import { CitationList } from './markdown/CitationList'
 import { answerSources } from './markdown/sourceRows'
 import { buildCitationMap, citationMapsEqual, type CitationKey, type CitationView } from './citations'
@@ -2150,19 +2151,19 @@ function renderUserTextEntities(
       start: match.start,
       end: match.end,
       node: (
-        <button
-          key={`file-${idx}-${match.start}`}
-          type="button"
-          className="chat-inline-entity"
-          data-entity-kind="file"
-          data-file-mention={match.file.path}
-          title={match.file.path}
-          onClick={() => openUserInlineFile(match.file, conversationId, openLinkFailedPrefix)}
-        >
-          <FileIcon name={match.file.name} folder={match.file.folder} size="1em" className="inline-block" />
-          {'\u2060'}
-          <span>{match.file.displayName}</span>
-        </button>
+        <FilePreview key={`file-${idx}-${match.start}`} file={match.file}>
+          <button
+            type="button"
+            className="chat-inline-entity"
+            data-entity-kind="file"
+            data-file-mention={match.file.path}
+            onClick={() => openUserInlineFile(match.file, conversationId, openLinkFailedPrefix)}
+          >
+            <FileIcon name={match.file.name} folder={match.file.folder} size="1em" className="inline-block" />
+            {'\u2060'}
+            <span>{match.file.displayName}</span>
+          </button>
+        </FilePreview>
       ),
     })
   }

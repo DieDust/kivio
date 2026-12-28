@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import { ensureLocale, LangContext } from '../components/i18n'
 import { ChatMarkdown } from './ChatMarkdown'
 import { buildCitationMap, type CitationView } from './citations'
 
@@ -80,6 +81,39 @@ describe('ChatMarkdown citation popover', () => {
 
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog', { name: '来源 4' })).not.toBeInTheDocument()
+  })
+
+  it('formats source metadata for each language and removes only presentation markup', async () => {
+    const hit = {
+      kind: 'web' as const, n: 4, title: 'FO4Check_Previsbines Script Guide', url: 'https://example.com/mod',
+      host: 'example.com', publishedDate: '2023-03-25T23:37:00-07:00', snippet: '**See [the guide](https://example.com).**',
+    }
+    const markdown = <ChatMarkdown content="Example[4]" citations={new Map([[4, hit]])} />
+    const view = render(markdown)
+    fireEvent.click(screen.getByRole('button', { name: '来源 4' }))
+    const preview = screen.getByRole('dialog')
+    expect(preview).toHaveTextContent('FO4Check_Previsbines Script Guide')
+    expect(preview).toHaveTextContent('example.com · 2023年3月25日')
+    expect(preview).toHaveTextContent('See the guide.')
+    expect(preview).not.toHaveTextContent(/23:37|\*\*|https:/)
+    expect(preview.querySelector('[title], .kv-source-number')).toBeNull()
+    await act(async () => { await ensureLocale('en') })
+    view.rerender(<LangContext.Provider value="en">{markdown}</LangContext.Provider>)
+    fireEvent.click(screen.getByRole('button', { name: 'Source 4' }))
+    expect(screen.getByRole('dialog')).toHaveTextContent('Mar 25, 2023')
+  })
+
+  it('offers one compact preview for inline filenames, without a native title or invented path', () => {
+    render(<ChatMarkdown content="See `loadorder.txt`." />)
+    const file = screen.getByRole('button', { name: /loadorder.txt/ })
+    expect(file).not.toHaveAttribute('title')
+    act(() => file.focus())
+    const preview = screen.getByRole('dialog', { name: 'loadorder.txt' })
+    expect(preview).toHaveClass('kv-citation-preview')
+    expect(preview).toHaveTextContent('本地文件 · TXT')
+    expect(preview.querySelector('.kv-preview-path')).toBeNull()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('keeps [kb:...] and [n] citations hoisted from code_exec clickable', () => {

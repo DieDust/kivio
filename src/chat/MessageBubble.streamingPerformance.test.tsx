@@ -188,7 +188,12 @@ describe('live message Markdown render boundary', () => {
       .toEqual(Array.from({ length: 16 }, (_, i) => String(i + 1)))
     expect(lines[15]).toHaveTextContent('config.json')
     expect(lines[15]).toHaveTextContent('正文提及')
-    expect(list.querySelector('img')).toBeNull()
+    expect(list.querySelector('img, [title]')).toBeNull()
+    const file = within(lines[15]).getByRole('button')
+    act(() => file.focus())
+    expect(screen.getByRole('dialog')).toHaveTextContent('config.json')
+    act(() => file.blur())
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('uses the singular source label for a linked page and groups the final links in one place', () => {

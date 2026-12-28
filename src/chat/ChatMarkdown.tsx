@@ -25,6 +25,7 @@ import { artifactDataUrl, isImageArtifact } from './artifacts'
 import { artifactReferenceId } from './artifactReferences'
 import { artifactId } from './artifactPresentation'
 import { ArtifactFileChip } from './GeneratedFileArtifacts'
+import { FilePreview } from './markdown/SourcePreview'
 import { FileKindIcon } from './fileChip'
 import { useFileLocationMenu } from './useFileLocationMenu'
 import { FileIcon } from '../components/FileIcon'
@@ -1351,6 +1352,8 @@ const markdownComponents = {
   a: ({ href, children }) => <LinkAnchor href={typeof href === 'string' ? href : ''}>{children}</LinkAnchor>,
 } as Components
 
+const LocalLinkContext = createContext(false)
+
 function LinkAnchor({
   href,
   children,
@@ -1381,8 +1384,7 @@ function LinkAnchor({
     if (!localTarget) return
     openLocalTarget(localTarget, cleanedHref, conversationId, t.chatMsgOpenLinkFailed)
   }
-  return (
-    <>
+  const link = (
     <a
       // 不能加 target="_blank"：WRY 的 new-window 处理在 WKWebView 委托层，
       // JS preventDefault 拦不住，会和下面的 openExternal 各开一个网页（双开）。
@@ -1419,11 +1421,10 @@ function LinkAnchor({
     >
       {isWeb && <SiteIcon url={cleanedHref} />}
       {localTarget && <FileKindIcon name={localTarget.name} folder={localTarget.folder} />}
-      {children}
+      {localTarget ? <LocalLinkContext.Provider value>{children}</LocalLinkContext.Provider> : children}
     </a>
-    {menu}
-    </>
   )
+  return localTarget ? <><FilePreview file={localTarget}>{link}</FilePreview>{menu}</> : link
 }
 
 function artifactPathKey(name: string): string {
@@ -1653,19 +1654,20 @@ function InlineFileEntity({ file, conversationId }: { file: ParsedInlineFileRef;
   )
   return (
     <>
-      <button
-        type="button"
-        className="chat-inline-entity"
-        data-entity-kind="file"
-        data-file-mention={file.path}
-        title={file.path}
-        onContextMenu={onContextMenu}
-        onClick={() => openMarkdownInlineFile(file, conversationId, t.chatMsgOpenLinkFailed)}
-      >
-        <FileIcon name={file.name} folder={file.folder} size="1em" className="inline-block" />
-        {'\u2060'}
-        <span>{file.displayName}</span>
-      </button>
+      <FilePreview file={file}>
+        <button
+          type="button"
+          className="chat-inline-entity"
+          data-entity-kind="file"
+          data-file-mention={file.path}
+          onContextMenu={onContextMenu}
+          onClick={() => openMarkdownInlineFile(file, conversationId, t.chatMsgOpenLinkFailed)}
+        >
+          <FileIcon name={file.name} folder={file.folder} size="1em" className="inline-block" />
+          {'\u2060'}
+          <span>{file.displayName}</span>
+        </button>
+      </FilePreview>
       {menu}
     </>
   )
@@ -1743,6 +1745,9 @@ function MarkdownAtInlineCode({
 
 function MarkdownInlineCode(props: AstElementProps<'code'>) {
   const context = useContext(MarkdownReferencesContext)
+  // A backtick-formatted link label must not become a second, nested file action.
+  const insideFileLink = useContext(LocalLinkContext)
+  if (insideFileLink) return <>{props.children}</>
   const raw = codeChildrenToString(props.children)
   if (props.className?.includes('language-') || raw.includes('\n')) {
     return <PlainInlineCode {...props} />

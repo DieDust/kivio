@@ -1,8 +1,9 @@
 /** Transform prose while preserving matching code spans and fenced code, including unfinished fences. */
-function outsideCode(content: string, transform: (text: string) => string): string {
+function outsideCode(content: string, transform: (text: string, followsLinkLabel: boolean) => string): string {
   const tokens = /^ {0,3}(`{3,}|~{3,})[^\n]*(?:\n|$)|(`+)/gm
   let output = ''
   let start = 0
+  let followsLinkLabel = false
   for (let token = tokens.exec(content); token; token = tokens.exec(content)) {
     const fence = token[1]
     const marker = fence ?? token[2]
@@ -13,11 +14,13 @@ function outsideCode(content: string, transform: (text: string) => string): stri
     const close = closer.exec(content)
     if (!close && !fence) continue
     const end = close ? closer.lastIndex : content.length
-    output += transform(content.slice(start, token.index)) + content.slice(token.index, end)
+    output += transform(content.slice(start, token.index), followsLinkLabel) + content.slice(token.index, end)
+    // In [`file.txt`](path#L42), the next prose segment starts at "](".
+    followsLinkLabel = !fence && content[token.index - 1] === '['
     start = end
     tokens.lastIndex = end
   }
-  return output + transform(content.slice(start))
+  return output + transform(content.slice(start), followsLinkLabel)
 }
 
 /** GFM 表格的分隔行（`| --- |`、`| :-: |`）。remark-gfm 见不到它就不认表格。 */
@@ -147,8 +150,9 @@ export const ROOT_FILE_LINE_RE = /^[a-z][\w+.-]*\.[a-z0-9]+:\d+(?:[:-]\d+)?$/i
  * by the other Markdown repairs.
  */
 export function preserveLocalMarkdownLinks(content: string): string {
-  return outsideCode(content, (text) =>
-    text.replace(/(!?\[[^\]]*\]\()(?:<([^<>\n]+)>|([^\s)]+))(\))/g, (match, prefix: string, angled: string | undefined, bare: string, suffix: string) => {
+  return outsideCode(content, (text, followsLinkLabel) =>
+    text.replace(/((?:!?\[[^\]]*|^)\]\()(?:<([^<>\n]+)>|([^\s)]+))(\))/g, (match, prefix: string, angled: string | undefined, bare: string, suffix: string) => {
+      if (prefix === '](' && !followsLinkLabel) return match
       const destination = angled ?? bare
       const normalized = stripAsciiControlChars(safeDecodeForSchemeCheck(destination)).trim()
       if (!normalized) {
