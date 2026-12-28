@@ -102,7 +102,7 @@ describe('SettingsShell session center language slot', () => {
       <SettingsShell variant="embedded" initialTab="about" onClose={vi.fn()} onSettingsChange={vi.fn()} renderReleaseNotes={() => null} />,
     )
     const search = await screen.findByRole('combobox', { name: '搜索设置' })
-    for (const query of ['皮肤', '换肤', '皮夫', 'PI FU', 'skin']) {
+    for (const query of ['皮肤', '换肤', '皮夫', 'PI FU', 'skin', 'Change theme', 'theem']) {
       await user.clear(search)
       await user.type(search, query)
       expect(screen.getAllByRole('option').map(row => row.textContent)).toEqual(['主题库主题', '外观主题'])
@@ -222,6 +222,14 @@ describe('SettingsShell session center language slot', () => {
     expect(screen.getAllByRole('option').map(row => row.textContent)).toEqual([
       expect.stringMatching(/^UI font/), expect.stringMatching(/^Code font/), expect.stringMatching(/^UI size/),
     ])
+    for (const term of ['skin', 'Change theme', 'theem', '皮肤']) {
+      await user.clear(search)
+      await user.type(search, term)
+      expect(screen.getAllByRole('option').map(row => row.textContent)).toEqual(['Theme libraryThemes', 'AppearanceThemes'])
+    }
+    await user.clear(search)
+    await user.type(search, '界面字号')
+    expect(screen.getAllByRole('option')[0]).toHaveTextContent('UI size')
     await user.keyboard('{Escape}')
     expect(canonical.settings.settingsLanguage).toBe('zh')
     await user.keyboard('{Escape}')

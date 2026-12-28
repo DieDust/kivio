@@ -108,17 +108,23 @@ export interface SettingsHit { tab: SearchTab; id?: SettingId; label: string }
 
 const tabTerms: Partial<Record<SettingsTab, string>> = {
   general: '通用 基础 general',
-  hotkeys: '快捷键 热键 shortcut hotkey',
-  providers: '供应商 服务商 API Key 密钥 模型配置 provider',
-  themes: '主题 外观 theme',
-  webSearch: '联网搜索 搜索引擎 web search Tavily Exa',
-  externalAgents: '外部代理 CLI Claude Codex Gemini Pi',
-  im: '消息渠道 飞书 微信 Telegram Slack IM',
-  remote: '远程访问 配对 手机直连 Kivio Link remote',
+  hotkeys: '快捷键 热键 shortcuts hotkeys',
+  mixer: '默认模型 default models',
+  memory: '记忆 memory',
+  assistants: '助手 assistants',
+  translate: '翻译 translation',
+  backup: '备份与同步 backup & sync restore',
+  about: '关于 about',
+  providers: '供应商 服务商 API Key 密钥 模型配置 providers',
+  themes: '主题 外观 themes',
+  webSearch: '网络搜索 联网搜索 搜索引擎 web search Tavily Exa',
+  externalAgents: '本地 CLI 管理 外部代理 local CLI management Claude Codex Gemini Pi',
+  im: '消息渠道 飞书 微信 Telegram Slack IM channels',
+  remote: '远程访问 配对 手机直连 Kivio Link remote access pairing',
   hooks: '钩子 工作流 hooks',
   computerControl: '电脑操控 浏览器控制 computer control',
-  usage: '统计 用量 额度 成本 token usage',
-  sessions: '对话库 历史记录 sessions',
+  usage: '使用统计 用量 额度 成本 token usage',
+  sessions: '对话库 历史记录 library sessions chat history',
 }
 
 // Restrict corrections to whole queries. One-character fuzzy matching is too broad
@@ -127,7 +133,7 @@ const queryAliases = new Map<string, string>([
   ['皮夫', '皮肤'], ['皮付', '皮肤'], ['皮膚', '皮肤'], ['pifu', '皮肤'],
   ['换肤', '皮肤'], ['换皮', '皮肤'], ['换皮肤', '皮肤'], ['换主题', '皮肤'],
   ['主题皮肤', '皮肤'], ['皮肤主题', '皮肤'], ['主题包', '皮肤'], ['主题颜色', '配色'],
-  ['主体', '主题'], ['主提', '主题'], ['zhuti', '主题'], ['theem', 'theme'],
+  ['主体', '主题'], ['主提', '主题'], ['zhuti', '主题'], ['theem', 'skin'],
   ['外关', '外观'], ['waiguan', '外观'], ['黑暗模式', '深色'], ['夜间模式', '深色'],
   ['深色模式', '深色'], ['浅色模式', '浅色'], ['白天模式', '浅色'],
   ['字提', '字体'], ['字休', '字体'], ['子体', '字体'], ['字體', '字体'],
@@ -137,24 +143,43 @@ const queryAliases = new Map<string, string>([
   ['连网', '联网搜索'], ['上网搜索', '联网搜索'], ['网络代里', '网络代理'],
   ['备分', '备份'], ['云同步', '云端备份'], ['缓存清理', '清理缓存'],
   ['截屏翻译', '截图翻译'], ['扣的模式', 'codemode'], ['code模式', 'codemode'],
+  ['skins', 'skin'], ['changeskin', 'skin'], ['changetheme', 'skin'], ['switchtheme', 'skin'],
+  ['themepicker', 'skin'], ['thme', 'skin'], ['theeme', 'skin'], ['thems', 'skin'],
+  ['personalise', 'skin'], ['personalize', 'skin'], ['colorscheme', 'skin'], ['colourscheme', 'skin'],
+  ['apperance', 'appearance'], ['appearence', 'appearance'], ['apearance', 'appearance'],
+  ['darkmode', 'dark'], ['nightmode', 'dark'], ['lightmode', 'light'], ['colour', 'color'],
+  ['fnot', 'font'], ['fotn', 'font'], ['fonts', 'font'], ['textsize', 'fontsize'],
+  ['shortuct', 'shortcut'], ['hotkeyes', 'hotkeys'], ['keybindings', 'hotkeys'],
+  ['apikeys', 'apikey'], ['proivder', 'providers'], ['provdier', 'providers'],
+  ['notificaitons', 'notification'], ['clearcache', '清理缓存'], ['backups', 'backup'],
 ])
 
 function normalize(text: string) {
   return text.normalize('NFKC').toLowerCase().replace(/[\s_“”「」-]+/g, '')
 }
 
-export function searchSettings(query: string, tabs: SearchTab[], t: I18n, lang: Lang, scope: SearchScope) {
+export function searchSettings(query: string, tabs: SearchTab[], t: I18n, lang: Lang, scope: SearchScope, other?: I18n) {
   const term = normalize(query)
   if (!term) return []
   const alternative = queryAliases.get(term)
   const rows = settingsRows(t, lang, scope)
+  const translated = new Map(other
+    ? settingsRows(other, lang === 'zh' ? 'en' : 'zh', scope).map(row => [row[1], normalize(row[2])] as const)
+    : [])
   const hits: (SettingsHit & { score: number })[] = []
   function add(tab: SearchTab, id: SettingId | undefined, label: string, aliases: string) {
     const title = normalize(label)
+    const altTitle = id ? translated.get(id) : undefined
     const terms = normalize(aliases)
-    const rank = (value: string) => title === value ? 5 : title.startsWith(value) ? 4 : title.includes(value) ? 3
-      : terms.includes(value) ? 2 : id && normalize(tab.label + label).includes(value) ? 1 : 0
-    const score = rank(term) * 6 || (alternative ? rank(alternative) : 0)
+    const rank = (value: string) => {
+      if (title === value || altTitle === value) return 5
+      if (title.startsWith(value) || altTitle?.startsWith(value)) return 4
+      if (title.includes(value) || altTitle?.includes(value)) return 3
+      if (terms.includes(value)) return 2
+      return id && normalize(tab.label + label).includes(value) ? 1 : 0
+    }
+    const direct = rank(term)
+    const score = direct ? 5 + direct : alternative ? rank(alternative) : 0
     if (score) hits.push({ tab, id, label, score })
   }
   for (const tab of tabs) {

@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } f
 import { createPortal } from 'react-dom'
 import { CaseSensitive, CodeXml, Search, Type } from 'lucide-react'
 import { IconButton } from '../components/Button'
-import type { I18n, Lang } from '../components/i18n'
+import { useLocale, type I18n, type Lang } from '../components/i18n'
 import { SearchInput } from './components'
 import { useSelectMenuOpen, useSelectMenuRect } from './useSelectMenu'
 import { searchSettings, type SearchScope, type SearchTab, type SettingsHit } from './settingsSearchIndex'
@@ -32,7 +32,10 @@ export function SettingsSearch({ tabs, t, lang, scope, onPick }: {
   const menu = useRef<HTMLDivElement>(null)
   const label = lang === 'zh' ? '搜索设置' : 'Search settings'
   const visible = open && !!query.trim()
-  const hits = visible ? searchSettings(query, tabs, t, lang, scope) : []
+  // Keep the English dictionary lazy in Chinese sessions until a Latin query needs it.
+  const lookupEnglish = visible && lang === 'zh' && /[a-z]/i.test(query.normalize('NFKC'))
+  const other = useLocale(lookupEnglish ? 'en' : 'zh')
+  const hits = visible ? searchSettings(query, tabs, t, lang, scope, other === t ? undefined : other) : []
   const selected = Math.min(index, hits.length - 1)
   const { menuRect, updateMenuRect } = useSelectMenuRect(visible, query, hits.length, root, 180)
   useSelectMenuOpen(visible, setOpen, root, menu, updateMenuRect, input)
