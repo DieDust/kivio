@@ -106,6 +106,32 @@ export type SettingId = ReturnType<typeof settingsRows>[number][1]
 export interface SearchTab { id: SettingsTab; label: string; icon: JSXElementConstructor<{ size: number; strokeWidth: number }> }
 export interface SettingsHit { tab: SearchTab; id?: SettingId; label: string }
 
+export function settingsTabNames(t: I18n, lang: Lang): Record<SettingsTab, string> {
+  const zh = lang === 'zh'
+  return {
+    general: t.tabGeneral,
+    themes: zh ? '主题' : 'Themes',
+    hotkeys: t.tabHotkeys,
+    providers: zh ? '供应商' : 'Providers',
+    mixer: t.tabMixer,
+    chat: t.tabChatClient,
+    externalAgents: t.tabExternalAgents,
+    im: t.chatNavIm,
+    remote: zh ? '远程访问' : 'Remote Access',
+    memory: t.tabMemory,
+    webSearch: t.tabWebSearch,
+    computerControl: zh ? '电脑操控' : 'Computer control',
+    hooks: t.tabHooks,
+    assistants: t.chatNavAssistants,
+    sessions: t.tabSessions,
+    usage: zh ? '使用统计' : 'Usage',
+    backup: zh ? '备份与同步' : 'Backup & sync',
+    translate: t.tabTranslation,
+    lens: t.lensTabLabel,
+    about: zh ? '关于' : 'About',
+  }
+}
+
 const tabTerms: Partial<Record<SettingsTab, string>> = {
   general: '通用 基础 general',
   hotkeys: '快捷键 热键 shortcuts hotkeys',
@@ -163,13 +189,15 @@ export function searchSettings(query: string, tabs: SearchTab[], t: I18n, lang: 
   if (!term) return []
   const alternative = queryAliases.get(term)
   const rows = settingsRows(t, lang, scope)
+  const otherLang = lang === 'zh' ? 'en' : 'zh'
+  const otherTabs = other && settingsTabNames(other, otherLang)
   const translated = new Map(other
-    ? settingsRows(other, lang === 'zh' ? 'en' : 'zh', scope).map(row => [row[1], normalize(row[2])] as const)
+    ? settingsRows(other, otherLang, scope).map(row => [row[1], normalize(row[2])] as const)
     : [])
   const hits: (SettingsHit & { score: number })[] = []
   function add(tab: SearchTab, id: SettingId | undefined, label: string, aliases: string) {
     const title = normalize(label)
-    const altTitle = id ? translated.get(id) : undefined
+    const altTitle = id ? translated.get(id) : otherTabs && normalize(otherTabs[tab.id])
     const terms = normalize(aliases)
     const rank = (value: string) => {
       if (title === value || altTitle === value) return 5

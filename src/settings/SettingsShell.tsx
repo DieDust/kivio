@@ -121,7 +121,7 @@ const KivioLinkEnvironmentsSection = lazy(() =>
 )
 
 import { SettingsSearch, SettingsSearchTarget } from './SettingsSearch'
-import type { SettingsHit } from './settingsSearchIndex'
+import { settingsTabNames, type SettingsHit } from './settingsSearchIndex'
 import type { SettingsTab } from './public/tabs'
 
 type SettingsData = SettingsType
@@ -939,61 +939,62 @@ export const SettingsShell = forwardRef<SettingsShellHandle, SettingsShellProps>
     ...(!isLocalAdmin ? (['backup'] as const) : []),
   ])
   // 分组只决定导航里的排列；标签页 id 与各页内容不变。
+  const tabNames = settingsTabNames(t, lang)
   const allNavGroups = [
     {
       id: 'app',
       label: zh ? '通用' : 'General',
       items: [
-        { id: 'general' as const, label: t.tabGeneral, icon: Settings },
-        { id: 'themes' as const, label: zh ? '主题' : 'Themes', icon: SwatchBook },
-        { id: 'hotkeys' as const, label: t.tabHotkeys, icon: Command },
+        { id: 'general' as const, label: tabNames.general, icon: Settings },
+        { id: 'themes' as const, label: tabNames.themes, icon: SwatchBook },
+        { id: 'hotkeys' as const, label: tabNames.hotkeys, icon: Command },
       ],
     },
     {
       id: 'models',
       label: zh ? '模型' : 'Models',
       items: [
-        { id: 'providers' as const, label: zh ? '供应商' : 'Providers', icon: Server },
-        { id: 'mixer' as const, label: t.tabMixer, icon: Box },
+        { id: 'providers' as const, label: tabNames.providers, icon: Server },
+        { id: 'mixer' as const, label: tabNames.mixer, icon: Box },
       ],
     },
     {
       id: 'agent',
       label: 'Agent',
       items: [
-        { id: 'chat' as const, label: t.tabChatClient, icon: KivioMarkIcon },
-        { id: 'externalAgents' as const, label: t.tabExternalAgents, icon: SquareTerminal },
-        { id: 'im' as const, label: t.chatNavIm, icon: MessagesSquare },
-        { id: 'remote' as const, label: zh ? '远程访问' : 'Remote Access', icon: MonitorSmartphone },
-        { id: 'memory' as const, label: t.tabMemory, icon: Layers },
-        { id: 'webSearch' as const, label: t.tabWebSearch, icon: Search },
-        { id: 'computerControl' as const, label: zh ? '电脑操控' : 'Computer control', icon: ComputerIcon },
-        { id: 'hooks' as const, label: t.tabHooks, icon: Workflow },
-        { id: 'assistants' as const, label: t.chatNavAssistants, icon: AgentIcon },
+        { id: 'chat' as const, label: tabNames.chat, icon: KivioMarkIcon },
+        { id: 'externalAgents' as const, label: tabNames.externalAgents, icon: SquareTerminal },
+        { id: 'im' as const, label: tabNames.im, icon: MessagesSquare },
+        { id: 'remote' as const, label: tabNames.remote, icon: MonitorSmartphone },
+        { id: 'memory' as const, label: tabNames.memory, icon: Layers },
+        { id: 'webSearch' as const, label: tabNames.webSearch, icon: Search },
+        { id: 'computerControl' as const, label: tabNames.computerControl, icon: ComputerIcon },
+        { id: 'hooks' as const, label: tabNames.hooks, icon: Workflow },
+        { id: 'assistants' as const, label: tabNames.assistants, icon: AgentIcon },
       ],
     },
     {
       id: 'data',
       label: zh ? '数据' : 'Data',
       items: [
-        { id: 'sessions' as const, label: t.tabSessions, icon: LibraryBig },
-        { id: 'usage' as const, label: zh ? '使用统计' : 'Usage', icon: ChartColumn },
-        { id: 'backup' as const, label: zh ? '备份与同步' : 'Backup & sync', icon: CloudUpload },
+        { id: 'sessions' as const, label: tabNames.sessions, icon: LibraryBig },
+        { id: 'usage' as const, label: tabNames.usage, icon: ChartColumn },
+        { id: 'backup' as const, label: tabNames.backup, icon: CloudUpload },
       ],
     },
     {
       id: 'screen',
       label: zh ? '屏幕工具' : 'Screen tools',
       items: [
-        { id: 'translate' as const, label: t.tabTranslation, icon: Languages },
-        { id: 'lens' as const, label: t.lensTabLabel, icon: ScanEye },
+        { id: 'translate' as const, label: tabNames.translate, icon: Languages },
+        { id: 'lens' as const, label: tabNames.lens, icon: ScanEye },
       ],
     },
     {
       id: 'about',
       label: '',
       items: [
-        { id: 'about' as const, label: zh ? '关于' : 'About', icon: Info },
+        { id: 'about' as const, label: tabNames.about, icon: Info },
       ],
     },
   ]
