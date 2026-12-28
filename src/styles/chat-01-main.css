@@ -2885,11 +2885,11 @@ html[data-focus-source="keyboard"] .kv-context-trigger:focus-visible {
 }
 
 .chat-route-from-settings {
-  --chat-route-offset: -24px;
+  --chat-route-offset: -16px;
 }
 
 @keyframes chat-route-slide {
-  from { opacity: 0.45; transform: translateX(var(--chat-route-offset, 24px)); }
+  from { opacity: 0.6; transform: translateX(var(--chat-route-offset, 16px)); }
   to { opacity: 1; transform: none; }
 }
 .chat-route-from-settings > .chat-motion-pane-in,

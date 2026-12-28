@@ -586,7 +586,7 @@ function WorkspaceActionsPanel({
         <div
           ref={panelRef}
           {...{ [PANEL_SCOPE_ATTR]: '' }}
-          className={`kv-menu custom-scrollbar fixed z-40 overflow-y-auto overscroll-contain !rounded-2xl !p-0 ${panelMotion}`}
+          className={`kv-menu custom-scrollbar fixed z-40 overflow-y-auto overscroll-contain !p-0 ${panelMotion}`}
           style={{
             top: place.top,
             right: place.right,
