@@ -204,6 +204,17 @@ html[data-focus-source="keyboard"] .kv-select:focus-visible,
   background: color-mix(in srgb, var(--text) 6%, transparent);
 }
 
+.kv-select-menu.search-results .kv-select-option {
+  height: 32px;
+  gap: 8px;
+  font-size: var(--kv-text-body);
+  border-radius: var(--kv-sidebar-radius, 8px);
+}
+
+.kv-select-menu.search-results .kv-select-option[aria-selected="true"] {
+  background: var(--theme-surface-active);
+}
+
 .kv-select-menu.sm .kv-select-option {
   height: 24px;
   padding: 0 6px;

@@ -1,11 +1,19 @@
 import { useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowDownRight, Search } from 'lucide-react'
+import { CaseSensitive, CodeXml, Search, Type } from 'lucide-react'
 import { IconButton } from '../components/Button'
 import type { I18n, Lang } from '../components/i18n'
 import { SearchInput } from './components'
 import { useSelectMenuOpen, useSelectMenuRect } from './useSelectMenu'
 import { searchSettings, type SearchScope, type SearchTab, type SettingsHit } from './settingsSearchIndex'
+
+function ResultLabel({ label, query }: { label: string; query: string }) {
+  const term = query.trim()
+  const start = label.toLowerCase().indexOf(term.toLowerCase())
+  if (start < 0) return label
+  const end = start + term.length
+  return <>{label.slice(0, start)}<span className="font-medium text-accent">{label.slice(start, end)}</span>{label.slice(end)}</>
+}
 
 export function SettingsSearch({ tabs, t, lang, scope, onPick }: {
   tabs: SearchTab[]
@@ -26,7 +34,7 @@ export function SettingsSearch({ tabs, t, lang, scope, onPick }: {
   const visible = open && !!query.trim()
   const hits = visible ? searchSettings(query, tabs, t, lang, scope) : []
   const selected = Math.min(index, hits.length - 1)
-  const { menuRect, updateMenuRect } = useSelectMenuRect(visible, query, hits.length, root, 304)
+  const { menuRect, updateMenuRect } = useSelectMenuRect(visible, query, hits.length, root, 180)
   useSelectMenuOpen(visible, setOpen, root, menu, updateMenuRect, input)
 
   useLayoutEffect(() => {
@@ -104,7 +112,7 @@ export function SettingsSearch({ tabs, t, lang, scope, onPick }: {
           id={listId}
           aria-label={label}
           data-own-escape=""
-          className="kv-select-menu chat-motion-popover fixed z-[1000] overflow-y-auto custom-scrollbar"
+          className="kv-select-menu search-results chat-motion-popover fixed z-[1000] overflow-y-auto custom-scrollbar"
           style={menuRect}
           onMouseDown={event => event.preventDefault()}
         >
@@ -113,23 +121,29 @@ export function SettingsSearch({ tabs, t, lang, scope, onPick }: {
               {lang === 'zh' ? '没有匹配的设置' : 'No matching settings'}
             </div>
           )}
-          {hits.map((hit, i) => (
-            <button
-              key={hit.id ?? `page-${hit.tab.id}`}
-              type="button"
-              role="option"
-              id={`${listId}-${i}`}
-              aria-selected={i === selected}
-              tabIndex={-1}
-              className={`kv-select-option${i === selected ? ' is-active' : ''}`}
-              onMouseMove={() => setIndex(i)}
-              onClick={() => pick(hit)}
-            >
-              <ArrowDownRight size={13} className="kv-select-option-check" aria-hidden />
-              <span className="min-w-0 flex-1 truncate">{hit.label}</span>
-              {hit.id && <span className="text-[var(--text-muted)]">{hit.tab.label}</span>}
-            </button>
-          ))}
+          {hits.map((hit, i) => {
+            const Icon = hit.id === 'uiFont' ? Type : hit.id === 'codeFont' ? CodeXml
+              : hit.id === 'uiSize' ? CaseSensitive : hit.tab.icon
+            return (
+              <button
+                key={hit.id ?? `page-${hit.tab.id}`}
+                type="button"
+                role="option"
+                id={`${listId}-${i}`}
+                aria-label={hit.id ? `${hit.label} ${hit.tab.label}` : hit.label}
+                aria-selected={i === selected}
+                title={hit.label}
+                tabIndex={-1}
+                className={`kv-select-option${i === selected ? ' is-active' : ''}`}
+                onMouseMove={() => setIndex(i)}
+                onClick={() => pick(hit)}
+              >
+                <span className="shrink-0 text-neutral-500" aria-hidden><Icon size={15} strokeWidth={1.75} /></span>
+                <span className="min-w-0 flex-1 truncate"><ResultLabel label={hit.label} query={query} /></span>
+                {hit.id && <span className="max-w-[38%] truncate text-[11px] font-normal text-neutral-400">{hit.tab.label}</span>}
+              </button>
+            )
+          })}
         </div>,
         document.body,
       )}

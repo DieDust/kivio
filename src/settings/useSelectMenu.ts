@@ -102,7 +102,7 @@ export function useSelectMenuOpen(
       }
       updateMenuRect()
     }
-    const dialog = triggerRef.current?.closest('dialog[open]')
+    const movingParent = triggerRef.current?.closest('dialog[open], .is-settings-route > div')
 
     const popEscape = pushEscapeHandler(() => {
       setOpen(false)
@@ -111,13 +111,15 @@ export function useSelectMenuOpen(
     document.addEventListener('pointerdown', handlePointerDown)
     window.addEventListener('resize', handleLayoutChange)
     window.addEventListener('scroll', handleScroll, true)
-    dialog?.addEventListener('animationend', handleLayoutChange)
+    // A settings route can still be sliding in when the first keystroke arrives.
+    const onSettled = (event: Event) => { if (event.target === movingParent) updateMenuRect() }
+    movingParent?.addEventListener('animationend', onSettled)
     return () => {
       popEscape()
       document.removeEventListener('pointerdown', handlePointerDown)
       window.removeEventListener('resize', handleLayoutChange)
       window.removeEventListener('scroll', handleScroll, true)
-      dialog?.removeEventListener('animationend', handleLayoutChange)
+      movingParent?.removeEventListener('animationend', onSettled)
     }
   }, [open, setOpen, triggerRef, menuRef, updateMenuRect, returnFocusRef])
 }
