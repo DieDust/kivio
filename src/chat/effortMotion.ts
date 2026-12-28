@@ -9,16 +9,34 @@ export type WaterTarget = {
   release?: { from: number; at: number }
 }
 
-// Kivio Mobile's critically damped spring with zero initial velocity.
-// Measure from pointerup, so late frames and host replies cannot restart it.
-function displayedRatio(t: WaterTarget, now: number) {
-  const goal = bound(t.ratio)
-  if (!t.release || t.held || t.reduced) return goal
-  if (now <= t.release.at) return bound(t.release.from)
-  const x = 34 * (now - t.release.at) / 1000
-  const remaining = (t.release.from - goal) * (1 + x) * Math.exp(-x)
-  return Math.abs(remaining) < 0.00018 ? goal : bound(goal + remaining)
+// Approach with an underdamped spring, then absorb the first overshoot.
+// Elapsed time is measured from pointerup, independent of frame cadence.
+function releasePose(t: WaterTarget, now: number) {
+  const mark = bound(t.ratio)
+  if (!t.release || t.held || t.reduced) return { position: mark, squeeze: 0 }
+  const seconds = (now - t.release.at) / 1000
+  if (seconds <= 0) return { position: bound(t.release.from), squeeze: 0 }
+  const frequency = 24
+  const damping = 18
+  const peak = Math.PI / frequency
+  const settle = 0.16
+  if (seconds >= peak + settle) return { position: mark, squeeze: 0 }
+
+  const phase = frequency * seconds
+  const u = bound((seconds - peak) / settle)
+  const remaining = seconds < peak
+    ? Math.exp(-damping * seconds) * (Math.cos(phase) + damping / frequency * Math.sin(phase))
+    : -Math.exp(-damping * peak) * (1 - u * u * (3 - 2 * u))
+  const distance = t.release.from - mark
+  // The rail ends cannot overshoot. Transfer that part of the motion to
+  // the thumb, with a smaller deformation on an interior mark.
+  const weight = mark === 0 || mark === 1 ? 1.1 : 0.65
+  return {
+    position: bound(mark + distance * remaining),
+    squeeze: Math.max(0, -remaining) * weight * bound(Math.abs(distance) * 20),
+  }
 }
+
 export class EffortMotion {
   private heat = 0
   private scale = 0
@@ -39,7 +57,7 @@ export class EffortMotion {
   frame(t: WaterTarget, now: number) {
     const dt = this.lastTime === undefined ? 1 / 60 : bound((now - this.lastTime) / 1000, 0, 0.044)
     this.lastTime = now
-    const goal = displayedRatio(t, now)
+    const { position: goal, squeeze } = releasePose(t, now)
     const step = goal - this.last
     const moving = !!step || (t.held && !this.holding) || this.pulse !== t.burst
     if (this.pulse !== t.burst) {
@@ -74,6 +92,7 @@ export class EffortMotion {
     const blast = this.splash >= 1 ? 0 : Math.sin(this.splash * Math.PI * 2.6) * Math.exp(-this.splash * 4)
     return {
       ratio: goal,
+      squeeze,
       phase: this.elapsed,
       air: t.reduced ? 0 : 0.16 + 0.84 * this.room,
       force: this.heat,

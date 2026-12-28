@@ -78,6 +78,7 @@ export function EffortTrack({ ratio, mark, steps, held, automatic, knobRef }: Pr
   const w = Math.max(32, width / scale)
   const travel = w - 32
   const position = held ? ratio : frame.ratio
+  const squeeze = held ? 0 : frame.squeeze
   const at = 16 + travel * position
   const end = automatic ? w : Math.min(w, at + 16)
   const paint = (name: string) => 'url(#' + id + name + ')'
@@ -200,7 +201,7 @@ export function EffortTrack({ ratio, mark, steps, held, automatic, knobRef }: Pr
       </svg>
       {!automatic && <span ref={knobRef} className="kv-effort__knob" style={{
         left: `calc(${trackInset}px + (100% - ${trackInset * 2}px) * ${position})`,
-        transform: `translate(-50%, -50%) scale(${frame.scale + 0.04 * Math.abs(frame.force)}, ${frame.scale - 0.055 * Math.abs(frame.force)})`,
+        transform: `translate(-50%, -50%) scale(${frame.scale + 0.04 * Math.abs(frame.force) - squeeze}, ${frame.scale - 0.055 * Math.abs(frame.force) + squeeze})`,
       }} />}
     </span>
   )

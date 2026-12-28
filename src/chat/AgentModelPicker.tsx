@@ -763,7 +763,7 @@ function stepPosition(ratio: number): string {
 
 /**
  * 思考强度滑杆（一行）：左侧档位名，中间轨道按档位等距落点，右侧速度按钮（单档开关 / 多档按两下切 Ultrafast）；
- * 拖动时保留连续位置，标题记录最后到达的可用刻度。松手后向该档位平滑归位，动画不参与提交。
+ * 拖动时保留连续位置，标题记录最后进入吸附区的可用档位。松手后向该档位弹性归位，动画不参与提交。
  */
 function EffortSlider({
   steps,
@@ -865,10 +865,10 @@ function EffortSlider({
     if (!rect || !count) return null
     const usable = Math.max(1, rect.width - TRACK_INSET * 2)
     const position = count === 1 ? 1 : Math.min(1, Math.max(0, (clientX - offset - rect.left - TRACK_INSET) / usable))
-    // Cross the mark, not the midpoint. Allow one CSS pixel for fractional
-    // mark coordinates. A fast move may cross several enabled marks at once.
+    // The outer fifth of each interval belongs to the adjacent mark.
+    // Between capture zones keep the last hit, even after reversing.
     const target = position * (count - 1)
-    const tolerance = Math.min(0.1, (count - 1) / usable)
+    const captureRadius = 0.2 + Number.EPSILON * count // Include the exact boundary in both directions.
     let index = previous
     if (index < 0) {
       // A CLI default may have no explicit starting level.
@@ -877,11 +877,11 @@ function EffortSlider({
         if (!steps[i].disabled && (index < 0 || Math.abs(i - target) < Math.abs(index - target))) index = i
       }
     } else if (target > index) {
-      for (let i = index + 1; i <= target + tolerance && i < count; i++) {
+      for (let i = index + 1; i <= target + captureRadius && i < count; i++) {
         if (!steps[i].disabled) index = i
       }
     } else {
-      for (let i = index - 1; i >= target - tolerance && i >= 0; i--) {
+      for (let i = index - 1; i >= target - captureRadius && i >= 0; i--) {
         if (!steps[i].disabled) index = i
       }
     }

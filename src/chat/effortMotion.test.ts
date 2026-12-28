@@ -28,30 +28,41 @@ describe('effort track', () => {
       expect(motion.frame(released, t).ratio).toBe(0.94)
     }
   })
-  it.each([[0.86, 2 / 3], [0.39, 2 / 3], [0.27, 0], [0.8, 1]])(
-    'returns from %s to the displayed mark %s without crossing it',
+  it.each([[0.86, 2 / 3], [0.39, 2 / 3], [0.62, 2 / 3], [0.27, 0], [0.8, 1]])(
+    'springs once from %s toward %s, compressing at the rail ends',
     (from, mark) => {
       const motion = new EffortMotion(base)
       const target = { ...base, ratio: mark, release: { from, at: 120 } }
       expect(motion.frame({ ...base, held: true, ratio: from }, 105).ratio).toBe(from)
-      expect(motion.frame(target, 120).ratio).toBe(from)
-      let remaining = Math.abs(from - mark)
-      for (const ms of [8, 16, 32, 51, 90, 165, 209]) {
-        const position = motion.frame({ ...target }, 120 + ms).ratio
-        expect(position).toBeGreaterThan(Math.min(from, mark))
-        expect(position).toBeLessThan(Math.max(from, mark))
-        expect(Math.abs(position - mark)).toBeLessThan(remaining)
-        remaining = Math.abs(position - mark)
+      const sample = (ms: number) => motion.frame(target, 120 + ms)
+      expect(sample(0).ratio).toBe(from)
+      const direction = Math.sign(mark - from)
+      let previous = from
+      const peak = Math.PI * 1000 / 24
+      for (const ms of [8, 16, 32, 51, 90, 105, peak]) {
+        const frame = sample(ms)
+        expect((frame.ratio - previous) * direction).toBeGreaterThanOrEqual(0)
+        previous = frame.ratio
       }
-      expect(motion.frame(target, 440).ratio).toBe(mark)
-      expect(motion.frame(target, 1900).ratio).toBe(mark)
+      const rebound = sample(peak)
+      expect(rebound.squeeze).toBeGreaterThan(0)
+      if (mark === 0 || mark === 1) expect(rebound.ratio).toBe(mark)
+      else expect((rebound.ratio - mark) / (mark - from)).toBeCloseTo(0.0948, 3)
+      for (const ms of [140, 186, 225, 270, 300, 800]) {
+        const frame = sample(ms)
+        expect((frame.ratio - previous) * direction).toBeLessThanOrEqual(0)
+        expect((frame.ratio - mark) * direction).toBeGreaterThanOrEqual(0)
+        previous = frame.ratio
+      }
+      expect(previous).toBe(mark)
+      expect(sample(900).squeeze).toBe(0)
     },
   )
   it('interrupts a return immediately on re-grab or reduced motion and tolerates missed frames', () => {
     const motion = new EffortMotion(base)
     const returning = { ...base, ratio: 2 / 3, release: { from: 0.86, at: 0 } }
     const halfway = motion.frame(returning, 50).ratio
-    expect(halfway).toBeCloseTo(0.762, 2)
+    expect(halfway).toBeCloseTo(0.75, 2)
     expect(motion.frame({ ...returning, ratio: 0.79, held: true }, 60).ratio).toBe(0.79)
     expect(motion.frame({ ...returning, reduced: true }, 70).ratio).toBe(2 / 3)
     expect(new EffortMotion(base).frame(returning, 800).ratio).toBe(2 / 3)
