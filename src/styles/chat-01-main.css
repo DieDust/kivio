@@ -357,9 +357,10 @@ sup.kv-citation-marker {
   overscroll-behavior: contain;
   font-size: 12px;
   line-height: 1.55;
-  @media (prefers-reduced-motion: no-preference) {
-    animation: kv-preview-in 120ms var(--kv-ease-out);
-  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .kv-citation-preview { animation: kv-preview-in 120ms var(--kv-ease-out); }
 }
 
 @keyframes kv-preview-in {
