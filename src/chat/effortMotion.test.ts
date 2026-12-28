@@ -3,7 +3,7 @@ import { EffortMotion, EndImpact, crest, glints, liquidPath } from './effortMoti
 
 describe('effort track', () => {
   const base = { ratio: 0.4, held: false, burst: 0, reduced: false }
-  it('tracks the pointer exactly and lets the liquid settle without moving the released thumb', () => {
+  it('tracks the pointer exactly and keeps the thumb still when released on a mark', () => {
     const motion = new EffortMotion(base)
     motion.frame(base, 0)
     const next = { ...base, ratio: 0.753 }
@@ -27,6 +27,34 @@ describe('effort track', () => {
     for (const t of [11, 12, 40, 55, 65, 150, 240, 680, 3500]) {
       expect(motion.frame(released, t).ratio).toBe(0.94)
     }
+  })
+  it.each([[0.86, 2 / 3], [0.39, 2 / 3], [0.27, 0], [0.8, 1]])(
+    'returns from %s to the displayed mark %s without crossing it',
+    (from, mark) => {
+      const motion = new EffortMotion(base)
+      const target = { ...base, ratio: mark, release: { from, at: 120 } }
+      expect(motion.frame({ ...base, held: true, ratio: from }, 105).ratio).toBe(from)
+      expect(motion.frame(target, 120).ratio).toBe(from)
+      let remaining = Math.abs(from - mark)
+      for (const ms of [8, 16, 32, 51, 90, 165, 209]) {
+        const position = motion.frame({ ...target }, 120 + ms).ratio
+        expect(position).toBeGreaterThan(Math.min(from, mark))
+        expect(position).toBeLessThan(Math.max(from, mark))
+        expect(Math.abs(position - mark)).toBeLessThan(remaining)
+        remaining = Math.abs(position - mark)
+      }
+      expect(motion.frame(target, 440).ratio).toBe(mark)
+      expect(motion.frame(target, 1900).ratio).toBe(mark)
+    },
+  )
+  it('interrupts a return immediately on re-grab or reduced motion and tolerates missed frames', () => {
+    const motion = new EffortMotion(base)
+    const returning = { ...base, ratio: 2 / 3, release: { from: 0.86, at: 0 } }
+    const halfway = motion.frame(returning, 50).ratio
+    expect(halfway).toBeCloseTo(0.762, 2)
+    expect(motion.frame({ ...returning, ratio: 0.79, held: true }, 60).ratio).toBe(0.79)
+    expect(motion.frame({ ...returning, reduced: true }, 70).ratio).toBe(2 / 3)
+    expect(new EffortMotion(base).frame(returning, 800).ratio).toBe(2 / 3)
   })
   it('fires once per approach, then re-arms only after retreat and cooldown', () => {
     const impact = new EndImpact(false)

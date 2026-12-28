@@ -763,7 +763,7 @@ function stepPosition(ratio: number): string {
 
 /**
  * 思考强度滑杆（一行）：左侧档位名，中间轨道按档位等距落点，右侧速度按钮（单档开关 / 多档按两下切 Ultrafast）；
- * 拖动时保留连续位置，标题记录最后到达的可用刻度。仅松手提交档位，重开时按实际选择显示。
+ * 拖动时保留连续位置，标题记录最后到达的可用刻度。松手后向该档位平滑归位，动画不参与提交。
  */
 function EffortSlider({
   steps,
@@ -857,7 +857,8 @@ function EffortSlider({
   const preview = drag ?? landing
   const shownIndex = preview?.index ?? valueIndex
   const shownTitle = preview ? steps[preview.index].label : title
-  const ratio = preview?.ratio ?? (shownIndex >= 0 ? stepRatio(shownIndex, count) : 0)
+  const mark = shownIndex >= 0 ? stepRatio(shownIndex, count) : 0
+  const ratio = preview?.ratio ?? mark
 
   const pointAt = (clientX: number, offset: number, previous: number): Point | null => {
     const rect = trackRef.current?.getBoundingClientRect()
@@ -897,6 +898,15 @@ function EffortSlider({
     awaiting.add(value)
     if (landedValue) awaiting.add(landedValue)
     setLanding({ ...point, awaiting: [...awaiting], write: 'queued' })
+  }
+
+  const cancelDrag = (pointer: number) => {
+    const active = gesture.current
+    if (!active || pointer !== active.pointer) return
+    setDrag(null)
+    // Return from the visible thumb, not an earlier pointerup coordinate.
+    if (landing) setLanding({ ...landing, ratio: active.ratio })
+    else if (valueIndex >= 0) setLanding({ index: valueIndex, ratio: active.ratio, awaiting: [] })
   }
 
   const moveBy = (delta: number) => {
@@ -986,15 +996,15 @@ function EffortSlider({
             release(point)
             dotRefs.current[point.index]?.focus({ preventScroll: true })
           }}
-          onPointerCancel={event => { if (event.pointerId === gesture.current?.pointer) setDrag(null) }}
-          onLostPointerCapture={event => { if (event.pointerId === gesture.current?.pointer) setDrag(null) }}
+          onPointerCancel={event => cancelDrag(event.pointerId)}
+          onLostPointerCapture={event => cancelDrag(event.pointerId)}
           onKeyDown={(event) => {
             if (disabled || drag) return
             if (event.key === 'ArrowRight') { event.preventDefault(); moveBy(1) }
             if (event.key === 'ArrowLeft') { event.preventDefault(); moveBy(-1) }
           }}
         >
-          <EffortTrack ratio={ratio} held={drag != null} automatic={shownIndex < 0}
+          <EffortTrack ratio={ratio} mark={mark} held={drag != null} automatic={shownIndex < 0}
             steps={steps} knobRef={knobRef} />
           {steps.map((step, index) => (
             <button

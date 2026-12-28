@@ -1,18 +1,19 @@
 import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
-import { crest, EffortMotion, EndImpact, glints, liquidPath } from './effortMotion'
+import { crest, EffortMotion, EndImpact, glints, liquidPath, type WaterTarget } from './effortMotion'
 import { trackInset } from './effortAppearance'
 
 const scale = trackInset / 16
 
 type Props = {
   ratio: number
+  mark: number
   steps: readonly { disabled: boolean }[]
   held: boolean
   automatic: boolean
   knobRef: RefObject<HTMLSpanElement>
 }
 
-export function EffortTrack({ ratio, steps, held, automatic, knobRef }: Props) {
+export function EffortTrack({ ratio, mark, steps, held, automatic, knobRef }: Props) {
   const count = steps.length
   const id = 'effort' + useId().replace(/[^a-z0-9]/gi, '')
   const host = useRef<HTMLSpanElement>(null)
@@ -37,12 +38,20 @@ export function EffortTrack({ ratio, steps, held, automatic, knobRef }: Props) {
   const [motion] = useState(() => new EffortMotion({ ratio, held, reduced, burst: 0 }))
   const [impact] = useState(() => new EndImpact(ratio === 1))
   const [frame, render] = useState(() => motion.frame({ ratio, held, reduced, burst: 0 }, 0))
-  const target = useRef({ ratio, held, reduced, burst: 0 })
+  const target = useRef<WaterTarget>({ ratio, held, reduced, burst: 0 })
   useLayoutEffect(() => {
-    const hit = impact.sample(ratio, performance.now())
-    const burst = target.current.burst + Number(hit && !reduced && count > 1 && (held || target.current.held))
-    target.current = { ratio, held, reduced, burst }
-  }, [count, held, impact, ratio, reduced])
+    const now = performance.now()
+    const previous = target.current
+    const hit = impact.sample(mark, now)
+    const burst = previous.burst + Number(hit && !reduced && count > 1 && (held || previous.held))
+    const release = previous.held && !held && !reduced && ratio !== mark
+      ? { from: ratio, at: now } : undefined
+    const next = { ratio: held ? ratio : mark, held, reduced, burst, release }
+    target.current = next
+    // Pointerup can move farther than the last move event. Start at its
+    // exact position before paint, then use the existing liquid clock.
+    if (!held) render(motion.frame(next, now))
+  }, [count, held, impact, mark, motion, ratio, reduced])
 
   // Keep one clock for the lifetime of a visible track. Pointer events update
   // the target without cancelling the next frame or restarting the glint.
@@ -68,7 +77,8 @@ export function EffortTrack({ ratio, steps, held, automatic, knobRef }: Props) {
 
   const w = Math.max(32, width / scale)
   const travel = w - 32
-  const at = 16 + travel * ratio
+  const position = held ? ratio : frame.ratio
+  const at = 16 + travel * position
   const end = automatic ? w : Math.min(w, at + 16)
   const paint = (name: string) => 'url(#' + id + name + ')'
   const wake = liquidPath(w, at, frame, 0)
@@ -82,7 +92,7 @@ export function EffortTrack({ ratio, steps, held, automatic, knobRef }: Props) {
   const lastHue = 'var(--effort-last)'
   return (
     <span ref={host} className="kv-effort__progress" aria-hidden="true"
-      style={{ '--kv-effort-ratio': ratio } as CSSProperties}>
+      style={{ '--kv-effort-ratio': position } as CSSProperties}>
       <svg viewBox={`0 -15 ${w} 30`} width="100%" height={30 * scale} preserveAspectRatio="none">
         <defs>
           <linearGradient id={id + 'liquid'} x1="0%" y1="0%" x2="100%" y2="0%">
@@ -189,7 +199,7 @@ export function EffortTrack({ ratio, steps, held, automatic, knobRef }: Props) {
         </g>
       </svg>
       {!automatic && <span ref={knobRef} className="kv-effort__knob" style={{
-        left: `calc(${trackInset}px + (100% - ${trackInset * 2}px) * ${ratio})`,
+        left: `calc(${trackInset}px + (100% - ${trackInset * 2}px) * ${position})`,
         transform: `translate(-50%, -50%) scale(${frame.scale + 0.04 * Math.abs(frame.force)}, ${frame.scale - 0.055 * Math.abs(frame.force)})`,
       }} />}
     </span>

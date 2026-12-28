@@ -1207,7 +1207,7 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
     expect(save).not.toHaveBeenCalled()
   })
 
-  it('preserves the exact release through a settings refresh before the conversation acknowledges it', async () => {
+  it('keeps the release animation mounted during a settings refresh before acknowledgement', async () => {
     const caps = { levels: ['low', 'high', 'max'], offMode: 'supported' }
     const publish = (revision: number) => vi.mocked(peekSettingsSnapshot)
       .mockReturnValue({ version: { epoch: 'effort', revision } } as ReturnType<typeof peekSettingsSnapshot>)
@@ -1286,7 +1286,74 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
     }
   })
 
-  it('滑块在同档内连续跟手，松手时取最后坐标并在父级确认后保持原位', async () => {
+  it('pulls the knob and liquid back to High even when Max is nearer and the host replies mid-flight', async () => {
+    thinkingCapabilitiesForModel.mockResolvedValue({ levels: ['low', 'high', 'max'], offMode: 'supported' })
+    const save = vi.fn()
+    const view = renderPicker({ thinkingLevel: 'max', model: 'spring', onThinkingLevelChange: save })
+    await waitFor(() => expect(trigger()).toHaveTextContent('Max'))
+    let now = 100
+    const frames = new Map<number, FrameRequestCallback>()
+    let id = 0
+    const width = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(324)
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    const schedule = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(fn => {
+      frames.set(++id, fn)
+      return id
+    })
+    const cancel = vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(key => { frames.delete(key) })
+    const paint = (ms: number) => act(() => {
+      now += ms
+      const updates = [...frames.values()]
+      frames.clear()
+      for (const callback of updates) callback(now)
+    })
+    try {
+      openPicker()
+      const track = screen.getByRole('group', { name: '思考强度' })
+      vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 324, 30))
+      const progress = track.querySelector<HTMLElement>('.kv-effort__progress')!
+      const knob = track.querySelector<HTMLElement>('.kv-effort__knob')!
+      const position = () => {
+        const ratio = Number(progress.style.getPropertyValue('--kv-effort-ratio'))
+        expect(knob.style.left).toContain(String(ratio).slice(0, 5))
+        expect(track.previousElementSibling).toHaveTextContent('High')
+        return ratio
+      }
+      fireEvent.pointerDown(track, { button: 0, pointerId: 9, clientX: 312 })
+      fireEvent.pointerMove(track, { pointerId: 9, clientX: 212 })
+      fireEvent.pointerMove(track, { pointerId: 9, clientX: 260 })
+      fireEvent.pointerUp(track, { pointerId: 9, clientX: 270 })
+      expect(position()).toBeCloseTo(0.86)
+      paint(50)
+      const halfway = position()
+      expect(halfway).toBeCloseTo(0.762, 2)
+      view.rerenderWith({ thinkingLevel: 'high' })
+      expect(position()).toBe(halfway)
+      paint(80)
+      expect(position()).toBeLessThan(halfway)
+      expect(position()).toBeGreaterThan(2 / 3)
+      paint(200)
+      expect(position()).toBe(2 / 3)
+      fireEvent.pointerDown(track, { button: 0, pointerId: 10, clientX: 212 })
+      fireEvent.pointerMove(track, { pointerId: 10, clientX: 102 })
+      fireEvent.pointerCancel(track, { pointerId: 10 })
+      expect(position()).toBeCloseTo(0.3)
+      paint(60)
+      expect(position()).toBeGreaterThan(0.3)
+      expect(position()).toBeLessThan(2 / 3)
+      paint(280)
+      expect(position()).toBe(2 / 3)
+      expect(save.mock.calls).toEqual([['high']])
+    } finally {
+      view.unmount()
+      width.mockRestore()
+      clock.mockRestore()
+      schedule.mockRestore()
+      cancel.mockRestore()
+    }
+  })
+
+  it('同档内连续跟手，松手时以最后坐标启动归位，父级确认不会改变起点', async () => {
     const onThinkingLevelChange = vi.fn()
     const view = renderPicker({ thinkingLevel: 'low', onThinkingLevelChange })
     await waitFor(() => expect(trigger()).toHaveTextContent('Low'))
@@ -1310,13 +1377,14 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
     fireEvent.pointerMove(track, { clientX: 385, pointerId: 2 })
     expect(ratio()).toBe(1)
     fireEvent.pointerCancel(track, { pointerId: 2 })
-    expect(ratio()).toBeCloseTo(176 / 300)
+    expect(track.previousElementSibling).toHaveTextContent('Medium')
+    expect(ratio()).toBe(1)
     expect(onThinkingLevelChange).toHaveBeenCalledTimes(1)
     view.rerenderWith({ thinkingLevel: 'high' })
     expect(ratio()).toBe(1)
   })
 
-  it('keeps the thumb itself at the last release while earlier writes resolve', async () => {
+  it('preserves the latest release sample while earlier writes resolve before the first paint', async () => {
     const pending: Array<() => void> = []
     const save = vi.fn(() => new Promise<void>(resolve => pending.push(resolve)))
     const view = renderPicker({ thinkingLevel: 'low', onThinkingLevelChange: save })

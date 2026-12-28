@@ -1,7 +1,24 @@
 // Adapted from Kivio Mobile src/ui/liquidMotion.ts. No React Native dependencies.
 // Normalized positions so density, font size and rotation never enter the physics.
 const bound = (x: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x))
-export type WaterTarget = { ratio: number; held: boolean; reduced: boolean; burst: number }
+export type WaterTarget = {
+  ratio: number
+  held: boolean
+  reduced: boolean
+  burst: number
+  release?: { from: number; at: number }
+}
+
+// Kivio Mobile's critically damped spring with zero initial velocity.
+// Measure from pointerup, so late frames and host replies cannot restart it.
+function displayedRatio(t: WaterTarget, now: number) {
+  const goal = bound(t.ratio)
+  if (!t.release || t.held || t.reduced) return goal
+  if (now <= t.release.at) return bound(t.release.from)
+  const x = 34 * (now - t.release.at) / 1000
+  const remaining = (t.release.from - goal) * (1 + x) * Math.exp(-x)
+  return Math.abs(remaining) < 0.00018 ? goal : bound(goal + remaining)
+}
 export class EffortMotion {
   private heat = 0
   private scale = 0
@@ -22,7 +39,7 @@ export class EffortMotion {
   frame(t: WaterTarget, now: number) {
     const dt = this.lastTime === undefined ? 1 / 60 : bound((now - this.lastTime) / 1000, 0, 0.044)
     this.lastTime = now
-    const goal = bound(t.ratio)
+    const goal = displayedRatio(t, now)
     const step = goal - this.last
     const moving = !!step || (t.held && !this.holding) || this.pulse !== t.burst
     if (this.pulse !== t.burst) {
@@ -47,8 +64,7 @@ export class EffortMotion {
         this.room = this.lifted * (1 - u * u * (3 - 2 * u))
       }
       this.elapsed += dt
-      // Momentum only deforms the water. The thumb always uses the pointer position,
-      // including a pointerup that arrives between two animation frames.
+      // Deform the water along the same path as the thumb.
       const impulse = bound((step / Math.max(dt, 0.006)) * 0.26, -1, 1)
       this.heat = bound(this.heat * Math.exp(-8 * dt) + 0.53 * impulse, -1, 1)
       this.activity = bound(this.activity * Math.exp(-5 * dt) + Math.abs(impulse) * 0.38)
