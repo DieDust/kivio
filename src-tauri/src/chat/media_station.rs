@@ -514,6 +514,16 @@ fn output_path(
     Ok(dir.join(id).join(&output.name))
 }
 
+/// The snapshot reader also checks the resolved file against this owning root.
+pub(crate) fn registered_output(
+    app: &AppHandle,
+    station: &MediaStation,
+    id: &str,
+    index: usize,
+) -> Result<(PathBuf, PathBuf), String> {
+    Ok((root(app)?, output_path(app, station, id, index)?))
+}
+
 #[cfg(feature = "desktop")]
 #[tauri::command]
 pub async fn media_station_read(

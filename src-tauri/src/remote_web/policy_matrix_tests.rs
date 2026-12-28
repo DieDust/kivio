@@ -28,6 +28,7 @@ const REMOTE_WEB_ONLY_RPC_COMMANDS: &[&str] = &[
     "chat_stop_run",
     "chat_consent_run",
     "mobile_catalog",
+    "mobile_library_read",
     "device_push_key",
     "device_push_subscribe",
     "device_push_unsubscribe",
@@ -2042,6 +2043,7 @@ async fn dual_tier_matrix_command_tiers_security_redlines_and_scoped_ceilings() 
             Some("sw-stop"),
         ),
         ("mobile_catalog", json!({}), None),
+        ("mobile_library_read", json!({}), None),
         ("bot_groups", json!({ "botId": "b1" }), None),
         (
             "automation_cancel_run",
@@ -2102,6 +2104,7 @@ async fn dual_tier_matrix_command_tiers_security_redlines_and_scoped_ceilings() 
     for cmd in [
         "device_notifications",
         "mobile_catalog",
+        "mobile_library_read",
         "dock_terminal_read",
     ] {
         assert_requires_full_device(
