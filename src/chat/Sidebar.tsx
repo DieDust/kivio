@@ -2175,6 +2175,7 @@ export const Sidebar = memo(function Sidebar({
 
                       {!collapsedProject && previewConversations.length > 0 && (
                         <ConversationList
+                          activeDevice={activeDevice}
                           conversations={previewConversations}
                           reorder={conversationReorderFor(project.id)}
                           currentConversationId={sidebarConversationId}
@@ -2327,6 +2328,7 @@ export const Sidebar = memo(function Sidebar({
 
                           {!collapsedSet && previewConversations.length > 0 && (
                             <ConversationList
+                              activeDevice={activeDevice}
                               conversations={previewConversations}
                               reorder={conversationReorderFor(set.id)}
                               currentConversationId={sidebarConversationId}

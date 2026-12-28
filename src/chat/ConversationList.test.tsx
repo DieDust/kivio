@@ -6,6 +6,9 @@ import * as conversationTitleModule from './conversationTitle'
 import { dockApi } from './dock/api'
 import { cacheKey, resetPullRequestCache, writeCache } from './dock/pullRequestCache'
 import { ConversationList } from './ConversationList'
+import { createEmptyStreamSnapshot } from './conversationRuns'
+import { DeviceThreadLink } from './devices/SidebarDevices'
+import { PreviewRunContext } from './useConversationPreview'
 import type { ConversationListItem } from './types'
 
 const conversation: ConversationListItem = {
@@ -48,6 +51,109 @@ function renderList(onRenameConversation = vi.fn()) {
 afterEach(() => {
   vi.restoreAllMocks()
   resetPullRequestCache()
+})
+
+describe('ConversationList hover preview', () => {
+  it('reads only the hovered run, shows elapsed time and never exposes tool input or reasoning', () => {
+    vi.useFakeTimers()
+    try {
+      const live = createEmptyStreamSnapshot()
+      live.streaming = true
+      live.startedAt = Date.now() - 125000
+      live.reasoning = 'internal text'
+      live.toolCalls = [{ id: 'call', name: 'read_file', status: 'running', arguments: 'private path' }]
+      const read = vi.fn(() => live)
+      render(<PreviewRunContext.Provider value={read}>
+        <ConversationList {...listProps} generatingConversationIds={new Set([conversation.id])} />
+      </PreviewRunContext.Provider>)
+      const row = screen.getByRole('button', { name: conversation.title })
+      fireEvent.pointerEnter(row)
+      act(() => vi.advanceTimersByTime(250))
+      expect(read).not.toHaveBeenCalled()
+      act(() => vi.advanceTimersByTime(100))
+      expect(read).toHaveBeenCalledWith(conversation.id)
+      const tip = screen.getByRole('tooltip')
+      expect(tip).toHaveTextContent('正在读取文件')
+      expect(tip).toHaveTextContent('2分5秒')
+      expect(tip).not.toHaveTextContent(/internal text|private path|最近一条消息/)
+      live.toolCalls = [{ id: 'call2', name: 'secret', sensitive: true, status: 'running' }]
+      act(() => vi.advanceTimersByTime(1000))
+      expect(tip).toHaveTextContent('2分6秒')
+      expect(tip).toHaveTextContent('正在使用工具')
+      expect(tip).not.toHaveTextContent('secret')
+      fireEvent.scroll(window)
+      const count = read.mock.calls.length
+      act(() => vi.advanceTimersByTime(2000))
+      expect(screen.queryByRole('tooltip')).toBeNull()
+      expect(read).toHaveBeenCalledTimes(count)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('distinguishes a Git branch from the parent conversation on keyboard focus', async () => {
+    const user = userEvent.setup()
+    const query = vi.spyOn(dockApi, 'gitSnapshot')
+    render(<ConversationList {...listProps} lang="en" conversations={[{
+      ...conversation, title: 'Polish citations', preview: 'Show the numbers inline.',
+      forked_from: { conversation_id: 'parent', title: 'Typography' },
+      worktree: { branch: 'feat/citation', path: '/repo-copy' },
+    }]} />)
+    const row = screen.getByRole('button', { name: 'Polish citations' })
+    await user.tab()
+    expect(row).toHaveFocus()
+    const tip = await screen.findByRole('tooltip')
+    expect(tip).toHaveTextContent('Local')
+    expect(tip).toHaveTextContent('Show the numbers inline.')
+    expect(tip).toHaveTextContent('Branch · feat/citation')
+    expect(tip).toHaveTextContent('Conversation fork · Typography')
+    expect(query).not.toHaveBeenCalled()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('tooltip')).toBeNull()
+  })
+
+  it('never borrows a local run or invents a clock for a remote thread with the same ID', async () => {
+    const read = vi.fn(() => null)
+    const host = {
+      environmentId: 'other', label: 'Studio', route: 'Ssh' as const, online: true, ready: true, snapshot: null,
+      pending: [], tasks: [], loading: false, partial: false,
+    }
+    render(<PreviewRunContext.Provider value={read}>
+      <DeviceThreadLink lang="en" navigate={vi.fn()} row={{
+        host, id: conversation.id, key: 'other/thread', pinned: false, updated_at: 2,
+        thread: { id: conversation.id, title: 'Remote task', status: 'running', createdAt: 1, updatedAt: 2 },
+      }} />
+    </PreviewRunContext.Provider>)
+    fireEvent.pointerEnter(screen.getByRole('button', { name: /Remote task/ }))
+    const tip = await screen.findByRole('tooltip')
+    expect(tip).toHaveTextContent('Studio · SSH')
+    expect(tip).toHaveTextContent('Generating a reply')
+    expect(tip).not.toHaveTextContent(/Local|NaN|· \d+s/)
+    expect(read).not.toHaveBeenCalled()
+  })
+
+  it('ignores touch and quick passes and cancels a pending card on pointer down', () => {
+    vi.useFakeTimers()
+    try {
+      renderList()
+      const row = screen.getByRole('button', { name: conversation.title })
+      const touch = new MouseEvent('pointerover', { bubbles: true })
+      Object.defineProperty(touch, 'pointerType', { value: 'touch' })
+      fireEvent(row, touch)
+      act(() => vi.advanceTimersByTime(500))
+      expect(screen.queryByRole('tooltip')).toBeNull()
+      fireEvent.pointerEnter(row)
+      fireEvent.pointerLeave(row)
+      act(() => vi.advanceTimersByTime(500))
+      expect(screen.queryByRole('tooltip')).toBeNull()
+      fireEvent.pointerEnter(row)
+      fireEvent.pointerDown(row)
+      act(() => vi.advanceTimersByTime(500))
+      expect(screen.queryByRole('tooltip')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 describe('ConversationList project branch', () => {
@@ -271,7 +377,7 @@ describe('ConversationList generating wave', () => {
 })
 
 describe('ConversationList folder marker and metadata slots', () => {
-  it('omits the project glyph from single-line rows while keeping the project name in tooltip', () => {
+  it('omits the project glyph from single-line rows while keeping the project name in tooltip', async () => {
     vi.spyOn(dockApi, 'projectIcon').mockResolvedValue(null)
     render(
       <ConversationList
@@ -283,9 +389,12 @@ describe('ConversationList folder marker and metadata slots', () => {
     )
     expect(screen.queryByLabelText('Kivio Mobile')).not.toBeInTheDocument()
     const row = screen.getByRole('button', { name: '原会话标题' })
-    fireEvent.mouseEnter(row)
-    expect(row.title).toContain('Kivio Mobile')
     expect(screen.queryByText('Kivio Mobile')).not.toBeInTheDocument()
+    fireEvent.pointerEnter(row)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Kivio Mobile')
+    expect(row.title).toBe('')
+    fireEvent.pointerLeave(row)
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
   })
 
   it('shows the external CLI icon in the trailing slot and hides it for Kivio built-in runtimes', () => {
@@ -415,7 +524,7 @@ describe('ConversationList trailing status', () => {
     }
   })
 
-  it('shows no age in the row and puts the relative time into the row tooltip', () => {
+  it('shows no age in the row and puts the relative time into the row tooltip', async () => {
     const nowSec = Math.floor(Date.now() / 1000)
     const { container } = render(
       <ConversationList
@@ -426,15 +535,21 @@ describe('ConversationList trailing status', () => {
 
     expect(container.querySelector('.kv-conv-trailing')).not.toHaveTextContent('2h')
     const row = screen.getByRole('button', { name: '原会话标题' })
-    fireEvent.mouseEnter(row)
-    expect(row).toHaveAttribute('title', '原会话标题\n2 小时前')
+    fireEvent.pointerEnter(row)
+    const tip = await screen.findByRole('tooltip')
+    expect(tip).toHaveTextContent('2 小时前')
+    expect(tip).toHaveTextContent('最近一条消息')
+    expect(tip).toHaveTextContent('本地')
+    expect(row).toHaveAttribute('aria-describedby', tip.id)
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.queryByRole('tooltip')).toBeNull()
   })
 
-  it('lists only the first line of a multi-line title and keeps the full title in the tooltip', () => {
+  it('lists only the first line of a multi-line title and keeps the full title in the tooltip', async () => {
     render(<ConversationList {...listProps} conversations={[{ ...conversation, title: '聊天渲染相关代码概览\n聊天消息的渲染流程' }]} />)
     const row = screen.getByRole('button', { name: '聊天渲染相关代码概览' })
-    fireEvent.mouseEnter(row)
-    expect(row.title.startsWith('聊天渲染相关代码概览\n聊天消息的渲染流程')).toBe(true)
+    fireEvent.pointerEnter(row)
+    expect((await screen.findByRole('tooltip')).textContent).toContain('聊天渲染相关代码概览\n聊天消息的渲染流程')
   })
 
   it('groups pinned conversations under a header and separates the rest', () => {

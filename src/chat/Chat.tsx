@@ -3433,6 +3433,7 @@ const ChatEditor = memo(function ChatEditor({
   )
   const sidebarSnapshot: ChatSidebarPaneProps = {
     onRender: onChatPerfProfiler,
+    readConversationRun: previewOwner.summary,
     lang: uiLang,
     ownerEnvironmentId: view.environmentId,
     currentConversationId: currentConversation?.id,

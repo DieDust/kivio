@@ -1,0 +1,57 @@
+.kv-thread-preview {
+  position: fixed;
+  z-index: 200;
+  width: min(294px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: hidden;
+  pointer-events: none;
+  padding: 11px 13px;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  color: var(--text-muted);
+  background: var(--surface-elevated);
+  border: 1px solid var(--theme-surface-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--elevation-md);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .kv-thread-preview {
+    animation: kv-thread-reveal var(--kv-dur-fast) var(--kv-ease-out);
+  }
+}
+
+@keyframes kv-thread-reveal {
+  from { opacity: 0; translate: -3px 0; }
+  to { opacity: 1; translate: 0; }
+}
+
+.kv-thread-preview-details {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin: 9px -13px 0;
+  padding: 9px 13px 0;
+  border-top: 1px solid var(--theme-surface-border);
+}
+
+.kv-thread-preview-details > div {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+}
+
+.kv-thread-preview-details svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  stroke-width: 1.65;
+}
+
+.kv-thread-preview-details span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

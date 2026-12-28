@@ -1,4 +1,5 @@
 import { memo, Profiler, useSyncExternalStore, type ProfilerOnRenderCallback } from 'react'
+import { PreviewRunContext, type ReadConversationRun } from './useConversationPreview'
 import { LangContext } from '../components/i18n'
 import { useConversationTransition } from './conversationTransitionStore'
 import { Sidebar, type SidebarProps } from './Sidebar'
@@ -6,6 +7,7 @@ import type { SidebarProjectionStore } from './sidebarProjectionStore'
 
 export interface ChatSidebarPaneProps extends SidebarProps {
   onRender: ProfilerOnRenderCallback
+  readConversationRun?: ReadConversationRun
 }
 
 /**
@@ -15,14 +17,16 @@ export interface ChatSidebarPaneProps extends SidebarProps {
  * 一起带进协调。memo 让侧栏只在真正的侧栏输入变化时重渲染，Profiler 也
  * 留在这个边界内，便于分别观察侧栏和主区的成本。
  */
-export const ChatSidebarPane = memo(function ChatSidebarPane({ onRender, ...props }: ChatSidebarPaneProps) {
+export const ChatSidebarPane = memo(function ChatSidebarPane({ onRender, readConversationRun, ...props }: ChatSidebarPaneProps) {
   const transition = useConversationTransition()
   return (
     <Profiler id="Sidebar" onRender={onRender}>
-      <Sidebar
-        {...props}
-        transitionConversationId={transition.targetConversationId ?? undefined}
-      />
+      <PreviewRunContext.Provider value={readConversationRun}>
+        <Sidebar
+          {...props}
+          transitionConversationId={transition.targetConversationId ?? undefined}
+        />
+      </PreviewRunContext.Provider>
     </Profiler>
   )
 })
