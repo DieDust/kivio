@@ -1,5 +1,5 @@
 import { EffortTrack } from './EffortTrack'
-import { effortPalette, pickerEffortLabel, trackInset as TRACK_INSET } from './effortAppearance'
+import { effortPalette, trackInset as TRACK_INSET } from './effortAppearance'
 import { environmentReadScope, environmentView, subscribeReadScope } from '../api/environmentView'
 import type { ExternalModelChange } from './externalModelEffort'
 import { providerModelLabel } from '../data/modelCatalog'
@@ -244,12 +244,11 @@ function AgentModelPickerBase({
   const liveModelLabel = usesExternal
     ? external.displayName
     : providerModelLabel(model || builtinCatalog.currentProvider?.enabledModels[0] || t.chatSelectModel, builtinCatalog.currentProvider)
-  const rawEffortLabel = usesExternal
+  const liveEffortLabel = usesExternal
     ? external.reasoningLabel
     : !thinking.loaded
       ? thinkingLevel ? formatEffortLabel(thinkingLevel, thinkingLevel) : null
       : thinking.hidden ? null : thinking.effectiveLabel
-  const liveEffortLabel = rawEffortLabel ? pickerEffortLabel(rawEffortLabel, lang) : null
   const liveServiceTierId = usesExternal && external.activeServiceTier ? external.activeServiceTier.id : null
   const liveServiceTierLabel = usesExternal && external.activeServiceTier
     ? formatServiceTierLabel(external.activeServiceTier.id, external.activeServiceTier.label)
@@ -371,14 +370,13 @@ function AgentModelPickerBase({
   const effortSteps: EffortStep[] = usesExternal
     ? external.reasoningOptions
       .filter((option) => option.id !== 'default')
-      .map((option) => ({ value: option.id, label: pickerEffortLabel(formatEffortLabel(option.id, option.label), lang), disabled: false }))
+      .map((option) => ({ value: option.id, label: formatEffortLabel(option.id, option.label), disabled: false }))
     : thinking.hidden
       ? []
       : thinking.options.map((option) => ({
         ...option,
-        label: pickerEffortLabel(option.label, lang),
         // 「是否支持关闭思考」类说明只挂在 Off 上，不再常驻一段提示文字。
-        title: option.value === 'off' && thinking.notice ? `${pickerEffortLabel(option.label, lang)} · ${lang === 'zh' ? thinking.notice.replace(/^Off 仅关闭/, '仅关闭') : thinking.notice}` : undefined,
+        title: option.value === 'off' && thinking.notice ? `${option.label} · ${thinking.notice}` : undefined,
       }))
 
   const ultrafastActive = isUltrafastTier(serviceTierId)

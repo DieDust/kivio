@@ -263,7 +263,7 @@ describe('AgentModelPicker · external CLI models and effort', () => {
       },
     })
     const view = renderPicker({ agentRuntime: selected, onExternalModelChange })
-    await waitFor(() => expect(trigger()).toHaveTextContent('低'))
+    await waitFor(() => expect(trigger()).toHaveTextContent('Low'))
     openPicker()
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Custom budget' }))
     expect(onExternalModelChange).toHaveBeenLastCalledWith('custom/reasoner', 'custom-budget')
@@ -324,7 +324,7 @@ describe('AgentModelPicker · external CLI models and effort', () => {
     const view = renderPicker({ agentRuntime: legacyRuntime, onExternalModelChange })
     await waitFor(() => {
       expect(trigger()).toHaveTextContent('Gemini 4 Neon')
-      expect(trigger()).toHaveTextContent('高')
+      expect(trigger()).toHaveTextContent('High')
     })
     expect(onExternalModelChange).not.toHaveBeenCalled()
 
@@ -433,14 +433,14 @@ describe('AgentModelPicker · external CLI models and effort', () => {
       conversationId: 'pending-explicit',
     })
     expect(trigger()).toHaveTextContent('GPT-6.2 Astra')
-    expect(trigger()).toHaveAccessibleName(/思考等级：高/)
+    expect(trigger()).toHaveAccessibleName(/思考等级：High/)
     expect(trigger().querySelector('.reasoning-shimmer-text')).toBeNull()
     act(() => snapshot({
       models: [{ id: 'gpt-6.2-astra', label: 'gpt-6.2-astra' }],
       reasoningOptions: [], reasoningByModel: {}, source: 'fallback', refreshing: true,
     }))
     expect(trigger()).toHaveTextContent('GPT-6.2 Astra')
-    expect(trigger()).toHaveAccessibleName(/思考等级：高/)
+    expect(trigger()).toHaveAccessibleName(/思考等级：High/)
   })
 
   it.each(['probed', 'fallback'] as const)('keeps the last Auto model and effort until the %s catalog arrives', async source => {
@@ -696,9 +696,9 @@ describe('AgentModelPicker · external CLI models and effort', () => {
       source: 'probed', currentModel: 'deepseek-v4-flash', currentReasoning: 'off',
     })
     renderPicker({ agentRuntime: runtime })
-    await waitFor(() => expect(trigger()).toHaveAccessibleName(/思考等级：关/))
+    await waitFor(() => expect(trigger()).toHaveAccessibleName(/思考等级：Off/))
     openPicker()
-    expect(screen.getByRole('menuitemradio', { name: '关' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitemradio', { name: 'Off' })).toBeInTheDocument()
     expect(trigger()).not.toHaveAccessibleName(/思考等级：自动/)
   })
 
@@ -723,7 +723,7 @@ describe('AgentModelPicker · external CLI models and effort', () => {
     })
     renderPicker({ agentRuntime: runtime })
     await waitFor(() => expect(trigger()).toHaveTextContent('DeepSeek-V4-Flash'))
-    expect(trigger()).toHaveAccessibleName(/思考等级：高/)
+    expect(trigger()).toHaveAccessibleName(/思考等级：High/)
     expect(trigger()).not.toHaveTextContent('自动')
   })
 
@@ -738,10 +738,10 @@ describe('AgentModelPicker · external CLI models and effort', () => {
     })
     renderPicker({ agentRuntime: { ...runtime, externalAgentId: 'codex', externalReasoning: 'high' } })
     // CLI 报的小写 id 按内置写法统一大小写。
-    await waitFor(() => expect(trigger()).toHaveAccessibleName(/思考等级：高/))
+    await waitFor(() => expect(trigger()).toHaveAccessibleName(/思考等级：High/))
     expect(trigger()).not.toHaveTextContent('Greater')
     openPicker()
-    expect(screen.getByRole('menuitemradio', { name: '极致' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitemradio', { name: 'Ultra' })).toBeInTheDocument()
     expect(screen.queryByText(/Greater reasoning/)).not.toBeInTheDocument()
     expect(screen.queryByText(/automatic task delegation/)).not.toBeInTheDocument()
   })
@@ -966,7 +966,7 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
   })
 
   it.each([
-    { model: 'adjustable', levels: ['low', 'high'], expected: '高' },
+    { model: 'adjustable', levels: ['low', 'high'], expected: 'High' },
     { model: 'nonadjustable', levels: [], expected: null },
   ])('remembers the default effort presentation for $model across replay', async ({ model, levels, expected }) => {
     thinkingCapabilitiesForModel.mockResolvedValueOnce({ levels, offMode: 'unsupported' })
@@ -998,7 +998,7 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
     thinkingCapabilitiesForModel.mockReturnValueOnce(new Promise(() => {}))
     await act(async () => view.rerenderWith({ model: 'returning', thinkingLevel: 'xhigh' }))
     expect(changed).not.toHaveBeenCalled()
-    expect(trigger()).toHaveTextContent('超高')
+    expect(trigger()).toHaveTextContent('XHigh')
   })
 
   it('drops remembered model capabilities when a connection to the same device is replaced', async () => {
@@ -1006,10 +1006,10 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
     thinkingCapabilitiesForModel.mockResolvedValueOnce({ levels: ['high'], offMode: 'unsupported' })
     const view = renderPicker({ conversationId: 'same-id' })
     try {
-      await waitFor(() => expect(trigger()).toHaveTextContent('高'))
+      await waitFor(() => expect(trigger()).toHaveTextContent('High'))
       thinkingCapabilitiesForModel.mockReturnValueOnce(new Promise(() => {}))
       act(() => selectEnvironmentView('win', false, {}))
-      expect(trigger()).not.toHaveTextContent('高')
+      expect(trigger()).not.toHaveTextContent('High')
       expect(thinkingCapabilitiesForModel).toHaveBeenCalledTimes(2)
       expect(view.props.onThinkingLevelChange).not.toHaveBeenCalled()
     } finally {
@@ -1021,19 +1021,19 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
   it('keeps the selected built-in effort visible during replay and normalizes after verification', async () => {
     const onThinkingLevelChange = vi.fn()
     const view = renderPicker({ thinkingLevel: 'xhigh', readOnly: true, onThinkingLevelChange })
-    expect(trigger()).toHaveTextContent('超高')
+    expect(trigger()).toHaveTextContent('XHigh')
     expect(trigger()).toBeDisabled()
     expect(thinkingCapabilitiesForModel).not.toHaveBeenCalled()
     expect(onThinkingLevelChange).not.toHaveBeenCalled()
     view.rerenderWith({ readOnly: false })
     await waitFor(() => expect(onThinkingLevelChange).toHaveBeenCalledWith('high'))
-    expect(trigger()).toHaveTextContent('高')
+    expect(trigger()).toHaveTextContent('High')
   })
 
   it('lists provider models in the panel and closes after picking one', async () => {
     const onModelChange = vi.fn()
     renderPicker({ onModelChange })
-    await waitFor(() => expect(trigger()).toHaveTextContent('高'))
+    await waitFor(() => expect(trigger()).toHaveTextContent('High'))
     expect(trigger()).toHaveTextContent('m1')
     openPicker()
     expect(within(panel()).getByRole('group', { name: 'Provider One' })).toBeInTheDocument()
@@ -1055,10 +1055,10 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
   it('选择某一档回调原始等级值，且不关闭弹层', async () => {
     const onThinkingLevelChange = vi.fn()
     renderPicker({ thinkingLevel: 'high', onThinkingLevelChange })
-    await waitFor(() => expect(trigger()).toHaveTextContent('高'))
+    await waitFor(() => expect(trigger()).toHaveTextContent('High'))
     openPicker()
-    await waitFor(() => expect(screen.getByRole('menuitemradio', { name: '关' })).toBeEnabled())
-    fireEvent.click(screen.getByRole('menuitemradio', { name: '关' }))
+    await waitFor(() => expect(screen.getByRole('menuitemradio', { name: 'Off' })).toBeEnabled())
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Off' }))
     expect(onThinkingLevelChange).toHaveBeenCalledWith('off')
     expect(panel()).toBeInTheDocument()
   })
@@ -1070,7 +1070,7 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
     renderPicker({ thinkingLevel: 'xhigh', model: 'pending-capabilities', onThinkingLevelChange })
     expect(onThinkingLevelChange).not.toHaveBeenCalled()
     await act(async () => { resolveLevels({ levels: ['low', 'medium', 'high', 'xhigh'], offMode: 'supported' }) })
-    expect(trigger()).toHaveTextContent('超高')
+    expect(trigger()).toHaveTextContent('XHigh')
     expect(onThinkingLevelChange).not.toHaveBeenCalled()
   })
 
@@ -1079,12 +1079,12 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
     const onThinkingLevelChange = vi.fn()
     let view!: ReturnType<typeof renderPicker>
     await act(async () => { view = renderPicker({ thinkingLevel: 'high', model: 'toggle-only', onThinkingLevelChange }) })
-    expect(trigger()).toHaveTextContent('开')
+    expect(trigger()).toHaveTextContent('On')
     openPicker()
-    fireEvent.click(screen.getByRole('menuitemradio', { name: '关' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Off' }))
     expect(onThinkingLevelChange).toHaveBeenCalledWith('off')
     view.rerenderWith({ thinkingLevel: 'off', model: 'toggle-only' })
-    fireEvent.click(screen.getByRole('menuitemradio', { name: '开' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'On' }))
     expect(onThinkingLevelChange).toHaveBeenLastCalledWith('high')
   })
 
@@ -1092,12 +1092,12 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
     thinkingCapabilitiesForModel.mockResolvedValue({ levels: ['low', 'high', 'max'], offMode: 'unsupported' })
     const onThinkingLevelChange = vi.fn()
     await act(async () => { renderPicker({ thinkingLevel: 'off', model: 'always-thinking', onThinkingLevelChange }) })
-    expect(trigger()).toHaveTextContent('无法关闭')
+    expect(trigger()).toHaveTextContent(/Off.*(不可用|unavailable)/)
     openPicker()
-    expect(screen.getByRole('menuitemradio', { name: '关' })).toBeDisabled()
+    expect(screen.getByRole('menuitemradio', { name: 'Off' })).toBeDisabled()
     expect(screen.queryByRole('note')).not.toBeInTheDocument()
     expect(onThinkingLevelChange).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('menuitemradio', { name: '低' }))
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Low' }))
     expect(onThinkingLevelChange).toHaveBeenCalledWith('low')
   })
 
@@ -1106,8 +1106,8 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
     const onThinkingLevelChange = vi.fn()
     await act(async () => { renderPicker({ thinkingLevel: 'off', model: 'toggle-always-thinking', onThinkingLevelChange }) })
     openPicker()
-    expect(screen.getByRole('menuitemradio', { name: '关' })).toBeDisabled()
-    fireEvent.click(screen.getByRole('menuitemradio', { name: '开' }))
+    expect(screen.getByRole('menuitemradio', { name: 'Off' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'On' }))
     expect(onThinkingLevelChange).toHaveBeenCalledWith('high')
   })
 
@@ -1115,14 +1115,14 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
     const onThinkingLevelChange = vi.fn()
     let resolveNext!: (caps: { levels: string[]; offMode: 'supported' }) => void
     const view = renderPicker({ thinkingLevel: 'high', model: 'old', onThinkingLevelChange })
-    await waitFor(() => expect(trigger()).toHaveTextContent('高'))
+    await waitFor(() => expect(trigger()).toHaveTextContent('High'))
     thinkingCapabilitiesForModel.mockImplementationOnce(() => new Promise(resolve => { resolveNext = resolve }))
     await act(async () => { view.rerenderWith({ thinkingLevel: 'xhigh', model: 'new' }) })
     expect(onThinkingLevelChange).not.toHaveBeenCalled()
     openPicker()
-    expect(screen.getByRole('menuitemradio', { name: '高' })).toBeDisabled()
+    expect(screen.getByRole('menuitemradio', { name: 'High' })).toBeDisabled()
     await act(async () => { resolveNext({ levels: ['low', 'high', 'xhigh'], offMode: 'supported' }) })
-    expect(trigger()).toHaveTextContent('超高')
+    expect(trigger()).toHaveTextContent('XHigh')
     expect(onThinkingLevelChange).not.toHaveBeenCalled()
   })
 
@@ -1130,7 +1130,7 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
     thinkingCapabilitiesForModel.mockResolvedValue({ levels: ['low', 'high'], offMode: 'unknown' })
     await act(async () => { renderPicker({ thinkingLevel: 'high', model: 'unverified-off' }) })
     openPicker()
-    expect(screen.getByRole('menuitemradio', { name: '关' })).toHaveAttribute('title', '关 · 尚未确认此模型是否支持关闭思考。')
+    expect(screen.getByRole('menuitemradio', { name: 'Off' })).toHaveAttribute('title', 'Off · 尚未确认此模型是否支持关闭思考。')
     expect(screen.queryByRole('note')).not.toBeInTheDocument()
     expect(screen.queryByText('尚未确认此模型是否支持关闭思考。')).not.toBeInTheDocument()
   })
@@ -1158,16 +1158,28 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
     const onThinkingLevelChange = vi.fn()
     await act(async () => { renderPicker({ thinkingLevel: 'low', onThinkingLevelChange }) })
     openPicker()
-    const low = screen.getByRole('menuitemradio', { name: '低' })
+    const low = screen.getByRole('menuitemradio', { name: 'Low' })
     expect(low).toHaveAttribute('aria-checked', 'true')
     fireEvent.keyDown(low, { key: 'ArrowRight' })
     expect(onThinkingLevelChange).toHaveBeenLastCalledWith('high')
   })
 
+  it('保留 Max 档名，只翻译周围的说明', async () => {
+    thinkingCapabilitiesForModel.mockResolvedValue({ levels: ['low', 'medium', 'high', 'max'], offMode: 'unsupported' })
+    renderPicker({ thinkingLevel: 'max', model: 'stable-max' })
+    await waitFor(() => expect(trigger()).toHaveAccessibleName(/思考等级：Max/))
+    openPicker()
+    const track = screen.getByRole('group', { name: '思考强度' })
+    expect(track.previousElementSibling).toHaveTextContent('Max')
+    expect(track.previousElementSibling).toHaveAttribute('title', '思考强度：Max')
+    expect(screen.getByRole('menuitemradio', { name: 'Max' })).toHaveAttribute('aria-checked', 'true')
+    expect(trigger()).not.toHaveTextContent('最大')
+  })
+
   it('滑块在同档内连续跟手，松手时取最后坐标并在父级确认后保持原位', async () => {
     const onThinkingLevelChange = vi.fn()
     const view = renderPicker({ thinkingLevel: 'low', onThinkingLevelChange })
-    await waitFor(() => expect(trigger()).toHaveTextContent('低'))
+    await waitFor(() => expect(trigger()).toHaveTextContent('Low'))
     openPicker()
     const track = screen.getByRole('group', { name: '思考强度' })
     vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 324, 20))
@@ -1197,7 +1209,7 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
     const pending: Array<() => void> = []
     const save = vi.fn(() => new Promise<void>(resolve => pending.push(resolve)))
     const view = renderPicker({ thinkingLevel: 'low', onThinkingLevelChange: save })
-    await waitFor(() => expect(trigger()).toHaveTextContent('低'))
+    await waitFor(() => expect(trigger()).toHaveTextContent('Low'))
     openPicker()
     const track = screen.getByRole('group', { name: '思考强度' })
     vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 324, 30))
@@ -1216,7 +1228,7 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
     await act(async () => { pending[0]() })
     view.rerenderWith({ thinkingLevel: 'medium' })
     expect(knob.style.left).toBe(released)
-    expect(track.previousElementSibling).toHaveTextContent('高')
+    expect(track.previousElementSibling).toHaveTextContent('High')
     await act(async () => { pending[1]() })
     view.rerenderWith({ thinkingLevel: 'high' })
     expect(knob.style.left).toBe(released)
@@ -1228,7 +1240,7 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
     openPicker()
     const track = screen.getByRole('group', { name: '思考强度' })
     // 一行布局：档位名紧挨在轨道左边。
-    expect(track.previousElementSibling).toHaveTextContent('低')
+    expect(track.previousElementSibling).toHaveTextContent('Low')
     vi.spyOn(track, 'getBoundingClientRect').mockReturnValue({
       x: 0, y: 0, left: 0, top: 0, right: 324, bottom: 24, width: 324, height: 24, toJSON: () => ({}),
     })
@@ -1236,7 +1248,7 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
     fireEvent.pointerDown(track, { button: 0, clientX: 112, pointerId: 1 })
     fireEvent.pointerMove(track, { clientX: 320, pointerId: 1 })
     expect(onThinkingLevelChange).not.toHaveBeenCalled()
-    expect(within(track.parentElement!).getByText('高')).toBeInTheDocument()
+    expect(within(track.parentElement!).getByText('High')).toBeInTheDocument()
     fireEvent.pointerUp(track, { clientX: 320, pointerId: 1 })
     expect(onThinkingLevelChange).toHaveBeenCalledTimes(1)
     expect(onThinkingLevelChange).toHaveBeenCalledWith('high')
@@ -1245,7 +1257,7 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
   it('搜索：有字时 Esc 先清空，回车选中高亮的首个结果', async () => {
     const onModelChange = vi.fn()
     renderPicker({ onModelChange })
-    await waitFor(() => expect(trigger()).toHaveTextContent('高'))
+    await waitFor(() => expect(trigger()).toHaveTextContent('High'))
     openPicker()
     const search = screen.getByRole('textbox')
     fireEvent.change(search, { target: { value: 'm2' } })
@@ -1263,7 +1275,7 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
 
   it('方向键在模型行之间移动，不在每行的收藏星标上多停一步', async () => {
     renderPicker()
-    await waitFor(() => expect(trigger()).toHaveTextContent('高'))
+    await waitFor(() => expect(trigger()).toHaveTextContent('High'))
     openPicker()
     const m1 = within(panel()).getByRole('button', { name: 'm1' })
     m1.focus()
@@ -1273,7 +1285,7 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
 
   it('Esc 关闭已展开的弹层', async () => {
     renderPicker()
-    await waitFor(() => expect(trigger()).toHaveTextContent('高'))
+    await waitFor(() => expect(trigger()).toHaveTextContent('High'))
     openPicker()
     expect(panel()).toBeInTheDocument()
     act(() => { fireEvent.keyDown(window, { key: 'Escape' }) })
@@ -1341,7 +1353,7 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
     thinkingCapabilitiesForModel.mockResolvedValue({ levels: ['low', 'medium', 'high'], offMode: 'supported' })
     const first = renderPicker({ conversationId: 'conv-1', providerId: 'p1', model: 'm1' })
     try {
-      await waitFor(() => expect(trigger()).toHaveTextContent('高'))
+      await waitFor(() => expect(trigger()).toHaveTextContent('High'))
       expect(detectAgents).toHaveBeenCalledTimes(1)
       expect(thinkingCapabilitiesForModel).toHaveBeenCalledTimes(1)
 
@@ -1356,7 +1368,7 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
       selectEnvironmentView('mac', true, {})
       selectEnvironmentView('win', false, winSession)
       const back = renderPicker({ conversationId: 'conv-2', providerId: 'p1', model: 'm1' })
-      expect(trigger()).toHaveTextContent('高')
+      expect(trigger()).toHaveTextContent('High')
       await act(async () => {})
       expect(detectAgents).toHaveBeenCalledTimes(1)
       expect(thinkingCapabilitiesForModel).toHaveBeenCalledTimes(1)

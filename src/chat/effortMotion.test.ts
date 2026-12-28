@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { EffortMotion, EndImpact, crest, glints, liquidPath } from './effortMotion'
-import { pickerEffortLabel } from './effortAppearance'
 
 describe('effort track', () => {
   const base = { ratio: 0.4, held: false, burst: 0, reduced: false }
@@ -40,13 +39,10 @@ describe('effort track', () => {
     expect(crest(286, 0.25).length).toBeGreaterThan(0)
     expect(crest(286, 1)).toHaveLength(0)
   })
-  it('honors reduced motion and both display languages without changing provider-specific labels', () => {
+  it('disables decorative motion when reduced motion is requested', () => {
     const motion = new EffortMotion(base)
     const frame = motion.frame({ ...base, burst: 1, ratio: 1, held: true, reduced: true }, 50)
     expect(frame).toMatchObject({ ratio: 1, scale: 1, splash: 1, moving: false })
     expect(glints(240, frame).tinted).toBe('')
-    expect(pickerEffortLabel('High', 'zh')).toBe('高')
-    expect(pickerEffortLabel('High', 'en')).toBe('High')
-    expect(pickerEffortLabel('Custom (High)', 'zh')).toBe('Custom (High)')
   })
 })

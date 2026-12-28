@@ -27,15 +27,3 @@ export function effortPalette(level: string | undefined): CSSProperties {
   return { '--effort-first': first, '--effort-mid': mid, '--effort-last': last,
     '--effort-ink': ink, '--effort-night': dark } as CSSProperties
 }
-
-const zhLabels = new Map([
-  ['Default', '默认'], ['Auto', '自动'], ['Adaptive', '自适应'], ['On', '开'], ['Off', '关'],
-  ['Off 不可用', '无法关闭'], ['Off (up-front)', '关闭前置思考'], ['Minimal', '最低'],
-  ['Low', '低'], ['Medium', '中'], ['High', '高'], ['XHigh', '超高'], ['Extra High', '超高'],
-  ['Very High', '极高'], ['Max', '最大'], ['Ultra', '极致'], ['Persistent', '持续'],
-])
-
-// Only localize known display labels. Keep vendor names, model IDs and request values intact.
-export function pickerEffortLabel(label: string, lang: string) {
-  return lang === 'zh' ? zhLabels.get(label) ?? label : label
-}
