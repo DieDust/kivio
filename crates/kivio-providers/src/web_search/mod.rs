@@ -2083,7 +2083,7 @@ pub fn format_web_context(results: &[WebSearchResult]) -> String {
     let mut lines = Vec::with_capacity(results.len() * 5 + 4);
     lines.push("Web search context:".to_string());
     lines.push(
-        "Use only these sources for current web facts. Cite sources with [1], [2], etc. If the sources are insufficient, say so."
+        "Use only these sources for current web facts. Cite sources inline with [1], [2], etc. immediately after each supported claim. Do not append a separate reference list unless the user asks for one. If the sources are insufficient, say so."
             .to_string(),
     );
 
@@ -2196,6 +2196,8 @@ mod tests {
             image_url: None,
         }]);
         assert!(context.contains("Web search context:"));
+        assert!(context.contains("Cite sources inline with [1], [2]"));
+        assert!(context.contains("Do not append a separate reference list unless the user asks for one"));
         assert!(context.contains("[1] Docs"));
         assert!(context.contains("URL: https://docs.example.com"));
         assert!(context.contains("Published: 2026-03-03"));

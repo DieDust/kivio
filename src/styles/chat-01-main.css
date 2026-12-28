@@ -312,7 +312,7 @@ sup.kv-citation-marker {
   min-width: 1.25em;
   padding: 0.12em 0.18em;
   border-radius: var(--radius-sm);
-  color: var(--text-muted);
+  color: var(--accent);
   font-size: inherit;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
@@ -328,8 +328,9 @@ sup.kv-citation-marker {
 }
 
 .kv-citation-chip:is(:hover, [aria-expanded="true"], :focus-visible) {
-  color: var(--text);
-  background: color-mix(in srgb, var(--text) 8%, transparent);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
 }
 
 @media (pointer: coarse) {
@@ -351,51 +352,67 @@ sup.kv-citation-marker {
   overflow-wrap: anywhere;
 }
 
-.kv-citation-row,
 .kv-citation-toggle {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 8px;
-  min-height: 32px;
-  border-radius: var(--kv-sidebar-radius, 8px);
-  color: var(--text-muted);
-  text-align: left;
-  transition: background-color var(--kv-dur-fast) var(--kv-ease-out);
-}
-
-.kv-citation-row {
-  width: 100%;
-}
-
-.kv-source-number {
-  flex: none;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-  font-size: 11px;
-  font-weight: 500;
-  text-align: center;
-}
-
-.kv-citation-toggle {
   gap: 6px;
-  min-height: 28px;
-  background: var(--theme-surface-hover);
+  min-height: 32px;
+  padding: 0 4px 0 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  transition: color var(--kv-dur-fast) var(--kv-ease-out);
 }
 
+.kv-citation-toggle:hover,
 .kv-citation-toggle[aria-expanded="true"] {
   color: var(--text);
 }
 
-.kv-sources-count {
-  min-width: 16px;
-  padding: 0 4px;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  line-height: 16px;
-  text-align: center;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--text) 6%, transparent);
+.kv-source-stack {
+  display: flex;
+  align-items: center;
+  margin-inline-end: 2px;
+}
+
+.kv-source-mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: var(--theme-surface);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 9%, transparent);
+  font: 600 11px/1 var(--font-sans);
+}
+
+.kv-source-mark[data-kind="web"]:not(:has(svg)) {
+  color: color-mix(in srgb, var(--text) 70%, var(--accent));
+  background: color-mix(in srgb, var(--accent) 6%, var(--theme-surface));
+}
+
+.kv-source-mark[data-kind="file"] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 9%, var(--theme-surface));
+}
+
+.kv-source-mark[data-kind="library"] {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 10%, var(--theme-surface));
+}
+
+.kv-source-stack .kv-source-mark {
+  width: 22px;
+  height: 22px;
+  outline: 1.5px solid var(--theme-surface);
+  font-size: 12px;
+}
+
+.kv-source-stack .kv-source-mark + .kv-source-mark {
+  margin-inline-start: -5px;
 }
 
 .kv-sources-chevron {
@@ -403,40 +420,79 @@ sup.kv-citation-marker {
 }
 
 .kv-citation-toggle[aria-expanded="true"] .kv-sources-chevron {
-  transform: rotate(90deg);
+  transform: rotate(180deg);
 }
 
-/* A single quiet rule connects the disclosure and list. It never changes on row hover. */
 .kv-sources-list {
-  margin: 0 0 0 15px;
-  padding: 3px 0 0 6px;
+  margin: 0;
+  padding: 4px 0;
   list-style: none;
-  border-inline-start: 1px solid var(--theme-surface-border);
   transition: opacity var(--kv-dur-fast) var(--kv-ease-out);
 }
 
-.kv-sources [aria-hidden="true"][data-chat-disclosure-body] .kv-sources-list {
+.kv-sources [aria-hidden="true"][data-chat-disclosure-body] .kv-sources-list { opacity: 0; }
+
+.kv-citation-row {
+  display: grid;
+  grid-template-columns: 2.6ch 19px minmax(0, 1fr) fit-content(28%) 14px;
+  grid-template-areas: "number icon title detail action";
+  align-items: center;
+  column-gap: 9px;
+  width: 100%;
+  min-height: 34px;
+  padding: 4px 8px 4px 1px;
+  border-radius: var(--kv-sidebar-radius, 8px);
+  text-align: start;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 18px;
+  transition: background-color var(--kv-dur-fast) var(--kv-ease-out);
+}
+
+.kv-source-number {
+  grid-area: number;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.kv-citation-row .kv-source-mark { grid-area: icon; }
+.kv-source-detail { grid-area: detail; }
+.kv-source-title {
+  grid-area: title;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+button.kv-citation-row .kv-source-title { color: var(--accent); }
+.kv-source-open {
+  grid-area: action;
+  color: var(--accent);
   opacity: 0;
+  transition: opacity var(--kv-dur-fast) var(--kv-ease-out);
 }
 
-.kv-sources-list > li + li {
-  margin-top: 2px;
+.kv-citation-row:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
 }
 
-.kv-sources-list .kv-source-number {
-  min-width: 2ch;
+button.kv-citation-row:is(:hover, :focus-visible) .kv-source-title {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
-.kv-sources-list .kv-citation-row:focus-visible,
+.kv-citation-row:is(:hover, :focus-visible) .kv-source-open { opacity: 1; }
+@media (pointer: coarse) {
+  .kv-citation-row { min-height: 42px; }
+  .kv-source-open { opacity: 1; }
+}
+
+.kv-citation-row:focus-visible,
 .kv-citation-toggle:focus-visible {
   outline: 2px solid var(--kv-focus-ring);
   outline-offset: -2px;
-}
-
-.kv-citation-row:hover,
-.kv-citation-toggle:hover {
-  color: var(--text);
-  background: color-mix(in srgb, var(--text) 5%, transparent);
 }
 
 /* Markdown 纯图片段落拆掉 <p> 盒，磁贴在正文流里并排换行。 */

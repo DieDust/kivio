@@ -1478,7 +1478,7 @@ function TimelineSegments({
   }, [segments, toolCalls, toolLookup, actionReceipts, completed, messageStreaming, delegationAnchorId])
   const { toolCallById, citations, headerSummary, prepared } = timelineData
 
-  const { reasoningSegmentCount, groupItems, processGroups, allProcessSegments, presentationExclusions, fallbackIds } = prepared
+  const { reasoningSegmentCount, processGroups, allProcessSegments, presentationExclusions, fallbackIds } = prepared
   const readingWork = !messageStreaming && Boolean(readingAnchor && (readingAnchor.inWork
     || allProcessSegments.some(segment => segment.id === readingAnchor.segmentId)))
   const readingOpened = readingWork && readingAnchor !== dismissedReadingAnchor
@@ -1499,8 +1499,9 @@ function TimelineSegments({
   }, [readingAnchor, readingOpened, revealReasoning, turnWork])
   const showAnswer = !turnWork?.foldAnswer || turnWork.open
   const sources = useMemo(() => showAnswer && !messageStreaming
-    ? answerSources({ items: groupItems, citations, toolCalls }) : null,
-  [showAnswer, messageStreaming, groupItems, citations, toolCalls])
+    ? answerSources({ items: prepared.groupItems, citations, toolCalls }) : null,
+  [showAnswer, messageStreaming, prepared.groupItems, citations, toolCalls])
+  const groupItems = sources?.items ?? prepared.groupItems
   // Offscreen Markdown unmounts as the reader scrolls. Register a long
   // timeline's headings once in document order, independently of those rows.
   const indexHeadings = groupItems.length > 16 && outlineEligible && !messageStreaming && showAnswer
@@ -2843,6 +2844,9 @@ function MessageBubbleComponent({
     hasGeneratedImages,
     hasGeneratedFiles,
   } = prepared
+  const plainSources = useMemo(() => !isUser && !hasTimelineSegments && showAnswer && hasAnswerContent && !messageStreaming
+    ? answerSources({ text: bodyText, toolCalls: [] }) : null,
+  [isUser, hasTimelineSegments, showAnswer, hasAnswerContent, messageStreaming, bodyText])
   const waitingForWake = useMemo(() => {
     if (!messageStreaming) return false
     let hasRunning = false
@@ -3231,7 +3235,7 @@ function MessageBubbleComponent({
               )}
               {showAnswer && hasAnswerContent && (
                 <ChatMarkdown
-                  content={bodyText}
+                  content={plainSources?.text ?? bodyText}
                   artifacts={renderArtifacts}
                   conversationId={conversationId}
                   onImageClick={handleChatImageClick}
@@ -3239,8 +3243,8 @@ function MessageBubbleComponent({
                   onSendPrompt={effectiveSendPrompt}
                 />
               )}
-              {showAnswer && !messageStreaming && hasAnswerContent && (
-                <CitationList key={message.id} text={bodyText} conversationId={conversationId} />
+              {plainSources && plainSources.rows.length > 0 && (
+                <CitationList key={message.id} sources={plainSources.rows} conversationId={conversationId} />
               )}
               {hasGeneratedImages && (
                 <GeneratedImageArtifacts

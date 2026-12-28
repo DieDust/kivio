@@ -1,18 +1,78 @@
-import { memo, useId, useMemo, useState } from 'react'
-import { ArrowUpRight, ChevronRight, FileText, Library } from 'lucide-react'
+import { memo, useId, useState } from 'react'
+import { ArrowUpRight, BookOpen, ChevronDown, FileText } from 'lucide-react'
 import { useT } from '../../components/i18n'
 import { ChatDisclosureBody } from '../ChatDisclosureBody'
+import { SiteIcon } from '../linkSiteIcon'
 import { CitationSource } from './CitationChip'
+import { isWebCitation } from './citationModel'
 import { openLocalTarget } from './localLink'
-import { sourceRows } from './sourceRows'
+import type { SourceRow } from './sourceRows'
+
+function origin(row: SourceRow) {
+  if (row.kind === 'file') return 'file'
+  return isWebCitation(row.hit) ? 'web:' + row.hit.host : 'library'
+}
+
+// Keep the cluster small and reserve a place for local material in mixed replies.
+function previewOrigins(rows: SourceRow[]) {
+  const websites = new Map<string, SourceRow>()
+  const documents = new Map<string, SourceRow>()
+  for (const row of rows) {
+    const key = origin(row)
+    const group = key.startsWith('web:') ? websites : documents
+    if (group.size < 3 && !group.has(key)) group.set(key, row)
+  }
+  return [...Array.from(websites.values()).slice(0, 3 - documents.size), ...documents.values()]
+}
+
+function SourceMark({ row }: { row: SourceRow }) {
+  const hit = row.kind === 'citation' ? row.hit : null
+  const web = isWebCitation(hit) ? hit : null
+  return (
+    <span className="kv-source-mark" aria-hidden data-kind={web ? 'web' : hit ? 'library' : 'file'}>
+      {web ? (
+        <SiteIcon url={web.url} badgeFallback={web.host.slice(0, 1).toUpperCase()} />
+      ) : hit ? <BookOpen size={13} /> : <FileText size={13} />}
+    </span>
+  )
+}
+
+function SourceItem({ row, number, conversationId }: {
+  row: SourceRow; number: number; conversationId?: string | null
+}) {
+  const t = useT()
+  const hit = row.kind === 'citation' ? row.hit : null
+  const web = isWebCitation(hit) ? hit : null
+  const kb = isWebCitation(hit) ? null : hit
+  const canOpen = !kb || Boolean(kb.kbId && kb.docId)
+  const title = row.kind === 'file' ? row.target.name : web?.title || web?.host || kb?.docName
+  const detail = row.kind === 'file'
+    ? [row.target.name.match(/\.([a-z0-9]{1,8})$/i)?.[1].toUpperCase() || t.chatMdFile, row.read ? t.chatMdFileRead : t.chatMdFileMention]
+    : web ? [web.host, web.publishedDate] : [t.chatMdLibrary, kb?.page && t.chatMdPage.replace('{n}', String(kb.page)), kb?.headingPath]
+
+  const content = (
+    <>
+      <span className="kv-source-number">{number}</span>
+      <span dir="auto" className="kv-source-title truncate">{title}</span>
+      <SourceMark row={row} />
+      <span className="kv-source-detail truncate" dir="auto">{detail.filter(Boolean).join(' · ')}</span>
+      {canOpen && <ArrowUpRight size={14} className="kv-source-open" aria-hidden />}
+    </>
+  )
+  return row.kind === 'citation' ? <CitationSource hit={row.hit}>{content}</CitationSource> : (
+    <button type="button" className="kv-citation-row" title={row.target.path}
+      onClick={() => openLocalTarget(row.target, row.href, conversationId, t.chatMsgOpenLinkFailed)}>
+      {content}
+    </button>
+  )
+}
 
 export const CitationList = memo(function CitationList({
-  sources, text, conversationId,
-}: { sources?: ReturnType<typeof sourceRows>; text?: string; conversationId?: string | null }) {
+  sources: rows, conversationId,
+}: { sources: SourceRow[]; conversationId?: string | null }) {
   const t = useT()
   const [open, setOpen] = useState(false)
   const id = useId()
-  const rows = useMemo(() => sources ?? sourceRows({ text, toolCalls: [] }), [sources, text])
   if (!rows.length) return null
   return (
     <div className="kv-sources not-prose min-w-0 pt-1 text-xs">
@@ -24,28 +84,18 @@ export const CitationList = memo(function CitationList({
         data-chat-disclosure
         onClick={() => setOpen(value => !value)}
       >
-        <Library size={14} strokeWidth={1.75} aria-hidden />
-        {t.chatMdSources}
-        <span className="kv-sources-count">{rows.length}</span>
-        <ChevronRight size={13} aria-hidden className="kv-sources-chevron" />
+        <span className="kv-source-stack" aria-hidden>
+          {previewOrigins(rows).map(row => <SourceMark key={origin(row)} row={row} />)}
+        </span>
+        {(rows.length === 1 ? t.chatMdSingleSource : t.chatMdSourceCount).replace('{n}', String(rows.length))}
+        <ChevronDown size={14} aria-hidden className="kv-sources-chevron" />
       </button>
       <ChatDisclosureBody open={open}>
         {() => (
           <ol id={id} aria-label={t.chatMdSources} className="kv-sources-list">
             {rows.map((row, index) => (
               <li key={row.kind + row.key}>
-                {row.kind === 'citation' ? (
-                  <CitationSource hit={row.hit} position={index + 1} />
-                ) : (
-                  <button type="button" className="kv-citation-row" title={row.target.path}
-                    onClick={() => openLocalTarget(row.target, row.href, conversationId, t.chatMsgOpenLinkFailed)}>
-                    <span className="kv-source-number">{index + 1}</span>
-                    <FileText size={14} strokeWidth={1.75} className="shrink-0" aria-hidden />
-                    <span className="min-w-0 flex-1 truncate text-[13px] text-[var(--text)]">{row.target.name}</span>
-                    <span className="shrink-0 text-neutral-500">{row.read ? t.chatMdFileRead : t.chatMdFileMention}</span>
-                    <ArrowUpRight size={14} strokeWidth={1.75} aria-hidden className="shrink-0 text-neutral-400" />
-                  </button>
-                )}
+                <SourceItem row={row} number={index + 1} conversationId={conversationId} />
               </li>
             ))}
           </ol>

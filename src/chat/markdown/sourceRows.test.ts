@@ -49,6 +49,40 @@ describe('answer sources', () => {
     expect(display.citations.has(8)).toBe(false)
     expect(citations.get(4)?.n).toBe(4)
   })
+  it.each(['参考：', '**Sources:** ', '参考来源：', 'References: '])('keeps %s links in the list without repeating a closing source paragraph', label => {
+    const citations = new Map<number, CitationView>([2, 4, 9].map(n => [n, { kind: 'web', n,
+      host: 'example.org', url: 'https://example.org/' + n, title: 'Page ' + n }]))
+    const original = 'Check [4].\n\n' + label + '[2] PRP Nexus、[4] SlashKeys、[9] r/FalloutMods「Crash」 。'
+    const display = answerSources({ text: original, toolCalls: [], citations })
+    expect(display.text).toBe('Check [4].')
+    expect(display.rows.map(item => item.key)).toEqual([4, 2, 9].map(n => 'https://example.org/' + n))
+    expect(display.citations.get(4)?.n).toBe(1)
+    expect(display.citations.get(9)?.n).toBe(3)
+  })
+  it('consolidates a trailing Markdown list of links while retaining the linked pages', () => {
+    const text = 'Text.\n\n### 参考来源\n\n- [One](https://example.org/1)\n- [Two](https://example.org/2)'
+    const display = answerSources({ text, toolCalls: [] })
+    expect(display.text).toBe('Text.')
+    expect(display.rows).toHaveLength(2)
+  })
+  it.each([
+    '参考：[2] Guide、[99] Unknown',
+    '参考：[2] 用法见附录。请检查本地版本。',
+    '参考：[2] 说明 [4] 文档。另有正文。',
+    '参考：使用说明文档',
+    '参考：[2] Guide\n\nMore text.',
+    '### Sources\n- [One](https://example.org)\n- Keep this sentence.',
+    '### Sources\n- [One](javascript:unsafe)',
+    '~~~md\n参考：[2] Guide、[4] Docs\n~~~',
+    '> 参考：[2] Guide、[4] Docs',
+    'Sources: `[2]` [4]',
+  ])('preserves code, quotes, prose and incomplete sources (%s)', suffix => {
+    const citations = new Map<number, CitationView>([2, 4].map(n => [n, { kind: 'web', n,
+      host: 'example.org', url: 'https://example.org/' + n, title: 'Page ' + n }]))
+    const text = 'Answer [2].\n\n' + suffix
+    expect(answerSources({ text, citations, toolCalls: [] }).text).toBe(text)
+  })
+
   it('excludes fenced examples, anchors, images and non-document protocols', () => {
     expect(sourceRows({ toolCalls: [], text: [
       '[目录](#manual.md) [x](javascript:alert) [remote](file://evil/m.txt) ![x](pic.png)',

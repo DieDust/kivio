@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowUpRight, FileText, Globe } from 'lucide-react'
 import { api } from '../../api/tauri'
@@ -9,13 +9,12 @@ import { isWebCitation, type CitationView } from './citationModel'
 import { citationPopoverPosition, type CitationPopoverPosition } from './citationPopover'
 
 /** The list and the preview share the same open action and numbering. */
-export function CitationSource({ hit, position }: { hit: CitationView; position?: number }) {
+export function CitationSource({ hit, children }: { hit: CitationView; children?: ReactNode }) {
   const t = useT()
-  const label = position ?? hit.n
   const web = isWebCitation(hit)
   const title = web ? hit.title || hit.host : hit.docName
   const description = web ? hit.snippet : hit.text
-  const detail = web ? [hit.host, !position && hit.publishedDate] : [hit.page && 'p. ' + hit.page, hit.headingPath]
+  const detail = web ? [hit.host, hit.publishedDate] : [hit.page && 'p. ' + hit.page, hit.headingPath]
   const subtitle = detail.filter(Boolean).join(' · ')
   const canOpen = web || Boolean(hit.kbId && hit.docId)
   const open = () => {
@@ -23,23 +22,16 @@ export function CitationSource({ hit, position }: { hit: CitationView; position?
     else if (hit.kbId && hit.docId) void kbOpenSource(hit.kbId, hit.docId).catch(err => notifyError(String(err)))
   }
   const Icon = web ? Globe : FileText
-  const number = <span className="kv-source-number">{label}</span>
+  const number = <span className="kv-source-number">{hit.n}</span>
   const arrow = canOpen && <ArrowUpRight size={14} strokeWidth={1.75} aria-hidden className="shrink-0 text-neutral-400" />
 
-  if (position) {
-    const row = (
-      <>
-        {number}
-        <span className="min-w-0 flex-1 truncate text-[13px] text-[var(--text)]">{title}</span>
-        {subtitle && <span className="max-w-[35%] truncate text-neutral-500">{subtitle}</span>}
-        {arrow}
-      </>
-    )
+  if (children) {
     return canOpen ? (
-      <button type="button" className="kv-citation-row" onClick={open} title={web ? hit.url : hit.docName}>{row}</button>
+      <button type="button" className="kv-citation-row" onClick={open}
+        title={web && title !== hit.url ? `${title}\n${hit.url}` : title}>{children}</button>
     ) : (
       <details>
-        <summary className="kv-citation-row">{row}</summary>
+        <summary className="kv-citation-row">{children}</summary>
         <span className="block whitespace-pre-wrap break-words px-2 pb-2 leading-relaxed">{description}</span>
       </details>
     )
@@ -54,7 +46,7 @@ export function CitationSource({ hit, position }: { hit: CitationView; position?
       </span>
       {canOpen ? (
         <button type="button" onClick={open} title={web ? hit.url : hit.docName}
-          className="flex w-full items-center justify-between gap-2 text-left text-[13px] font-medium text-[var(--text)] hover:underline">
+          className="flex w-full items-center justify-between gap-2 text-left text-[13px] font-medium text-[var(--accent)] hover:underline">
           <span className="min-w-0 break-words">{title}</span>
           {arrow}
         </button>

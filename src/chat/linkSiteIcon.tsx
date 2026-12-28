@@ -1,4 +1,4 @@
-import type { ComponentType, CSSProperties } from 'react'
+import type { ComponentType, CSSProperties, ReactNode } from 'react'
 // 只引入具体的 Color/Mono 组件文件，不引入品牌 index（会带入 antd），与 ModelIcon 一致。
 import Anthropic from '@lobehub/icons/es/Anthropic/components/Mono'
 import Apple from '@lobehub/icons/es/Apple/components/Mono'
@@ -64,8 +64,9 @@ function siteIconFor(url: string): SiteGlyph | undefined {
   return SITE_ICONS.find(([domain]) => host === domain || host.endsWith(`.${domain}`))?.[1]
 }
 
-export function SiteIcon({ url }: { url: string }) {
+export function SiteIcon({ url, badgeFallback }: { url: string; badgeFallback?: ReactNode }) {
   const Icon = siteIconFor(url)
+  if (badgeFallback !== undefined) return Icon ? <Icon aria-hidden size="1em" /> : <>{badgeFallback}</>
   if (!Icon) return null
   // U+2060 禁止图标与后面的文字之间换行。
   return <><Icon aria-hidden size="1em" className="mr-1 inline-block align-[-0.125em] text-[var(--text)]" />{'\u2060'}</>
