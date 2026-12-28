@@ -39,7 +39,7 @@ export const CitationList = memo(function CitationList({
                 ) : (
                   <button type="button" className="kv-citation-row" title={row.target.path}
                     onClick={() => openLocalTarget(row.target, row.href, conversationId, t.chatMsgOpenLinkFailed)}>
-                    <span className="shrink-0 text-[11px] font-medium tabular-nums text-accent">[{index + 1}]</span>
+                    <span className="kv-source-number">{index + 1}</span>
                     <FileText size={14} strokeWidth={1.75} className="shrink-0" aria-hidden />
                     <span className="min-w-0 flex-1 truncate text-[13px] text-[var(--text)]">{row.target.name}</span>
                     <span className="shrink-0 text-neutral-500">{row.read ? t.chatMdFileRead : t.chatMdFileMention}</span>

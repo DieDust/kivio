@@ -296,27 +296,49 @@
   line-height: inherit;
 }
 
-/* 引用与导航沿用相同的浅底和选中反馈。卡片随应用主题切换。 */
-.kv-citation-chip {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 21px;
-  margin-inline: 2px;
-  padding: 1px 4px;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--accent) 9%, transparent);
-  color: var(--accent);
-  font-size: 0.8em;
-  font-variant-numeric: tabular-nums;
-  font-weight: 500;
-  line-height: 1.4;
-  vertical-align: 0.08em;
-  transition: background-color var(--kv-dur-fast) var(--kv-ease-out);
+/* Like a footnote, the number rises above the baseline without increasing line height. */
+sup.kv-citation-marker {
+  position: relative;
+  top: -0.56em;
+  display: inline-block;
+  line-height: 0;
+  font-size: 0.68em;
+  vertical-align: baseline;
+  white-space: nowrap;
 }
 
-.kv-citation-chip:is(:hover, [aria-expanded="true"]) {
-  background: color-mix(in srgb, var(--accent) 17%, transparent);
+.kv-citation-chip {
+  position: relative;
+  min-width: 1.25em;
+  padding: 0.12em 0.18em;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: inherit;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1;
+  transition: color var(--kv-dur-fast) var(--kv-ease-out), background-color var(--kv-dur-fast) var(--kv-ease-out);
+}
+
+/* Keep a forgiving vertical hit area without moving punctuation or the next marker. */
+.kv-citation-chip::before {
+  content: '';
+  position: absolute;
+  inset: -0.32em 0;
+}
+
+.kv-citation-chip:is(:hover, [aria-expanded="true"], :focus-visible) {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+@media (pointer: coarse) {
+  .kv-citation-chip {
+    min-width: 24px;
+  }
+  .kv-citation-chip::before {
+    inset: -6px 0;
+  }
 }
 
 .kv-citation-preview {
@@ -346,9 +368,13 @@
   width: 100%;
 }
 
-.kv-sources {
-  --branch-ink: color-mix(in srgb, var(--text-muted) 33%, transparent);
-  --branch-x: 15px;
+.kv-source-number {
+  flex: none;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  font-weight: 500;
+  text-align: center;
 }
 
 .kv-citation-toggle {
@@ -380,12 +406,12 @@
   transform: rotate(90deg);
 }
 
-/* The branch begins below the library icon. Its last elbow stops at the last row,
-   even when a knowledge-base excerpt or a long reference wraps below the title. */
+/* A single quiet rule connects the disclosure and list. It never changes on row hover. */
 .kv-sources-list {
-  padding: 0;
-  margin: 0;
+  margin: 0 0 0 15px;
+  padding: 3px 0 0 6px;
   list-style: none;
+  border-inline-start: 1px solid var(--theme-surface-border);
   transition: opacity var(--kv-dur-fast) var(--kv-ease-out);
 }
 
@@ -393,54 +419,24 @@
   opacity: 0;
 }
 
-.kv-sources-list > li {
-  position: relative;
-  padding: 2px 0 0 calc(var(--branch-x) + 12px);
-  min-width: 0;
+.kv-sources-list > li + li {
+  margin-top: 2px;
 }
 
-.kv-sources-list > li::before,
-.kv-sources-list > li:not(:last-child)::after {
-  content: '';
-  position: absolute;
-  left: var(--branch-x);
-  border-left: 1px solid var(--branch-ink);
-  pointer-events: none;
-}
-
-.kv-sources-list > li::before {
-  top: 0;
-  width: 11px;
-  height: 18px;
-  border-bottom: 1px solid var(--branch-ink);
-  border-bottom-left-radius: 7px;
-  transition: border-color var(--kv-dur-fast) var(--kv-ease-out);
-}
-
-.kv-sources-list > li:not(:last-child)::after {
-  top: 11px;
-  bottom: 0;
-}
-
-.kv-sources-list > li:is(:hover, :focus-within)::before {
-  border-color: var(--accent);
-}
-
-.kv-sources-list .kv-citation-row {
-  min-height: 32px;
-  min-width: 0;
+.kv-sources-list .kv-source-number {
+  min-width: 2ch;
 }
 
 .kv-sources-list .kv-citation-row:focus-visible,
 .kv-citation-toggle:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--kv-focus-ring);
   outline-offset: -2px;
 }
 
 .kv-citation-row:hover,
 .kv-citation-toggle:hover {
   color: var(--text);
-  background: var(--theme-surface-active);
+  background: color-mix(in srgb, var(--text) 5%, transparent);
 }
 
 /* Markdown 纯图片段落拆掉 <p> 盒，磁贴在正文流里并排换行。 */

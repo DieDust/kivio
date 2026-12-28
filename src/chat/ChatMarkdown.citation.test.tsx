@@ -4,6 +4,16 @@ import { ChatMarkdown } from './ChatMarkdown'
 import { buildCitationMap, type CitationView } from './citations'
 
 describe('ChatMarkdown citation popover', () => {
+  it('uses compact superscripts for adjacent citations while keeping their accessible names', () => {
+    const citations = new Map([1, 10].map(n => [n, { n, docName: 'File', score: 1, text: 'Note' }]))
+    render(<ChatMarkdown content="结论[1][10]。" citations={citations} />)
+    for (const n of [1, 10]) {
+      const button = screen.getByRole('button', { name: '来源 ' + n })
+      expect(button.closest('sup')).toBeInTheDocument()
+      expect(button.textContent).toBe(String(n))
+    }
+  })
+
   it('delays mouse previews, bridges the gap into the card and pins on click', () => {
     vi.useFakeTimers()
     try {

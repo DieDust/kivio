@@ -11,7 +11,7 @@ import { citationPopoverPosition, type CitationPopoverPosition } from './citatio
 /** The list and the preview share the same open action and numbering. */
 export function CitationSource({ hit, position }: { hit: CitationView; position?: number }) {
   const t = useT()
-  const label = '[' + (position ?? hit.n) + ']'
+  const label = position ?? hit.n
   const web = isWebCitation(hit)
   const title = web ? hit.title || hit.host : hit.docName
   const description = web ? hit.snippet : hit.text
@@ -23,7 +23,7 @@ export function CitationSource({ hit, position }: { hit: CitationView; position?
     else if (hit.kbId && hit.docId) void kbOpenSource(hit.kbId, hit.docId).catch(err => notifyError(String(err)))
   }
   const Icon = web ? Globe : FileText
-  const number = <span className="shrink-0 text-[11px] font-medium tabular-nums text-accent">{label}</span>
+  const number = <span className="kv-source-number">{label}</span>
   const arrow = canOpen && <ArrowUpRight size={14} strokeWidth={1.75} aria-hidden className="shrink-0 text-neutral-400" />
 
   if (position) {
@@ -54,7 +54,7 @@ export function CitationSource({ hit, position }: { hit: CitationView; position?
       </span>
       {canOpen ? (
         <button type="button" onClick={open} title={web ? hit.url : hit.docName}
-          className="flex w-full items-center justify-between gap-2 text-left text-[13px] font-medium text-[var(--text)] hover:text-accent">
+          className="flex w-full items-center justify-between gap-2 text-left text-[13px] font-medium text-[var(--text)] hover:underline">
           <span className="min-w-0 break-words">{title}</span>
           {arrow}
         </button>
@@ -156,7 +156,7 @@ export function CitationChip({ hit }: { hit: CitationView }) {
 
   return (
     <>
-      <span ref={triggerRef} className="inline-block align-baseline" onPointerEnter={preview} onPointerLeave={leave}>
+      <sup ref={triggerRef} className="kv-citation-marker" onPointerEnter={preview} onPointerLeave={leave}>
         <button
           type="button"
           onClick={(event) => {
@@ -170,9 +170,9 @@ export function CitationChip({ hit }: { hit: CitationView }) {
           aria-label={t.chatMdSource.replace('{n}', String(n))}
           aria-expanded={open}
         >
-          [{n}]
+          {n}
         </button>
-      </span>
+      </sup>
       {open && createPortal(
         <span
           ref={popoverRef}
