@@ -3,11 +3,15 @@ import { describe, expect, it, vi } from 'vitest'
 import { AssistantMessageMeta } from './AssistantMessageMeta'
 
 describe('AssistantMessageMeta', () => {
-  it('keeps the average visible on restored messages, using output only', () => {
-    const view = render(<AssistantMessageMeta content="answer" timestamp={0} durationMs={4000}
+  it('reveals the time, output-only average, tokens and actions together on hover or focus', () => {
+    const view = render(<AssistantMessageMeta content="answer" timestamp={1700000000000} durationMs={4000}
       usage={{ input_tokens: 500, output_tokens: 50, total_tokens: 550 }} />)
     const speed = screen.getByText('平均 12.5 tokens/sec')
-    expect(speed.closest('.msg-hover-reveal')).toBeNull()
+    const reveal = speed.closest('.msg-hover-reveal')
+    expect(reveal).toHaveClass('opacity-0', 'focus-within:opacity-100')
+    expect(reveal).toContainElement(screen.getByText('↑500 ↓50'))
+    expect(reveal).toContainElement(screen.getAllByRole('button')[0])
+    expect(reveal).toBe(view.container.firstElementChild)
     view.rerender(<AssistantMessageMeta content="answer" timestamp={0} durationMs={5000}
       usage={{ outputTokens: 1 }} />)
     expect(screen.getByText('平均 0.2 tokens/sec')).toBeVisible()
