@@ -202,8 +202,7 @@
    跟卡片-外壳那 ~2% 的「同一张纸」原则不同：气泡是小面积前景块，要的是能一眼框出边界。 */
 .chat-user-bubble {
   padding: 8px 14px;
-  /* 短句保留直边，多行消息的圆角不随内容无限增大。 */
-  border-radius: min(22px, 33.333%);
+  border-radius: 20px;
   background: var(--theme-surface-hover);
 }
 
