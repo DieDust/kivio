@@ -155,6 +155,21 @@
   background: var(--theme-surface-soft);
 }
 
+/* 开合时由一个和下方阅读面同宽的底层填补留白，避免关闭时不透明的导航背景
+   透过半透明面板，导致顶栏色块先消失。导航和窗口控件始终可点击。 */
+.chat-titlebar-strip.is-drawer-shifting::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--theme-surface);
+  clip-path: var(--drawer-clip);
+  pointer-events: none;
+}
+
+.chat-titlebar-strip.is-drawer-shifting > :is(.chat-titlebar-strip-nav, .chat-titlebar-strip-content, .chat-titlebar-strip-end) {
+  background: transparent;
+}
+
 .chat-titlebar-panel-bg.is-instant,
 .chat-window-shell.is-sidebar-resizing .chat-titlebar-panel-bg {
   transition: none;

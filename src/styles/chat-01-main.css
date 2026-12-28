@@ -334,8 +334,6 @@
 .chat-sidebar-shell,
 .chat-titlebar-panel-bg--sidebar {
   --panel-exit: -100%;
-  --panel-gap: inset(0 -100% 0 0);
-  --panel-fill: var(--chat-sidebar-width, 240px);
   width: var(--chat-sidebar-width, 240px);
   border-right: 1px solid var(--theme-surface-border);
 }
@@ -343,8 +341,6 @@
 .chat-dock-shell,
 .chat-titlebar-panel-bg--dock {
   --panel-exit: 100%;
-  --panel-gap: inset(0 0 0 -100%);
-  --panel-fill: calc(-1 * var(--chat-dock-width, 360px));
   width: var(--chat-dock-width, 360px);
   border-left: 1px solid var(--theme-surface-border);
 }
@@ -355,7 +351,6 @@
   margin: 0;
   transition:
     transform var(--kv-dur-slow) var(--kv-ease-standard),
-    clip-path var(--kv-dur-slow) var(--kv-ease-standard),
     visibility 0s linear var(--panel-hide-delay, 0s),
     background-color var(--chat-panel-color-duration, 0s) var(--kv-ease-out),
     border-color var(--chat-panel-color-duration, 0s) var(--kv-ease-out);
@@ -381,19 +376,6 @@
 .chat-dock-shell.is-collapsed,
 .chat-titlebar-panel-bg--dock {
   right: 0;
-}
-
-/* 原生材质的窗口底是透明的。展开时主区已让出整列，用无模糊的阅读底色补齐
-   抽屉后缘到主区之间的空隙。反向裁切量与位移相等，到位后不覆盖主区。
-   收起时主区已铺满，不加底色。只移动合成层，拖宽时不插值像素宽度。 */
-.chat-window-host--native-effect :is(.chat-sidebar-shell, .chat-dock-shell, .chat-titlebar-panel-bg) {
-  clip-path: inset(0);
-  box-shadow: var(--panel-fill) 0 var(--theme-surface);
-}
-
-.chat-window-host--native-effect :is(.chat-sidebar-shell.is-collapsed, .chat-dock-shell.is-collapsed, .chat-titlebar-panel-bg:not(.is-visible)) {
-  clip-path: var(--panel-gap);
-  box-shadow: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -475,9 +457,12 @@
   pointer-events: none;
 }
 
-/* 主区平移期间裁掉越出自身的内容，不从半透明面板（原生材质）下面透出来。 */
-.chat-panel-shift-host.is-panel-shifting {
-  overflow: clip;
+/* 抽屉的可见边缘和主区最终布局边缘不同。阅读面补到移动边缘，文字随同裁切，
+   避免展开时预先截字、收起时文字穿透 Mica。 */
+.chat-themed-surface.is-panel-shifting {
+  overflow: visible;
+  clip-path: inset(0);
+  box-shadow: 0 0 0 100vw var(--theme-surface);
 }
 
 .chat-dock-launcher {
