@@ -346,10 +346,95 @@
   width: 100%;
 }
 
+.kv-sources {
+  --branch-ink: color-mix(in srgb, var(--text-muted) 33%, transparent);
+  --branch-x: 15px;
+}
+
 .kv-citation-toggle {
   gap: 6px;
-  min-height: 26px;
+  min-height: 28px;
   background: var(--theme-surface-hover);
+}
+
+.kv-citation-toggle[aria-expanded="true"] {
+  color: var(--text);
+}
+
+.kv-sources-count {
+  min-width: 16px;
+  padding: 0 4px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
+  text-align: center;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+}
+
+.kv-sources-chevron {
+  transition: transform var(--kv-dur-normal) var(--kv-ease-standard);
+}
+
+.kv-citation-toggle[aria-expanded="true"] .kv-sources-chevron {
+  transform: rotate(90deg);
+}
+
+/* The branch begins below the library icon. Its last elbow stops at the last row,
+   even when a knowledge-base excerpt or a long reference wraps below the title. */
+.kv-sources-list {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  transition: opacity var(--kv-dur-fast) var(--kv-ease-out);
+}
+
+.kv-sources [aria-hidden="true"][data-chat-disclosure-body] .kv-sources-list {
+  opacity: 0;
+}
+
+.kv-sources-list > li {
+  position: relative;
+  padding: 2px 0 0 calc(var(--branch-x) + 12px);
+  min-width: 0;
+}
+
+.kv-sources-list > li::before,
+.kv-sources-list > li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: var(--branch-x);
+  border-left: 1px solid var(--branch-ink);
+  pointer-events: none;
+}
+
+.kv-sources-list > li::before {
+  top: 0;
+  width: 11px;
+  height: 18px;
+  border-bottom: 1px solid var(--branch-ink);
+  border-bottom-left-radius: 7px;
+  transition: border-color var(--kv-dur-fast) var(--kv-ease-out);
+}
+
+.kv-sources-list > li:not(:last-child)::after {
+  top: 11px;
+  bottom: 0;
+}
+
+.kv-sources-list > li:is(:hover, :focus-within)::before {
+  border-color: var(--accent);
+}
+
+.kv-sources-list .kv-citation-row {
+  min-height: 32px;
+  min-width: 0;
+}
+
+.kv-sources-list .kv-citation-row:focus-visible,
+.kv-citation-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .kv-citation-row:hover,

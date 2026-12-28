@@ -2397,6 +2397,8 @@ export const zh = {
   chatMdSvgUnavailable: 'SVG 未完成或无法预览，请查看源码',
   chatMdSvgPreview: 'SVG 预览',
   chatMdSources: '引用来源',
+  chatMdFileRead: '已读取',
+  chatMdFileMention: '正文提及',
   chatMdSource: '来源 {n}',
   chatMdSourceNotFound: '未找到对应来源片段',
   chatMdFile: '文件',

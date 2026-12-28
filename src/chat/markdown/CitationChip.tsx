@@ -9,13 +9,13 @@ import { isWebCitation, type CitationView } from './citationModel'
 import { citationPopoverPosition, type CitationPopoverPosition } from './citationPopover'
 
 /** The list and the preview share the same open action and numbering. */
-export function CitationSource({ hit, numbers }: { hit: CitationView; numbers?: number[] }) {
+export function CitationSource({ hit, position }: { hit: CitationView; position?: number }) {
   const t = useT()
-  const label = (numbers ?? [hit.n]).map(n => '[' + n + ']').join(' ')
+  const label = '[' + (position ?? hit.n) + ']'
   const web = isWebCitation(hit)
   const title = web ? hit.title || hit.host : hit.docName
   const description = web ? hit.snippet : hit.text
-  const detail = web ? [hit.host, !numbers && hit.publishedDate] : [hit.page && 'p. ' + hit.page, hit.headingPath]
+  const detail = web ? [hit.host, !position && hit.publishedDate] : [hit.page && 'p. ' + hit.page, hit.headingPath]
   const subtitle = detail.filter(Boolean).join(' · ')
   const canOpen = web || Boolean(hit.kbId && hit.docId)
   const open = () => {
@@ -26,7 +26,7 @@ export function CitationSource({ hit, numbers }: { hit: CitationView; numbers?: 
   const number = <span className="shrink-0 text-[11px] font-medium tabular-nums text-accent">{label}</span>
   const arrow = canOpen && <ArrowUpRight size={14} strokeWidth={1.75} aria-hidden className="shrink-0 text-neutral-400" />
 
-  if (numbers) {
+  if (position) {
     const row = (
       <>
         {number}

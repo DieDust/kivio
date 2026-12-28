@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest'
+import { answerSources, sourceRows } from './sourceRows'
+import type { CitationView } from './citationModel'
+import type { ToolCallRecord } from '../types'
+
+function tool(path: string, status: ToolCallRecord['status'] = 'completed', name = 'read'): ToolCallRecord {
+  return { id: path, name, status, arguments: JSON.stringify({ path }) }
+}
+
+describe('answer sources', () => {
+  it('distinguishes files actually read from links and inline mentions, preserving line numbers', () => {
+    const rows = sourceRows({
+      text: '[指南](file:///C:/Mods/使用说明.txt#L9) 和 `meta.ini`、[整合包](<Docs/注意事项 (1).docx>)。',
+      toolCalls: [tool('C:\\Mods\\使用说明.txt'), tool('c:/mods/使用说明.txt'), tool('src/main.ts', 'success', 'read_file')],
+    })
+    expect(rows).toMatchObject([
+      { kind: 'file', read: true, target: { name: '使用说明.txt', line: 9 } },
+      { kind: 'file', read: false, target: { name: 'meta.ini' } },
+      { kind: 'file', read: false, target: { name: '注意事项 (1).docx' } },
+      { kind: 'file', read: true, target: { name: 'main.ts' } },
+    ])
+  })
+  it('keeps identical names in different folders and ignores unsuccessful, non-read and tool lookup records', () => {
+    const rows = sourceRows({ toolCalls: [
+      tool('a/rules.md'), tool('b/rules.md'), tool('tool://read_file'), tool('skip.md', 'running'),
+      tool('no.txt', 'cancelled'), tool('fail.txt', 'error'), tool('x.zip', 'completed', 'write_file'),
+      tool('log.txt', 'completed', 'bash'), { ...tool('private.txt'), sensitive: true }, tool('dir/'), tool('file://remote/private.txt'),
+    ] })
+    expect(rows.map(row => row.key)).toEqual(['a/rules.md', 'b/rules.md'])
+  })
+  it('merges numbered sources, plain Markdown links and reference links without inventing source numbers', () => {
+    const citations = new Map<number, CitationView>([2, 4].map(n => [n, { kind: 'web', n,
+      host: 'example.org', url: 'https://example.org/', title: 'Primary' }]))
+    const rows = sourceRows({ citations, toolCalls: [],
+      text: '[4] [2] [Guide](https://example.org) [文档][ref]\n\n[ref]: https://docs.example.org/intro' })
+    expect(rows).toMatchObject([
+      { kind: 'citation', numbers: [4, 2], hit: { title: 'Primary' } },
+      { kind: 'citation', numbers: [], hit: { title: '文档' } },
+    ])
+  })
+  it('renumbers sparse and repeated markers without replacing the original source keys', () => {
+    const citations = new Map<number, CitationView>([2, 4, 7, 8].map(n => [n, { kind: 'web', n,
+      host: 'example.org', url: 'https://example.org/' + (n === 7 ? 4 : n), title: 'Page ' + n }]))
+    const display = answerSources({ text: '[4] [2] [7] [4]', toolCalls: [], citations })
+    expect(display.rows).toHaveLength(2)
+    expect(display.citations.get(4)).toMatchObject({ n: 1, url: 'https://example.org/4' })
+    expect(display.citations.get(2)).toMatchObject({ n: 2, url: 'https://example.org/2' })
+    expect(display.citations.get(7)?.n).toBe(1)
+    expect(display.citations.has(8)).toBe(false)
+    expect(citations.get(4)?.n).toBe(4)
+  })
+  it('excludes fenced examples, anchors, images and non-document protocols', () => {
+    expect(sourceRows({ toolCalls: [], text: [
+      '[目录](#manual.md) [x](javascript:alert) [remote](file://evil/m.txt) ![x](pic.png)',
+      '```md', '[示例](note.txt) [code](https://example.org) `book.md`', '```',
+    ].join('\n') })).toHaveLength(0)
+  })
+})

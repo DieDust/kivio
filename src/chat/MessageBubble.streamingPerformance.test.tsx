@@ -143,7 +143,7 @@ describe('live message Markdown render boundary', () => {
     expect(screen.getByText('Completed step 20.')).toBeVisible()
   })
 
-  it('lists only cited passages once after completion, keeping original source numbers', () => {
+  it('lists only cited passages once after completion, aligning sparse inline markers with contiguous source numbers', () => {
     const text = 'See [2], [2] and [4]. `[1]` [3](https://example.org) [99]'
     const message: ChatMessage = {
       id: 'sources', role: 'assistant', timestamp: 1, content: text,
@@ -154,13 +154,19 @@ describe('live message Markdown render boundary', () => {
     const { rerender } = render(<MessageBubble message={message} messageStreaming />)
     expect(screen.queryByRole('button', { name: /引用来源/ })).toBeNull()
     rerender(<MessageBubble message={message} />)
-    const toggle = screen.getByRole('button', { name: /引用来源.*2/ })
+    const toggle = screen.getByRole('button', { name: /引用来源.*3/ })
     expect(toggle).toHaveAttribute('aria-expanded', 'false')
     fireEvent.click(toggle)
     const list = screen.getByRole('list', { name: '引用来源' })
-    expect(within(list).getAllByRole('listitem')).toHaveLength(2)
-    expect(list).toHaveTextContent('[2]Page 2')
-    expect(list).toHaveTextContent('[4]Page 4')
+    expect(within(list).getAllByRole('listitem')).toHaveLength(3)
+    expect(list).toHaveTextContent('example.org')
+    expect(list).not.toHaveTextContent('Page 3')
+    expect(list).toHaveTextContent('[1]Page 2')
+    expect(list).toHaveTextContent('[2]Page 4')
+    expect(list).toHaveTextContent('[3]example.org')
+    expect(screen.getAllByRole('button', { name: '来源 1' })).toHaveLength(2)
+    expect(screen.getByRole('button', { name: '来源 2' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: '来源 4' })).toBeNull()
     fireEvent.click(toggle)
     expect(list).not.toBeInTheDocument()
   })

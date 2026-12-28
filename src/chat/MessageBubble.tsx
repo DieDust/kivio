@@ -106,6 +106,7 @@ import type { AgentPlanState, ChatMessage, ChatMessageSegment, ChatToolArtifact,
 import { ExternalSubagentRuntimeContext, normalizeStoppedExternalSubagent } from './subagents/externalSubagentMember'
 import { asyncReplyDisplayText } from './asyncQuestionReply'
 import { CitationList } from './markdown/CitationList'
+import { answerSources } from './markdown/sourceRows'
 import { buildCitationMap, citationMapsEqual, type CitationKey, type CitationView } from './citations'
 import {
   antigravitySchedule,
@@ -1497,6 +1498,9 @@ function TimelineSegments({
     }
   }, [readingAnchor, readingOpened, revealReasoning, turnWork])
   const showAnswer = !turnWork?.foldAnswer || turnWork.open
+  const sources = useMemo(() => showAnswer && !messageStreaming
+    ? answerSources({ items: groupItems, citations, toolCalls }) : null,
+  [showAnswer, messageStreaming, groupItems, citations, toolCalls])
   // Offscreen Markdown unmounts as the reader scrolls. Register a long
   // timeline's headings once in document order, independently of those rows.
   const indexHeadings = groupItems.length > 16 && outlineEligible && !messageStreaming && showAnswer
@@ -1634,7 +1638,7 @@ function TimelineSegments({
           <TimelineTextSegment
             segment={item.segment}
             artifacts={artifacts}
-            citations={citations}
+            citations={sources?.citations ?? citations}
             conversationId={conversationId}
             settled={isSettledEarlierText}
             outlineOwnerMessageId={hasOutlineTarget ? ownerMessageId : undefined}
@@ -1674,8 +1678,8 @@ function TimelineSegments({
     <section aria-label={t.chatMsgAnswerTimeline} className="space-y-1.5">
       {showWorkHeader && renderWorkGroup(leadingGroup?.segments ?? [], `work-${ownerMessageId}`, true)}
       <WorkTimelineWindow rows={rows} canDefer={row => deferredKeys.has(String(row.key))} rowHeight={96} />
-      {showAnswer && !messageStreaming && citations.size > 0 && (
-        <CitationList key={ownerMessageId} citations={citations} items={groupItems} />
+      {sources && sources.rows.length > 0 && (
+        <CitationList key={ownerMessageId} sources={sources.rows} conversationId={conversationId} />
       )}
       {showFallbackFiles && <section aria-label={t.chatMsgDeliveredFiles} className="not-prose text-xs text-neutral-500">
         <span>{t.chatMsgFiles}</span>
@@ -3234,6 +3238,9 @@ function MessageBubbleComponent({
                   outlineSource={outlineSource}
                   onSendPrompt={effectiveSendPrompt}
                 />
+              )}
+              {showAnswer && !messageStreaming && hasAnswerContent && (
+                <CitationList key={message.id} text={bodyText} conversationId={conversationId} />
               )}
               {hasGeneratedImages && (
                 <GeneratedImageArtifacts

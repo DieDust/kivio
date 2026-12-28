@@ -2404,6 +2404,8 @@ export const en = {
   chatMdSvgUnavailable: 'The SVG is incomplete or cannot be previewed. View the source instead',
   chatMdSvgPreview: 'SVG preview',
   chatMdSources: 'Sources',
+  chatMdFileRead: 'File read',
+  chatMdFileMention: 'Mentioned',
   chatMdSource: 'Source {n}',
   chatMdSourceNotFound: 'No matching source passage found',
   chatMdFile: 'File',
