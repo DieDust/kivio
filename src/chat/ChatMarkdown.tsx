@@ -1,6 +1,5 @@
 import { createContext, isValidElement, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react'
 import { useT } from '../components/i18n'
-import { createPortal } from 'react-dom'
 import { Code2, ExternalLink, Eye, Loader2, MessageSquareText, Terminal } from 'lucide-react'
 import { SkillIcon } from '../settings/public/icons'
 import type { BlockProps, Components, UrlTransform } from 'streamdown'
@@ -53,12 +52,11 @@ import { decodeCodexFollowupPrompt } from './markdown/codexMarkdownDirectives'
 import {
   citationKey,
   citationMapsEqual,
-  isWebCitation,
   remarkCitations,
   type CitationKey,
   type CitationView,
 } from './markdown/citationModel'
-import { citationPopoverPosition, type CitationPopoverPosition } from './markdown/citationPopover'
+import { CitationChip } from './markdown/CitationChip'
 import { ChatInlineImage } from './ChatInlineImage'
 import { MarkdownStreamingContext } from './markdown/markdownStreaming'
 import { isMessageNavigationEagerHydrate, remainingChatScrollQuietMs } from './messageNavigationStore'
@@ -80,7 +78,6 @@ import { isRemoteWebSession } from '../api/remoteBridge'
 import { copyToClipboard } from '../utils/clipboard'
 import { LRUCache } from '../utils/lruCache'
 import { Button, IconButton } from '../components/Button'
-import { kbOpenSource } from './knowledge/public/api'
 import { notifyError } from '../components/appNoticeStore'
 import { CliCommandReport } from './CliCommandReport'
 import { parseCliReport } from './cliCommandReportData'
@@ -1479,142 +1476,6 @@ const BROWSER_DOCUMENT_SUFFIX = /\.(?:html?|xhtml)$/i
 const TEXT_FILE_SUFFIX = /\.(?:md|markdown|mdx|rst|txt|log|tex|bib|jsonc?|jsonl|ya?ml|toml|ini|cfg|conf|env|properties|xml|csv|tsv|lock|diff|patch|gitignore|gitattributes|editorconfig|cs|fs|dart|lua|pl|r|scala|gradle|clj|exs?|erl|hs|ml|mm?|s|asm|zig|proto|graphql|sass|styl|sol|tf|cmake|ipynb|fish|psm1|cmd|astro)$/i
 const EXTENSIONLESS_FILES = new Set(['makefile', 'dockerfile', 'license', 'readme', 'changelog', 'procfile', 'gemfile', 'rakefile', 'justfile'])
 
-/** 引用角标 `[n]`：点击弹出对应来源片段。KB 命中显示「文档 · 标题 · 正文」；
- *  联网来源显示「标题 · 域名 · 日期 · 摘要」，标题可点直接在浏览器打开。 */
-function CitationChip({ n, hit }: { n: number; hit?: CitationView }) {
-  const t = useT()
-  const [open, setOpen] = useState(false)
-  const [popoverPosition, setPopoverPosition] = useState<CitationPopoverPosition | null>(null)
-  const triggerRef = useRef<HTMLSpanElement>(null)
-  const popoverRef = useRef<HTMLSpanElement>(null)
-  const web = isWebCitation(hit) ? hit : null
-  const { kbId, docId } = hit && !isWebCitation(hit) ? hit : {}
-  const openSource = kbId && docId
-    ? () => void kbOpenSource(kbId, docId).catch((error) => notifyError(String(error)))
-    : undefined
-
-  useLayoutEffect(() => {
-    if (!open) {
-      setPopoverPosition(null)
-      return
-    }
-
-    const place = () => {
-      const trigger = triggerRef.current
-      const popover = popoverRef.current
-      if (!trigger || !popover) return
-      setPopoverPosition(citationPopoverPosition(
-        trigger.getBoundingClientRect(),
-        popover.getBoundingClientRect(),
-        { width: window.innerWidth, height: window.innerHeight },
-      ))
-    }
-
-    place()
-    window.addEventListener('resize', place)
-    window.addEventListener('scroll', place, true)
-    return () => {
-      window.removeEventListener('resize', place)
-      window.removeEventListener('scroll', place, true)
-    }
-  }, [open, hit])
-
-  useEffect(() => {
-    if (!open) return
-    const onDown = (event: MouseEvent) => {
-      const target = event.target as Node
-      if (triggerRef.current?.contains(target) || popoverRef.current?.contains(target)) return
-      setOpen(false)
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('mousedown', onDown)
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [open])
-
-  return (
-    <>
-      <span ref={triggerRef} className="inline-block align-baseline">
-        <button
-          type="button"
-          onClick={() => setOpen((value) => !value)}
-          className="mx-0.5 rounded bg-[var(--accent)]/15 px-1 align-baseline text-[0.82em] font-medium text-accent transition hover:bg-[var(--accent)]/25"
-          aria-label={t.chatMdSource.replace('{n}', String(n))}
-          aria-expanded={open}
-        >
-          [{n}]
-        </button>
-      </span>
-      {open && createPortal(
-        <span
-          ref={popoverRef}
-          role="dialog"
-          aria-label={t.chatMdSource.replace('{n}', String(n))}
-          className="custom-scrollbar fixed z-[200] block max-h-[calc(100vh-1rem)] w-80 max-w-[calc(100vw-1rem)] overflow-auto rounded-lg border border-[var(--border-input)] bg-[var(--bg-input)] p-2.5 text-left text-xs shadow-lg"
-          style={{
-            left: popoverPosition?.left ?? 0,
-            top: popoverPosition?.top ?? 0,
-            visibility: popoverPosition ? 'visible' : 'hidden',
-          }}
-          data-tauri-drag-region="false"
-        >
-          {web ? (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  void api.openExternal(web.url).catch((err) => notifyError(t.chatMsgOpenLinkFailed + String(err)))
-                }}
-                className="mb-1 flex w-full items-center gap-1 font-medium text-neutral-700 hover:underline"
-                title={web.url}
-              >
-                <span className="shrink-0 rounded bg-[var(--accent)]/15 px-1 text-accent">[{n}]</span>
-                <span className="min-w-0 flex-1 truncate text-left">{web.title}</span>
-                <ExternalLink size={10.5} className="shrink-0 text-neutral-400 dark:text-neutral-500" />
-              </button>
-              <span className="mb-1 block truncate text-[11px] text-neutral-400 dark:text-neutral-500">
-                {web.host}
-                {web.publishedDate ? ` · ${web.publishedDate}` : ''}
-              </span>
-              {web.snippet && (
-                <span className="custom-scrollbar block max-h-48 overflow-auto whitespace-pre-wrap break-words leading-relaxed text-neutral-600">
-                  {web.snippet}
-                </span>
-              )}
-            </>
-          ) : hit && !isWebCitation(hit) ? (
-            <>
-              <span className="mb-1 flex items-center gap-1 font-medium text-neutral-700">
-                <span className="shrink-0 rounded bg-[var(--accent)]/15 px-1 text-accent">[{n}]</span>
-                <span className="truncate">
-                  {openSource ? (
-                    <button type="button" onClick={openSource} className="hover:underline" title={hit.docName}>
-                      {hit.docName}
-                    </button>
-                  ) : hit.docName}
-                  {hit.page ? ` · p. ${hit.page}` : ''}
-                  {hit.headingPath ? ` · ${hit.headingPath}` : ''}
-                </span>
-              </span>
-              <span className="custom-scrollbar block max-h-48 overflow-auto whitespace-pre-wrap break-words leading-relaxed text-neutral-600">
-                {hit.text}
-              </span>
-            </>
-          ) : (
-            <span className="text-neutral-400">{t.chatMdSourceNotFound}</span>
-          )}
-        </span>,
-        document.body,
-      )}
-    </>
-  )
-}
-
 function safeDecodeURIComponent(value: string): string {
   try {
     return decodeURIComponent(value)
@@ -2003,7 +1864,7 @@ const referencedMarkdownComponents: Components = {
     const cite = /^#kb-cite-(\d{1,3}|kb:[a-f0-9]{32}-[1-9]\d?)$/.exec(url)
     if (cite) {
       const hit = context.citations?.get(citationKey(cite[1]))
-      return hit ? <CitationChip n={hit.n} hit={hit} /> : <>{children}</>
+      return hit ? <CitationChip hit={hit} /> : <>{children}</>
     }
     const link = <LinkAnchor href={url} conversationId={context.conversationId}>{children}</LinkAnchor>
     if (node?.data && 'previewAsImage' in node.data && node.data.previewAsImage === true) {

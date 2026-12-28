@@ -2403,6 +2403,7 @@ export const en = {
   chatMdViewPreview: 'View preview',
   chatMdSvgUnavailable: 'The SVG is incomplete or cannot be previewed. View the source instead',
   chatMdSvgPreview: 'SVG preview',
+  chatMdSources: 'Sources',
   chatMdSource: 'Source {n}',
   chatMdSourceNotFound: 'No matching source passage found',
   chatMdFile: 'File',

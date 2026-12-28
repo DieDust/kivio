@@ -1,9 +1,54 @@
-import { fireEvent, render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { describe, expect, it, vi } from 'vitest'
 import { ChatMarkdown } from './ChatMarkdown'
 import { buildCitationMap, type CitationView } from './citations'
 
 describe('ChatMarkdown citation popover', () => {
+  it('delays mouse previews, bridges the gap into the card and pins on click', () => {
+    vi.useFakeTimers()
+    try {
+      const hit = { n: 1, docName: 'Plan', score: 1, text: 'Notes' }
+      render(<ChatMarkdown content="See [1]." citations={new Map([[1, hit]])} />)
+      const chip = screen.getByRole('button', { name: '来源 1' })
+      const enter = (target: Element, pointerType = 'mouse') => {
+        const event = new MouseEvent('pointerover', { bubbles: true })
+        Object.defineProperty(event, 'pointerType', { value: pointerType })
+        fireEvent(target, event)
+      }
+      const tick = (ms = 250) => act(() => { vi.advanceTimersByTime(ms) })
+      enter(chip, 'touch')
+      tick()
+      expect(screen.queryByRole('dialog')).toBeNull()
+      enter(chip)
+      tick(100)
+      expect(screen.queryByRole('dialog')).toBeNull()
+      fireEvent.pointerLeave(chip)
+      tick()
+      expect(screen.queryByRole('dialog')).toBeNull()
+      enter(chip)
+      tick()
+      const card = screen.getByRole('dialog')
+      fireEvent.pointerLeave(chip)
+      tick(60)
+      enter(card)
+      tick()
+      expect(card).toBeVisible()
+      fireEvent.pointerLeave(card)
+      tick()
+      expect(screen.queryByRole('dialog')).toBeNull()
+      enter(chip)
+      tick()
+      fireEvent.click(chip)
+      fireEvent.pointerLeave(chip)
+      tick()
+      expect(screen.getByRole('dialog')).toBeVisible()
+      fireEvent.mouseDown(document.body)
+      expect(screen.queryByRole('dialog')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('renders the popover in the viewport layer instead of the clipped message container', () => {
     const citation: CitationView = {
       kind: 'web',

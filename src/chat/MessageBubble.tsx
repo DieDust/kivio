@@ -105,6 +105,7 @@ import { ToolCallErrorBoundary } from './ToolCallErrorBoundary'
 import type { AgentPlanState, ChatMessage, ChatMessageSegment, ChatToolArtifact, ModelRef, ToolCallRecord } from './types'
 import { ExternalSubagentRuntimeContext, normalizeStoppedExternalSubagent } from './subagents/externalSubagentMember'
 import { asyncReplyDisplayText } from './asyncQuestionReply'
+import { CitationList } from './markdown/CitationList'
 import { buildCitationMap, citationMapsEqual, type CitationKey, type CitationView } from './citations'
 import {
   antigravitySchedule,
@@ -1673,6 +1674,9 @@ function TimelineSegments({
     <section aria-label={t.chatMsgAnswerTimeline} className="space-y-1.5">
       {showWorkHeader && renderWorkGroup(leadingGroup?.segments ?? [], `work-${ownerMessageId}`, true)}
       <WorkTimelineWindow rows={rows} canDefer={row => deferredKeys.has(String(row.key))} rowHeight={96} />
+      {showAnswer && !messageStreaming && citations.size > 0 && (
+        <CitationList key={ownerMessageId} citations={citations} items={groupItems} />
+      )}
       {showFallbackFiles && <section aria-label={t.chatMsgDeliveredFiles} className="not-prose text-xs text-neutral-500">
         <span>{t.chatMsgFiles}</span>
         <GeneratedFileArtifacts artifacts={fallbackIds.flatMap(id => {

@@ -143,6 +143,28 @@ describe('live message Markdown render boundary', () => {
     expect(screen.getByText('Completed step 20.')).toBeVisible()
   })
 
+  it('lists only cited passages once after completion, keeping original source numbers', () => {
+    const text = 'See [2], [2] and [4]. `[1]` [3](https://example.org) [99]'
+    const message: ChatMessage = {
+      id: 'sources', role: 'assistant', timestamp: 1, content: text,
+      tool_calls: [{ ...source, structured_content: {
+        citations: [1, 2, 3, 4].map(n => ({ title: 'Page ' + n, url: 'https://example.org/' + n })),
+      } }],
+    }
+    const { rerender } = render(<MessageBubble message={message} messageStreaming />)
+    expect(screen.queryByRole('button', { name: /引用来源/ })).toBeNull()
+    rerender(<MessageBubble message={message} />)
+    const toggle = screen.getByRole('button', { name: /引用来源.*2/ })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(toggle)
+    const list = screen.getByRole('list', { name: '引用来源' })
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2)
+    expect(list).toHaveTextContent('[2]Page 2')
+    expect(list).toHaveTextContent('[4]Page 4')
+    fireEvent.click(toggle)
+    expect(list).not.toBeInTheDocument()
+  })
+
   it('refreshes old text when a citation arrives and when its source is replaced', () => {
     const message: ChatMessage = { id: 'cited', role: 'assistant', timestamp: 1, content: 'See [1].' }
     const { rerender } = render(<MessageBubble message={message} messageStreaming />)
