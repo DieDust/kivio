@@ -45,6 +45,9 @@ describe('ThreadHandoffModal & ConversationHandoffBanner', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Continue on another machine' })
     expect(dialog.tagName).toBe('DIALOG')
     expect(dialog.className).toContain('kv-modal')
+    const message = await screen.findByText(/No devices available/)
+    expect(message).toHaveTextContent('Kivio Link')
+    expect(message.closest('.custom-scrollbar')).toHaveClass('p-1', '-mx-1')
 
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(onClose).toHaveBeenCalledTimes(1)

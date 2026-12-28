@@ -340,7 +340,8 @@ export function ThreadHandoffModal({
           </IconButton>
         </div>
 
-        <div className="custom-scrollbar my-4 min-h-0 space-y-4 overflow-y-auto text-[13px]">
+        {/* Leave room between the scroll clip and rounded borders at fractional WebView zoom. */}
+        <div className="custom-scrollbar -mx-1 my-3 min-h-0 space-y-4 overflow-y-auto p-1 text-[13px]">
           {errorMessage && <ErrorNotice message={errorMessage} />}
 
           {loadingOptions ? (
@@ -353,10 +354,10 @@ export function ThreadHandoffModal({
               </span>
             </div>
           ) : targets.length === 0 ? (
-            <div className="rounded-xl border border-[var(--border)] bg-[var(--theme-surface-soft)] p-3.5 text-[var(--text-muted)]">
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--theme-surface-soft)] p-3.5 text-balance text-[var(--text-muted)]">
               {zh
-                ? '暂无可用的互联节点。请先在「设置 → 远程访问」中绑定另一台设备或登录 Kivio Link。'
-                : 'No linked peer machines available yet. Link another machine in Settings → Remote Access first.'}
+                ? '暂无可用设备。请在「设置 → 远程访问」中绑定另一台设备或登录 Kivio\u00a0Link。'
+                : 'No devices available. In Settings → Remote Access, link another device or sign in to Kivio\u00a0Link.'}
             </div>
           ) : (
             <>
