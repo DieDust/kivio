@@ -318,17 +318,9 @@ html.windows body {
     border-color var(--kv-dur-normal) var(--kv-ease-out);
 }
 
-/* 侧栏折叠：margin-left 不进 transition（瞬时切换）。原来动画 margin-left 会让 flex-1 主区宽度
-   每帧变化 → 含公式表格的消息每帧 reflow + 容器查询/样式重算（profiler 实测的折叠卡顿根因）。
-   改为布局瞬时（主区只 reflow 一次），仅保留 opacity 淡出（合成器属性，不触发 reflow）。 */
-.theme-transitions-ready .chat-sidebar-shell,
-.theme-transitions-ready .chat-dock-shell {
-  transition:
-    opacity var(--kv-dur-normal) var(--kv-ease-out),
-    transform var(--kv-dur-normal) var(--kv-ease-standard),
-    visibility 0s linear 0s,
-    background-color var(--kv-dur-normal) var(--kv-ease-out),
-    border-color var(--kv-dur-normal) var(--kv-ease-out);
+/* 面板自身控制位移及延时隐藏，主题就绪只开启颜色过渡。 */
+.theme-transitions-ready {
+  --chat-panel-color-duration: var(--kv-dur-normal);
 }
 
 #root {

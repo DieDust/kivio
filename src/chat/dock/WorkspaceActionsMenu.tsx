@@ -26,7 +26,7 @@ import type { ChatMessage, ConversationContextState } from '../types'
 import { dockApi } from './api'
 import { loadCachedVcsRefs, readCachedVcsRefs } from './vcsRefsCache'
 import { PANEL_ICON, PANEL_SCOPE_ATTR, PanelRow, PanelSection, PanelSkeletonRows, SplitRow } from './WorkspacePanelParts'
-import { motionClass, usePresence } from './workspacePanelMotion'
+import { usePresence } from './workspacePanelMotion'
 import { requestDockSubagent } from './dockPreview'
 import { AgentAvatar } from '../subagents/AgentAvatar'
 import { BackgroundTaskIcon } from './BackgroundTaskIcon'
@@ -222,7 +222,7 @@ function WorkspaceActionsPanel({
   }
   const open = inline ? (autoOpen ?? Boolean(projectName)) : !conversationChanged && popoverOpen
   const presence = usePresence(open, conversationChanged)
-  const panelMotion = !inline || presence.closing ? motionClass(presence.closing) : ''
+  const panelMotion = presence.closing ? 'chat-workspace-drawer is-closing' : 'chat-workspace-drawer'
   const showGit = Boolean(projectName)
   const local = isEmbeddedDock()
   const rights = useDockCapabilities(open && showGit ? workdir : '')
@@ -592,12 +592,11 @@ function WorkspaceActionsPanel({
             right: place.right,
             width: place.width,
             maxHeight: `max(0px, calc(100vh - ${place.top}px - ${PANEL_EDGE}px))`,
-            ['--chat-popover-origin' as string]: 'top right',
           }}
           role={inline ? 'complementary' : 'dialog'}
           aria-label={t.workspaceMenu}
           aria-hidden={presence.closing || undefined}
-          {...(readOnly ? { inert: '' } : {})}
+          {...(readOnly || presence.closing ? { inert: '' } : {})}
           data-inline={inline || undefined}
           data-tauri-drag-region="false"
           onContextMenu={(event) => {

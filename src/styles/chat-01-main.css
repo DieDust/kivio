@@ -321,8 +321,7 @@
 /* ===== 左右侧面板开合 =====
    布局只切换一次，绝不逐帧改宽：transition margin / width 会让 flex 主区每帧变宽，
    长聊天里的 Markdown / 代码块连续重排，开合把聊天区一起拖卡（拖拽调宽另走 rAF 直写变量）。
-   - 展开：面板立即占位，自身淡入并轻移到位。
-   - 收起：主区立即铺满；面板改为绝对定位浮在上层淡出，播完再隐藏。
+   - 展开时立即占位，收起时浮在主区上方。左右抽屉按实际宽度滑到窗口边缘后再隐藏。
    - 主区不跟着改宽动画，而是由 usePanelShiftMotion 把内容从旧中心平移到新中心（只动 transform）。
    面板始终压在主区之上，主区平移时从面板下方滑过。 */
 .chat-sidebar-shell,
@@ -330,23 +329,27 @@
   position: relative;
   z-index: 2;
   transition:
-    opacity var(--kv-dur-normal) var(--kv-ease-out),
-    transform var(--kv-dur-normal) var(--kv-ease-standard),
-    visibility 0s linear 0s;
+    transform var(--kv-dur-slow) var(--kv-ease-standard),
+    visibility 0s linear var(--panel-hide-delay, 0s),
+    background-color var(--chat-panel-color-duration, 0s) var(--kv-ease-out),
+    border-color var(--chat-panel-color-duration, 0s) var(--kv-ease-out);
 }
 
 .chat-sidebar-shell.is-collapsed,
 .chat-dock-shell.is-collapsed {
+  --panel-hide-delay: var(--kv-dur-slow);
   position: absolute;
   top: 0;
   bottom: 0;
-  opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transition:
-    opacity var(--kv-dur-normal) var(--kv-ease-in),
-    transform var(--kv-dur-normal) var(--kv-ease-in),
-    visibility 0s linear var(--kv-dur-normal);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-sidebar-shell.is-collapsed,
+  .chat-dock-shell.is-collapsed {
+    --panel-hide-delay: 0s;
+  }
 }
 
 .chat-sidebar-shell {
@@ -357,6 +360,7 @@
 
 .chat-sidebar-shell.is-collapsed {
   left: 0;
+  transform: translateX(-100%);
 }
 
 /* 右缘拖拽手柄：6px 命中区，hover / 拖动时才露出细线，避免常驻一条分割线。 */
@@ -416,7 +420,30 @@
 
 .chat-dock-shell.is-collapsed {
   right: 0;
-  transform: translateX(12px);
+  transform: translateX(100%);
+}
+
+/* 工作区菜单挂在 portal 内，沿自己的右边缘开合，避免滑到相邻 Dock 上。 */
+.chat-workspace-drawer {
+  clip-path: inset(-48px);
+  transition:
+    transform var(--kv-dur-slow) var(--kv-ease-standard),
+    clip-path var(--kv-dur-slow) var(--kv-ease-standard);
+}
+
+@starting-style {
+  .chat-workspace-drawer {
+    transform: translateX(100%);
+    clip-path: inset(0 100% 0 0);
+  }
+}
+
+.chat-workspace-drawer.is-closing {
+  transform: translateX(100%);
+  clip-path: inset(0 100% 0 0);
+  transition-duration: var(--kv-dur-fast);
+  transition-timing-function: var(--kv-ease-in);
+  pointer-events: none;
 }
 
 /* 主区平移期间裁掉越出自身的内容，不从半透明面板（原生材质）下面透出来。 */
@@ -2851,7 +2878,20 @@ html[data-focus-source="keyboard"] .kv-context-trigger:focus-visible {
   animation: chat-motion-view-in var(--kv-dur-normal) var(--kv-ease-standard) backwards;
 }
 
-/* 从设置页切回会话或中心页：直接瞬切，不重播入场动画。 */
+/* 设置与主画面共用路由外壳，返回时不再叠加子页面的入场。 */
+.chat-panel-shift-host.is-settings-route > :not([hidden]),
+.chat-route-from-settings {
+  animation: chat-route-slide var(--kv-dur-normal) var(--kv-ease-standard) backwards;
+}
+
+.chat-route-from-settings {
+  --chat-route-offset: -24px;
+}
+
+@keyframes chat-route-slide {
+  from { opacity: 0.45; transform: translateX(var(--chat-route-offset, 24px)); }
+  to { opacity: 1; transform: none; }
+}
 .chat-route-from-settings > .chat-motion-pane-in,
 .chat-route-from-settings > .chat-motion-view-in {
   animation: none;
