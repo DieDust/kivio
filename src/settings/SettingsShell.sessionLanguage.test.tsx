@@ -96,6 +96,22 @@ describe('SettingsShell session center language slot', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
+  it('keeps a portaled result mounted when accessibility focus moves before invocation', async () => {
+    const user = userEvent.setup()
+    render(<SettingsShell variant="embedded" initialTab="about" onClose={vi.fn()} onSettingsChange={vi.fn()} renderReleaseNotes={() => null} />)
+    const search = await screen.findByRole('combobox', { name: '搜索设置' })
+    await user.type(search, '字体')
+    const size = screen.getByRole('option', { name: /界面字号/ })
+    act(() => size.focus())
+    expect(size).toHaveFocus()
+    fireEvent.click(size)
+    expect((await screen.findByText('界面字号')).closest('.kv-row')).toHaveAttribute('data-search-hit')
+    expect(search).toHaveValue('')
+    await user.type(search, '字体')
+    act(() => screen.getByRole('button', { name: '基础' }).focus())
+    expect(screen.queryByRole('listbox')).toBeNull()
+  })
+
   it('reveals lazy rows in a standalone window and omits restricted settings', async () => {
     setEnvironmentCapabilities({ sessionTier: 'session_basic', hostPhysicalTools: false })
     const user = userEvent.setup()

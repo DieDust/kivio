@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { CaseSensitive, CodeXml, Search, Type } from 'lucide-react'
 import { IconButton } from '../components/Button'
@@ -45,6 +45,24 @@ export function SettingsSearch({ tabs, t, lang, scope, onPick }: {
     menu.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' })
   }, [selected, menuRect])
 
+  // WebView2 can move accessibility focus to a portaled option before invoking it.
+  // Dismiss on focus entering another control, not on the input losing focus.
+  useEffect(() => {
+    if (!visible && !expanded) return
+    const dismissOutside = (event: Event) => {
+      const target = event.target
+      if (!(target instanceof Node) || root.current?.contains(target) || menu.current?.contains(target)) return
+      setOpen(false)
+      setExpanded(false)
+    }
+    document.addEventListener('focusin', dismissOutside)
+    if (expanded) document.addEventListener('pointerdown', dismissOutside)
+    return () => {
+      document.removeEventListener('focusin', dismissOutside)
+      document.removeEventListener('pointerdown', dismissOutside)
+    }
+  }, [expanded, visible])
+
   function change(text: string) {
     setQuery(text)
     setIndex(0)
@@ -66,11 +84,6 @@ export function SettingsSearch({ tabs, t, lang, scope, onPick }: {
       <div
         ref={root}
         className={`settings-search-field${expanded ? ' is-expanded' : ''}`}
-        onBlur={event => {
-          if (event.currentTarget.contains(event.relatedTarget)) return
-          setOpen(false)
-          setExpanded(false)
-        }}
       >
         <SearchInput
           ref={input}
@@ -94,7 +107,10 @@ export function SettingsSearch({ tabs, t, lang, scope, onPick }: {
               event.preventDefault()
               event.stopPropagation()
               change('')
-              if (expanded) input.current?.blur()
+              if (expanded) {
+                setExpanded(false)
+                input.current?.blur()
+              }
             } else if (event.key === 'Enter' && hits[selected]) {
               event.preventDefault()
               pick(hits[selected])
@@ -135,7 +151,8 @@ export function SettingsSearch({ tabs, t, lang, scope, onPick }: {
                 title={hit.label}
                 tabIndex={-1}
                 className={`kv-select-option${i === selected ? ' is-active' : ''}`}
-                onMouseMove={() => setIndex(i)}
+                onFocus={() => setIndex(i)}
+              onMouseMove={() => setIndex(i)}
                 onClick={() => pick(hit)}
               >
                 <span className="shrink-0 text-neutral-500" aria-hidden><Icon size={15} strokeWidth={1.75} /></span>
