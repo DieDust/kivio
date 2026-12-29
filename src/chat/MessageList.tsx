@@ -125,7 +125,7 @@ import { projectBaseMessages, type CachedBaseMessageProjection } from './message
 
 export interface AssistantStreamStats {
   messageId: string
-  tokensPerSec: number
+  streamElapsedMs: number
   reasoningDurationMs?: number | null
   reasoningDurationMsBySegmentId?: Record<string, number>
 }
@@ -3032,7 +3032,7 @@ function MessageListBase({
               message={msg}
               conversationId={conversationId}
               conversationArtifactsById={conversationArtifactsById}
-              tokensPerSec={assistantStats?.tokensPerSec}
+              streamElapsedMs={assistantStats?.streamElapsedMs}
               estimatedWorkDurationMs={item.estimatedWorkDurationMs}
               reasoningDurationMs={assistantStats?.reasoningDurationMs}
               reasoningDurationMsBySegmentId={assistantStats?.reasoningDurationMsBySegmentId}
