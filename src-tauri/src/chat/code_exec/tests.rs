@@ -1812,6 +1812,7 @@ return {
     let body = res.content.split("\n\n<sub_calls_ledger").next().unwrap();
     let parsed: Value = serde_json::from_str(body).unwrap();
     assert_eq!(parsed["kbCount"], 1);
+    assert!(res.content.contains("Kivio displays cited sources automatically"));
     assert_eq!(parsed["loopErr"], "LoopGuardError");
     assert_eq!(parsed["hasSchemaSig"], true);
 
@@ -1854,6 +1855,7 @@ return kb.data.nonexistent.boom;
         type_err_res.content
     );
     assert!(type_err_res.content.contains("<sub_calls_ledger"));
+    assert!(!type_err_res.content.contains("Kivio displays cited sources automatically"));
 }
 
 #[tokio::test]

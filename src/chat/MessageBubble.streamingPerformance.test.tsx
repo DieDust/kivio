@@ -196,6 +196,32 @@ describe('live message Markdown render boundary', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('shows one source list after streaming and on reopen, even without a reference heading', () => {
+    const content = '回答。\n\n[1] [Guide](https://example.org/guide) [2] [Pricing](https://example.org/pricing) [3] [README](https://example.org/readme)'
+    const message: ChatMessage = {
+      id: 'links', role: 'assistant', timestamp: 1, content,
+      tool_calls: [{ ...source, structured_content: {
+        citations: [1, 2, 3].map(n => ({ title: 'Unrelated ' + n, url: 'https://example.com/' + n })),
+      } }],
+    }
+    const { rerender, unmount } = render(<MessageBubble message={message} messageStreaming />)
+    expect(screen.queryByRole('button', { name: /个来源/ })).toBeNull()
+    rerender(<MessageBubble message={message} />)
+    expect(screen.queryByText('Pricing')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '3 个来源' }))
+    const list = screen.getByRole('list', { name: '引用来源' })
+    expect(within(list).getAllByRole('listitem')).toHaveLength(3)
+    expect(list).toHaveTextContent('Guide')
+    expect(list).toHaveTextContent('Pricing')
+    expect(list).toHaveTextContent('README')
+    expect(list).not.toHaveTextContent('Unrelated')
+    unmount()
+    render(<MessageBubble message={{ ...message }} />)
+    expect(screen.getByRole('button', { name: '3 个来源' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByText('Pricing')).toBeNull()
+    expect(message.content).toBe(content)
+  })
+
   it('uses the singular source label for a linked page and groups the final links in one place', () => {
     const content = '说明。\n\n## 参考来源\n- [Kivio](https://example.org/guide)'
     const message: ChatMessage = { id: 'single-source', role: 'assistant', timestamp: 1, content }

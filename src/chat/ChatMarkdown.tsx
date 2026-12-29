@@ -1854,7 +1854,7 @@ const streamdownRemarkPlugins: PluggableList = [
   remarkBreaks,
   // Parse citation candidates once. Missing sources remain literal text in the
   // context consumer; a late source can become a chip inside a cached block.
-  remarkCitations(new Set(Array.from({ length: 1000 }, (_, n) => n))),
+  remarkCitations(),
   // After GFM, so underscore emphasis/rules are restored from the parsed source.
   remarkLiteralUnderscore,
   ...cjkRemarkPluginsAfter,
