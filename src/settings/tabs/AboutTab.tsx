@@ -101,13 +101,14 @@ export function UpdateGroup({
 
   return (
     <SettingsGroup title={t.updatesGroupTitle}>
-      <SettingRow label={t.autoCheckUpdate}>
+      <SettingRow searchId="autoUpdate" label={t.autoCheckUpdate}>
         <Toggle
           checked={settings?.autoCheckUpdate ?? true}
           onChange={(v) => onUpdateSettings({ autoCheckUpdate: v })}
         />
       </SettingRow>
       <SettingRow
+        searchId="update"
         label={t.checkUpdate}
         description={status === 'up-to-date' ? t.upToDate : undefined}
       >
@@ -279,7 +280,7 @@ function ModelDatabaseUpdateRow() {
       ? (zh ? '模型库已是最新版本。' : 'Model database is up to date.')
       : (zh ? '手动更新模型资料，保留你的自定义设置。' : 'Update model metadata while keeping your custom settings.')
   return <>
-    <SettingRow label={zh ? '模型库' : 'Model database'} description={`${database.version} · ${feedback}`}>
+    <SettingRow searchId="modelDatabase" label={zh ? '模型库' : 'Model database'} description={`${database.version} · ${feedback}`}>
       <Button size="sm" onClick={() => { void update() }} disabled={status === 'updating'} data-tauri-drag-region="false">
         <RefreshCw size={11} className={status === 'updating' ? 'animate-spin' : ''} />
         {status === 'updating' ? (zh ? '正在更新…' : 'Updating…') : (zh ? '更新模型库' : 'Update model database')}

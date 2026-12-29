@@ -143,6 +143,97 @@ describe('live message Markdown render boundary', () => {
     expect(screen.getByText('Completed step 20.')).toBeVisible()
   })
 
+  it('folds repeated source titles only after completion without rewriting the stored message', () => {
+    const content = '结论[2]。\n\n参考：[1] 项目主页、[2] 分支文档、[3] 社区讨论。'
+    const message: ChatMessage = {
+      id: 'footer', role: 'assistant', timestamp: 1, content,
+      tool_calls: [{ ...source, structured_content: {
+        citations: [1, 2, 3].map(n => ({ title: 'Page ' + n, url: 'https://example.org/' + n })),
+      } }],
+    }
+    const { rerender } = render(<MessageBubble message={message} messageStreaming />)
+    expect(screen.getByText(/参考：/)).toBeVisible()
+    rerender(<MessageBubble message={message} />)
+    expect(screen.queryByText(/参考：/)).toBeNull()
+    expect(screen.getByText(/结论/)).toBeVisible()
+    expect(screen.getByRole('button', { name: '来源 1' })).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: '3 个来源' }))
+    const list = screen.getByRole('list', { name: '引用来源' })
+    expect(list).toHaveTextContent('1Page 2')
+    expect(list).toHaveTextContent('2Page 1')
+    expect(list).toHaveTextContent('3Page 3')
+    expect(message.content).toBe(content)
+  })
+
+  it('keeps every numbered row in reading order while previewing only distinct origins and files', () => {
+    const content = 'Check ' + Array.from({ length: 15 }, (_, i) => '[' + (i + 1) + ']').join(' ') + ' and `config.json`.'
+    const message: ChatMessage = {
+      id: 'long-sources', role: 'assistant', timestamp: 1, content,
+      tool_calls: [{ ...source, structured_content: {
+        citations: Array.from({ length: 15 }, (_, i) => ({
+          title: 'Doc ' + (i + 1), url: 'https://site' + (i % 4) + '.example.org/' + i,
+        })),
+      } }],
+    }
+    const { container } = render(<MessageBubble message={message} />)
+    const toggle = screen.getByRole('button', { name: '16 个来源' })
+    expect(toggle.querySelectorAll('.kv-source-mark')).toHaveLength(3)
+    expect(toggle.querySelector('[data-kind="file"]')).toBeInTheDocument()
+    expect(container.querySelector('.kv-sources-list')).toBeNull()
+    fireEvent.click(toggle)
+    const list = screen.getByRole('list', { name: '引用来源' })
+    const lines = within(list).getAllByRole('listitem')
+    expect(lines).toHaveLength(16)
+    expect(lines.map(row => row.querySelector('.kv-source-number')?.textContent))
+      .toEqual(Array.from({ length: 16 }, (_, i) => String(i + 1)))
+    expect(lines[15]).toHaveTextContent('config.json')
+    expect(lines[15]).toHaveTextContent('正文提及')
+    expect(list.querySelector('img, [title]')).toBeNull()
+    const file = within(lines[15]).getByRole('button')
+    act(() => file.focus())
+    expect(screen.getByRole('dialog')).toHaveTextContent('config.json')
+    act(() => file.blur())
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('uses the singular source label for a linked page and groups the final links in one place', () => {
+    const content = '说明。\n\n## 参考来源\n- [Kivio](https://example.org/guide)'
+    const message: ChatMessage = { id: 'single-source', role: 'assistant', timestamp: 1, content }
+    render(<MessageBubble message={message} />)
+    expect(screen.queryByText('参考来源')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '1 个来源' }))
+    expect(screen.getByRole('list', { name: '引用来源' })).toHaveTextContent('Kivio')
+  })
+
+  it('lists only cited passages once after completion, aligning sparse inline markers with contiguous source numbers', () => {
+    const text = 'See [2], [2] and [4]. `[1]` [3](https://example.org) [99]'
+    const message: ChatMessage = {
+      id: 'sources', role: 'assistant', timestamp: 1, content: text,
+      tool_calls: [{ ...source, structured_content: {
+        citations: [1, 2, 3, 4].map(n => ({ title: 'Page ' + n, url: 'https://example.org/' + n })),
+      } }],
+    }
+    const { rerender } = render(<MessageBubble message={message} messageStreaming />)
+    expect(screen.queryByRole('button', { name: /个来源/ })).toBeNull()
+    rerender(<MessageBubble message={message} />)
+    const toggle = screen.getByRole('button', { name: '3 个来源' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(toggle)
+    const list = screen.getByRole('list', { name: '引用来源' })
+    expect(within(list).getAllByRole('listitem')).toHaveLength(3)
+    expect(list).toHaveTextContent('example.org')
+    expect(list).not.toHaveTextContent('Page 3')
+    expect(Array.from(list.querySelectorAll('.kv-source-number'), el => el.textContent)).toEqual(['1', '2', '3'])
+    expect(list).toHaveTextContent('1Page 2')
+    expect(list).toHaveTextContent('2Page 4')
+    expect(list).toHaveTextContent('3example.org')
+    expect(screen.getAllByRole('button', { name: '来源 1' })).toHaveLength(2)
+    expect(screen.getByRole('button', { name: '来源 2' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: '来源 4' })).toBeNull()
+    fireEvent.click(toggle)
+    expect(list).not.toBeInTheDocument()
+  })
+
   it('refreshes old text when a citation arrives and when its source is replaced', () => {
     const message: ChatMessage = { id: 'cited', role: 'assistant', timestamp: 1, content: 'See [1].' }
     const { rerender } = render(<MessageBubble message={message} messageStreaming />)

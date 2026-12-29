@@ -22,6 +22,36 @@ function currentTranslateX(element: HTMLElement): number {
   }
 }
 
+// During a reversal the two CSS transitions can finish at different times.
+// Read their painted edges, not the target flex widths. Only the clip changes,
+// so this never reflows the message list or interpolates its layout width.
+function followDrawerEdges(row: HTMLElement, host: HTMLElement) {
+  const left = row.querySelector<HTMLElement>(':scope > .chat-sidebar-shell')
+  const right = row.querySelector<HTMLElement>(':scope > .chat-dock-shell, :scope > .contents > .chat-dock-shell')
+  if (!left && !right) return
+  const strip = row.closest('.chat-window-shell')?.querySelector<HTMLElement>('.chat-titlebar-strip:not(.chat-titlebar-strip--settings)')
+  strip?.classList.add('is-drawer-shifting')
+  let frame = 0
+  const update = () => {
+    const bounds = host.getBoundingClientRect()
+    const start = left ? left.getBoundingClientRect().right - bounds.left : 0
+    const end = right ? bounds.right - right.getBoundingClientRect().left : 0
+    host.style.clipPath = `inset(0 ${end}px 0 ${start}px)`
+    if (strip) {
+      const bar = strip.getBoundingClientRect()
+      strip.style.setProperty('--drawer-clip', `inset(0 ${bar.right - bounds.right + end}px 0 ${bounds.left - bar.left + start}px)`)
+    }
+    frame = requestAnimationFrame(update)
+  }
+  update()
+  return () => {
+    cancelAnimationFrame(frame)
+    host.style.removeProperty('clip-path')
+    strip?.classList.remove('is-drawer-shifting')
+    strip?.style.removeProperty('--drawer-clip')
+  }
+}
+
 /**
  * 侧栏 / 右侧面板开合时，主区内容从旧中心平滑移到新中心。
  *
@@ -52,6 +82,7 @@ export function usePanelShiftMotion(
   const lastPanelsRef = useRef(panels)
   const lastViewRef = useRef(view)
   const animationRef = useRef<Animation | null>(null)
+  const stopClip = useRef<(() => void) | undefined>()
 
   // 记录主区当前几何。拖拽调宽 / 窗口缩放都会触发，保证下一次开合的「旧中心」是新鲜的。
   useEffect(() => {
@@ -73,43 +104,71 @@ export function usePanelShiftMotion(
     lastPanelsRef.current = panels
     lastViewRef.current = view
     const host = row?.querySelector<HTMLElement>(':scope > .chat-panel-shift-host')
-    if (!host) return
+    if (!host || !row) return
     const before = lastRectRef.current
-    const rect = host.getBoundingClientRect()
-    lastRectRef.current = { left: rect.left, width: rect.width }
-    if (!panelsChanged || viewChanged || !before) return
-    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
-    const target = host.querySelector<HTMLElement>(':scope > :not([hidden])')
-    if (!target || typeof target.animate !== 'function') return
+    const shift = () => {
+      const rect = host.getBoundingClientRect()
+      lastRectRef.current = { left: rect.left, width: rect.width }
+      if (viewChanged) {
+        animationRef.current?.cancel()
+        animationRef.current = null
+        stopClip.current?.()
+        stopClip.current = undefined
+        host.classList.remove('is-panel-shifting')
+        return
+      }
+      if (!panelsChanged || !before) return
+      if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+      const target = host.querySelector<HTMLElement>(':scope > :not([hidden])')
+      if (!target || typeof target.animate !== 'function') return
 
-    let visualOffset = 0
-    const running = animationRef.current
-    if (running) {
-      visualOffset = currentTranslateX(target)
-      animationRef.current = null
-      running.cancel()
+      let visualOffset = 0
+      const running = animationRef.current
+      if (running) {
+        visualOffset = currentTranslateX(target)
+        animationRef.current = null
+        running.cancel()
+        stopClip.current?.()
+        stopClip.current = undefined
+      }
+      const dx = anchorX(before, anchor) + visualOffset - anchorX(rect, anchor)
+      if (Math.abs(dx) < 2 && (anchor !== 'center' || rect.width === before.width)) {
+        host.classList.remove('is-panel-shifting')
+        return
+      }
+      host.classList.add('is-panel-shifting')
+      if (anchor === 'center') stopClip.current = followDrawerEdges(row, host)
+      const animation = target.animate(
+        [{ transform: `translateX(${dx}px)` }, { transform: 'translateX(0)' }],
+        { duration: SHIFT_DURATION_MS, easing: SHIFT_EASING },
+      )
+      animationRef.current = animation
+      const finish = () => {
+        if (animationRef.current !== animation) return
+        animationRef.current = null
+        stopClip.current?.()
+        stopClip.current = undefined
+        host.classList.remove('is-panel-shifting')
+      }
+      animation.addEventListener('finish', finish)
+      animation.addEventListener('cancel', finish)
     }
-    const dx = anchorX(before, anchor) + visualOffset - anchorX(rect, anchor)
-    if (Math.abs(dx) < 2) {
-      host.classList.remove('is-panel-shifting')
-      return
+
+    // The connected sidebar consumes its store in a second layout commit. While its
+    // class still describes the old layout, measuring would see zero movement.
+    // React flushes the projection before this microtask and before the first paint.
+    const sidebar = panelsChanged && anchor === 'center' && row?.querySelector(':scope > .chat-sidebar-shell')
+    if (sidebar && sidebar.classList.contains('is-collapsed') !== (panels[0] === '0')) {
+      let live = true
+      queueMicrotask(() => { if (live) shift() })
+      return () => { live = false }
     }
-    host.classList.add('is-panel-shifting')
-    const animation = target.animate(
-      [{ transform: `translateX(${dx}px)` }, { transform: 'translateX(0)' }],
-      { duration: SHIFT_DURATION_MS, easing: SHIFT_EASING },
-    )
-    animationRef.current = animation
-    const finish = () => {
-      if (animationRef.current !== animation) return
-      animationRef.current = null
-      host.classList.remove('is-panel-shifting')
-    }
-    animation.addEventListener('finish', finish)
-    animation.addEventListener('cancel', finish)
+    shift()
   }, [anchor, panels, row, view])
 
   useEffect(() => () => {
+    stopClip.current?.()
+    stopClip.current = undefined
     animationRef.current?.cancel()
     animationRef.current = null
   }, [])

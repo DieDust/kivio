@@ -146,49 +146,34 @@
   background: transparent;
 }
 
-/* 侧栏 / Dock 在标题栏上的那一列：底色和分隔线独立成层，与下方面板同时长、同位移地淡入淡出
-   （见 chat-01-main.css「左右侧面板开合」）。各段布局仍只切换一次；收起时这层按原宽浮在主区底色之上淡出。
-   层叠顺序：各段底色（非定位）→ 这层 → 各段内的控件（relative，文档顺序在后），所以按钮始终在上。 */
+/* 标题栏按钮固定在上层。底色与分隔线跟随抽屉，位移、宽度和收起状态见 chat-01-main.css。 */
 .chat-titlebar-panel-bg {
   position: absolute;
   top: 0;
   bottom: 0;
   pointer-events: none;
   background: var(--theme-surface-soft);
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    opacity var(--kv-dur-normal) var(--kv-ease-in),
-    transform var(--kv-dur-normal) var(--kv-ease-in),
-    visibility 0s linear var(--kv-dur-normal);
 }
 
-.chat-titlebar-panel-bg.is-visible {
-  opacity: 1;
-  visibility: visible;
-  transform: none;
-  transition:
-    opacity var(--kv-dur-normal) var(--kv-ease-out),
-    transform var(--kv-dur-normal) var(--kv-ease-standard),
-    visibility 0s linear 0s;
+/* 开合时由一个和下方阅读面同宽的底层填补留白，避免关闭时不透明的导航背景
+   透过半透明面板，导致顶栏色块先消失。导航和窗口控件始终可点击。 */
+.chat-titlebar-strip.is-drawer-shifting::before {
+  content: '';
+  position: absolute;
+  /* Overlap the reading surface by one pixel to cover fractional WebView scaling. */
+  inset: 0 0 -1px;
+  background: var(--theme-surface);
+  clip-path: var(--drawer-clip);
+  pointer-events: none;
+}
+
+.chat-titlebar-strip.is-drawer-shifting > :is(.chat-titlebar-strip-nav, .chat-titlebar-strip-content, .chat-titlebar-strip-end) {
+  background: transparent;
 }
 
 .chat-titlebar-panel-bg.is-instant,
 .chat-window-shell.is-sidebar-resizing .chat-titlebar-panel-bg {
   transition: none;
-}
-
-.chat-titlebar-panel-bg--sidebar {
-  left: 0;
-  width: var(--chat-sidebar-width, 240px);
-  border-right: 1px solid var(--theme-surface-border);
-}
-
-.chat-titlebar-panel-bg--dock {
-  right: 0;
-  width: var(--chat-dock-width, 360px);
-  border-left: 1px solid var(--theme-surface-border);
-  transform: translateX(12px);
 }
 
 .chat-titlebar-strip-nav > *,

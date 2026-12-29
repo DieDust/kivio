@@ -487,8 +487,7 @@
 
 .kv-side-ask__user-bubble {
   max-width: 90%;
-  padding: 8px 12px;
-  border-radius: 16px 16px 5px 16px;
+  padding-inline: 12px;
   border: 1px solid color-mix(in srgb, var(--text) 6%, transparent);
   color: var(--text);
   font-size: 13px;

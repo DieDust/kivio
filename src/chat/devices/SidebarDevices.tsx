@@ -1,4 +1,5 @@
 import { ConversationPreview } from '../ConversationPreview'
+import { SidebarDisclosure } from '../SidebarDisclosure'
 import { useConversationPreview } from '../useConversationPreview'
 import { orderGroupConversations } from '../conversationPins'
 import { editorIntent } from '../composer/editorIntent'
@@ -64,7 +65,7 @@ export function DeviceThreadLink({ row, navigate, lang, nested, cardLayout, acti
     <button type="button" disabled={!host.ready} {...editorIntent(host.environmentId)}
       {...hover.trigger} aria-description={cardLayout ? undefined : host.label}
       aria-current={active ? 'page' : undefined}
-      className={`relative flex w-full min-w-0 items-center rounded-lg text-left text-[13px] disabled:opacity-50 ${layout}${active ? ' is-active' : ' hover:bg-[var(--theme-surface-hover)]'}`}
+      className={`relative flex w-full min-w-0 items-center text-left text-[13px] disabled:opacity-50 ${layout}${active ? ' is-active' : ''}`}
       onClick={() => navigate({ kind: 'conversation', environmentId: host.environmentId, id: thread.id })}>
       <span aria-hidden="true" className={`pointer-events-none absolute left-1.5 flex h-5 w-[18px] items-center justify-center ${cardLayout ? 'top-2' : 'top-1/2 -translate-y-1/2'}`}>
         <span
@@ -181,7 +182,7 @@ export function DeviceGroups({
     ) : null
     return (
       <div key={key} className="min-w-0">
-        <div className="kv-sidebar-group-row flex min-w-0 items-center rounded-lg hover:bg-[var(--theme-surface-hover)]">
+        <div className="kv-sidebar-group-row flex min-w-0 items-center hover:bg-[var(--theme-surface-hover)]">
           {children.length > 0 && (
             <button
               type="button"
@@ -207,26 +208,28 @@ export function DeviceGroups({
             <span className="min-w-0 truncate">{item.name}</span>
           </button>
         </div>
-        {expanded && visible.length > 0 && (
-          <div className="py-0.5">
-            {visible.map(row => (
-              <DeviceThreadLink
-                key={row.key}
-                row={row}
-                nested
-                lang={lang}
-                navigate={navigate}
-                active={Boolean(activeConversationId && host.environmentId === activeEnvironmentId && row.id === activeConversationId)}
-              />
-            ))}
-          </div>
-        )}
-        {expanded && children.length > previewLimit && (
-          <button type="button" className="ml-5 rounded-md px-1.5 py-0.5 text-left text-[13px] font-medium text-neutral-400 hover:bg-[var(--theme-surface-hover)]"
-            onClick={() => onToggleAll(key)}>
-            {showAll.has(key) ? i18n[lang].chatShowLess : i18n[lang].chatShowMore}
-          </button>
-        )}
+        <SidebarDisclosure open={expanded}>
+          {visible.length > 0 && (
+            <div className="py-0.5">
+              {visible.map(row => (
+                <DeviceThreadLink
+                  key={row.key}
+                  row={row}
+                  nested
+                  lang={lang}
+                  navigate={navigate}
+                  active={Boolean(activeConversationId && host.environmentId === activeEnvironmentId && row.id === activeConversationId)}
+                />
+              ))}
+            </div>
+          )}
+          {children.length > previewLimit && (
+            <button type="button" className="ml-5 rounded-md px-1.5 py-0.5 text-left text-[13px] font-medium text-neutral-400 hover:bg-[var(--theme-surface-hover)]"
+              onClick={() => onToggleAll(key)}>
+              {showAll.has(key) ? i18n[lang].chatShowLess : i18n[lang].chatShowMore}
+            </button>
+          )}
+        </SidebarDisclosure>
       </div>
     )
   })

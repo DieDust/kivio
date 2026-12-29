@@ -1,5 +1,6 @@
 import { FileIcon } from '../components/FileIcon'
 import { fileKindVisual, folderKindVisual } from '../components/fileIconVisual'
+import { FilePreview } from './markdown/SourcePreview'
 import { useFileLocationMenu } from './useFileLocationMenu'
 
 /** 正文里本地文件链接前的类型图标；与附件卡片共用同一份类型映射。 */
@@ -11,6 +12,7 @@ export function FileKindIcon({ name, folder = false }: { name: string; folder?: 
 /** 上传附件使用卡片，正文产物使用跟随文字行高的链接。 */
 export function FileChip({
   name,
+  path,
   kind,
   onClick,
   ariaLabel,
@@ -18,6 +20,7 @@ export function FileChip({
   onRevealLocation,
 }: {
   name: string
+  path?: string
   kind?: 'folder'
   onClick: () => void
   ariaLabel?: string
@@ -26,33 +29,24 @@ export function FileChip({
 }) {
   const { onContextMenu, menu } = useFileLocationMenu(onRevealLocation)
   const visual = kind === 'folder' ? folderKindVisual() : fileKindVisual(name)
-  if (variant === 'inline') {
-    return (
-      <>
-      <button
-        type="button"
-        onClick={onClick}
-        onContextMenu={onContextMenu}
-        className="inline max-w-full cursor-pointer rounded-sm border-0 bg-transparent p-0 text-left align-baseline text-accent hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-        style={{ font: 'inherit', overflowWrap: 'anywhere' }}
-        title={name}
-        aria-label={ariaLabel ?? name}
-      >
-        <FileKindIcon name={name} folder={kind === 'folder'} />
-        {name}
-      </button>
-      {menu}
-      </>
-    )
-  }
-  return (
-    <>
+  const chip = variant === 'inline' ? (
+    <button
+      type="button"
+      onClick={onClick}
+      onContextMenu={onContextMenu}
+      className="inline max-w-full cursor-pointer rounded-sm border-0 bg-transparent p-0 text-left align-baseline text-accent hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      style={{ font: 'inherit', overflowWrap: 'anywhere' }}
+      aria-label={ariaLabel ?? name}
+    >
+      <FileKindIcon name={name} folder={kind === 'folder'} />
+      {name}
+    </button>
+  ) : (
     <button
       type="button"
       onClick={onClick}
       onContextMenu={onContextMenu}
       className={`flex shrink-0 items-center gap-2 rounded-lg border border-neutral-200/90 bg-neutral-50 text-left hover:bg-neutral-100 ${variant === 'compact' ? 'h-8 w-[18rem] max-w-full px-2' : 'h-16 w-[9.5rem] px-1.5'}`}
-      title={name}
       aria-label={ariaLabel ?? name}
     >
       <span className={`flex shrink-0 items-center justify-center rounded-md ${variant === 'compact' ? 'h-5 w-5' : `h-11 w-11 ${visual.wellClass}`}`}>
@@ -67,7 +61,11 @@ export function FileChip({
         </span>}
       </span>
     </button>
-    {menu}
+  )
+  return (
+    <>
+      <FilePreview file={{ name, path, folder: kind === 'folder' }}>{chip}</FilePreview>
+      {menu}
     </>
   )
 }

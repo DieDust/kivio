@@ -36,7 +36,7 @@ export function ArtifactFileChip({
   const t = useT()
   const [error, setError] = useState(false)
   return <span className="not-prose" data-artifact-id={artifact.id ?? undefined}>
-    <FileChip variant={variant} name={artifact.name} onRevealLocation={fileLocationAction(artifactPath(artifact), conversationId)} ariaLabel={`${t.chatMsgOpenFile} ${artifact.name}`} onClick={() => {
+    <FileChip variant={variant} name={artifact.name} path={artifactPath(artifact)} onRevealLocation={fileLocationAction(artifactPath(artifact), conversationId)} ariaLabel={`${t.chatMsgOpenFile} ${artifact.name}`} onClick={() => {
       setError(false)
       void openGeneratedArtifact(artifact).catch(() => setError(true))
     }} />

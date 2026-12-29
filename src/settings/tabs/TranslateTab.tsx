@@ -32,7 +32,7 @@ export function TranslateTab({
   return (
     <>
       <SettingsGroup title={lang === 'zh' ? '翻译语言' : 'Translation languages'}>
-        <SettingRow label={readingLabel} description={lang === 'zh' ? '你想看的语言，用于划词、截图和替换翻译' : 'The language you read, used for selected text, screenshots, and in-place translation'}>
+        <SettingRow searchId="reading" label={readingLabel} description={lang === 'zh' ? '你想看的语言，用于划词、截图和替换翻译' : 'The language you read, used for selected text, screenshots, and in-place translation'}>
           <Select
             className="kv-ctl"
             ariaLabel={readingLabel}
@@ -41,7 +41,7 @@ export function TranslateTab({
             options={getTranslationLanguageOptions(t).filter(option => option.value !== 'auto')}
           />
         </SettingRow>
-        <SettingRow label={outputLabel} description={lang === 'zh' ? '你准备发送的语言，用于输入翻译浮窗；自动仅用于中英互译' : 'The language you send from the input translator; Auto switches between Chinese and English'}>
+        <SettingRow searchId="outputLanguage" label={outputLabel} description={lang === 'zh' ? '你准备发送的语言，用于输入翻译浮窗；自动仅用于中英互译' : 'The language you send from the input translator; Auto switches between Chinese and English'}>
           <Select
             className="kv-ctl"
             ariaLabel={outputLabel}
@@ -53,7 +53,7 @@ export function TranslateTab({
       </SettingsGroup>
 
       <SettingsGroup title={t.tabTranslate}>
-        <SettingRow label={t.sectionModel}>
+        <SettingRow searchId="translator" label={t.sectionModel}>
           <ModelPairSelect
             providerId={settings.translatorProviderId}
             model={settings.translatorModel}
@@ -64,6 +64,7 @@ export function TranslateTab({
           />
         </SettingRow>
         <PromptField
+          searchId="translatorPrompt"
           label={t.translatorPrompt}
           description={t.translatorPromptHint}
           value={settings.translatorPrompt || ''}

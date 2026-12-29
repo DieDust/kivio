@@ -123,11 +123,11 @@ export function useBuiltinModelCatalog(currentProviderId: string): BuiltinModelC
 export function modelRowClass(enterTarget = false, selected = false): string {
   // 类名写全：Tailwind 只识别源码里完整出现的字符串，不能拼接。
   if (selected && !enterTarget) {
-    return 'group flex w-full items-center rounded-lg pr-1 transition-colors bg-[color-mix(in_srgb,var(--accent)_8%,transparent)] hover:bg-[color-mix(in_srgb,var(--accent)_11%,transparent)] has-[:focus-visible]:bg-[color-mix(in_srgb,var(--accent)_11%,transparent)]'
+    return 'group flex w-full items-center rounded-[var(--kv-sidebar-radius)] pr-1 transition-colors bg-[color-mix(in_srgb,var(--accent)_8%,transparent)] hover:bg-[color-mix(in_srgb,var(--accent)_11%,transparent)] has-[:focus-visible]:bg-[color-mix(in_srgb,var(--accent)_11%,transparent)]'
   }
   return enterTarget
-    ? 'group flex w-full items-center rounded-lg pr-1 transition-colors bg-[color-mix(in_srgb,var(--text)_6%,transparent)]'
-    : 'group flex w-full items-center rounded-lg pr-1 transition-colors hover:bg-[color-mix(in_srgb,var(--text)_5%,transparent)] has-[:focus-visible]:bg-[color-mix(in_srgb,var(--text)_5%,transparent)]'
+    ? 'group flex w-full items-center rounded-[var(--kv-sidebar-radius)] pr-1 transition-colors bg-[color-mix(in_srgb,var(--text)_6%,transparent)]'
+    : 'group flex w-full items-center rounded-[var(--kv-sidebar-radius)] pr-1 transition-colors hover:bg-[color-mix(in_srgb,var(--text)_5%,transparent)] has-[:focus-visible]:bg-[color-mix(in_srgb,var(--text)_5%,transparent)]'
 }
 
 export function modelRowButtonClass(selected: boolean): string {

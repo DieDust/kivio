@@ -105,6 +105,9 @@ import { ToolCallErrorBoundary } from './ToolCallErrorBoundary'
 import type { AgentPlanState, ChatMessage, ChatMessageSegment, ChatToolArtifact, ModelRef, ToolCallRecord } from './types'
 import { ExternalSubagentRuntimeContext, normalizeStoppedExternalSubagent } from './subagents/externalSubagentMember'
 import { asyncReplyDisplayText } from './asyncQuestionReply'
+import { FilePreview } from './markdown/SourcePreview'
+import { CitationList } from './markdown/CitationList'
+import { answerSources } from './markdown/sourceRows'
 import { buildCitationMap, citationMapsEqual, type CitationKey, type CitationView } from './citations'
 import {
   antigravitySchedule,
@@ -156,7 +159,7 @@ interface MessageBubbleProps {
   message: ChatMessage
   conversationId?: string | null
   conversationArtifactsById?: ReadonlyMap<string, ChatToolArtifact>
-  tokensPerSec?: number
+  streamElapsedMs?: number
   estimatedWorkDurationMs?: number
   reasoningDurationMs?: number | null
   reasoningDurationMsBySegmentId?: Record<string, number>
@@ -1476,7 +1479,7 @@ function TimelineSegments({
   }, [segments, toolCalls, toolLookup, actionReceipts, completed, messageStreaming, delegationAnchorId])
   const { toolCallById, citations, headerSummary, prepared } = timelineData
 
-  const { reasoningSegmentCount, groupItems, processGroups, allProcessSegments, presentationExclusions, fallbackIds } = prepared
+  const { reasoningSegmentCount, processGroups, allProcessSegments, presentationExclusions, fallbackIds } = prepared
   const readingWork = !messageStreaming && Boolean(readingAnchor && (readingAnchor.inWork
     || allProcessSegments.some(segment => segment.id === readingAnchor.segmentId)))
   const readingOpened = readingWork && readingAnchor !== dismissedReadingAnchor
@@ -1496,6 +1499,10 @@ function TimelineSegments({
     }
   }, [readingAnchor, readingOpened, revealReasoning, turnWork])
   const showAnswer = !turnWork?.foldAnswer || turnWork.open
+  const sources = useMemo(() => showAnswer && !messageStreaming
+    ? answerSources({ items: prepared.groupItems, citations, toolCalls }) : null,
+  [showAnswer, messageStreaming, prepared.groupItems, citations, toolCalls])
+  const groupItems = sources?.items ?? prepared.groupItems
   // Offscreen Markdown unmounts as the reader scrolls. Register a long
   // timeline's headings once in document order, independently of those rows.
   const indexHeadings = groupItems.length > 16 && outlineEligible && !messageStreaming && showAnswer
@@ -1633,7 +1640,7 @@ function TimelineSegments({
           <TimelineTextSegment
             segment={item.segment}
             artifacts={artifacts}
-            citations={citations}
+            citations={sources?.citations ?? citations}
             conversationId={conversationId}
             settled={isSettledEarlierText}
             outlineOwnerMessageId={hasOutlineTarget ? ownerMessageId : undefined}
@@ -1673,6 +1680,9 @@ function TimelineSegments({
     <section aria-label={t.chatMsgAnswerTimeline} className="space-y-1.5">
       {showWorkHeader && renderWorkGroup(leadingGroup?.segments ?? [], `work-${ownerMessageId}`, true)}
       <WorkTimelineWindow rows={rows} canDefer={row => deferredKeys.has(String(row.key))} rowHeight={96} />
+      {sources && sources.rows.length > 0 && (
+        <CitationList key={ownerMessageId} sources={sources.rows} conversationId={conversationId} />
+      )}
       {showFallbackFiles && <section aria-label={t.chatMsgDeliveredFiles} className="not-prose text-xs text-neutral-500">
         <span>{t.chatMsgFiles}</span>
         <GeneratedFileArtifacts artifacts={fallbackIds.flatMap(id => {
@@ -2141,19 +2151,19 @@ function renderUserTextEntities(
       start: match.start,
       end: match.end,
       node: (
-        <button
-          key={`file-${idx}-${match.start}`}
-          type="button"
-          className="chat-inline-entity"
-          data-entity-kind="file"
-          data-file-mention={match.file.path}
-          title={match.file.path}
-          onClick={() => openUserInlineFile(match.file, conversationId, openLinkFailedPrefix)}
-        >
-          <FileIcon name={match.file.name} folder={match.file.folder} size="1em" className="inline-block" />
-          {'\u2060'}
-          <span>{match.file.displayName}</span>
-        </button>
+        <FilePreview key={`file-${idx}-${match.start}`} file={match.file}>
+          <button
+            type="button"
+            className="chat-inline-entity"
+            data-entity-kind="file"
+            data-file-mention={match.file.path}
+            onClick={() => openUserInlineFile(match.file, conversationId, openLinkFailedPrefix)}
+          >
+            <FileIcon name={match.file.name} folder={match.file.folder} size="1em" className="inline-block" />
+            {'\u2060'}
+            <span>{match.file.displayName}</span>
+          </button>
+        </FilePreview>
       ),
     })
   }
@@ -2214,7 +2224,7 @@ function UserMessageTextBubble({
   const collapsible = visibleText.length > 600 || visibleText.split('\n').length > 8
   const hasAnchorLinks = displayText.includes('](#')
   return (
-    <div className="chat-user-bubble min-w-0 max-w-full rounded-[20px] px-4 py-2.5 text-neutral-900">
+    <div className="chat-user-bubble min-w-0 max-w-full text-neutral-900">
       <div id={bodyId} className={`chat-user-message-text whitespace-pre-wrap [overflow-wrap:anywhere] text-[15px] leading-relaxed${collapsible && !expanded ? ' is-collapsed' : ''}`}>
         {hasAnchorLinks
           ? displayText.split(/(\[[^\]\n]+\]\(#[^\s)]+\))/g).map((part, index) => {
@@ -2414,7 +2424,7 @@ function MessageBubbleComponent({
   message,
   conversationId,
   conversationArtifactsById,
-  tokensPerSec,
+  streamElapsedMs,
   estimatedWorkDurationMs,
   reasoningDurationMs,
   reasoningDurationMsBySegmentId,
@@ -2835,6 +2845,9 @@ function MessageBubbleComponent({
     hasGeneratedImages,
     hasGeneratedFiles,
   } = prepared
+  const plainSources = useMemo(() => !isUser && !hasTimelineSegments && showAnswer && hasAnswerContent && !messageStreaming
+    ? answerSources({ text: bodyText, toolCalls: [] }) : null,
+  [isUser, hasTimelineSegments, showAnswer, hasAnswerContent, messageStreaming, bodyText])
   const waitingForWake = useMemo(() => {
     if (!messageStreaming) return false
     let hasRunning = false
@@ -3041,7 +3054,7 @@ function MessageBubbleComponent({
               {replyModelTags.map((tag, index) => (
                 <span
                   key={`${tag.model}-${index}`}
-                  className="chat-user-bubble inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium text-neutral-500"
+                  className="inline-flex select-text items-center gap-1 rounded-full bg-[var(--theme-surface-hover)] px-2 py-0.5 text-[11px] font-medium text-neutral-500"
                   title={tag.providerId ? `${tag.model} | ${tag.providerId}` : (tag.model ?? '')}
                 >
                   {tag.model && <ModelIcon model={tag.model} size={12} />}
@@ -3223,13 +3236,16 @@ function MessageBubbleComponent({
               )}
               {showAnswer && hasAnswerContent && (
                 <ChatMarkdown
-                  content={bodyText}
+                  content={plainSources?.text ?? bodyText}
                   artifacts={renderArtifacts}
                   conversationId={conversationId}
                   onImageClick={handleChatImageClick}
                   outlineSource={outlineSource}
                   onSendPrompt={effectiveSendPrompt}
                 />
+              )}
+              {plainSources && plainSources.rows.length > 0 && (
+                <CitationList key={message.id} sources={plainSources.rows} conversationId={conversationId} />
               )}
               {hasGeneratedImages && (
                 <GeneratedImageArtifacts
@@ -3270,7 +3286,8 @@ function MessageBubbleComponent({
             content={bodyText}
             reasoning={message.reasoning}
             timestamp={message.timestamp}
-            tokensPerSec={tokensPerSec}
+            durationMs={messageStreaming ? undefined : message.run_duration_ms ?? streamElapsedMs ?? estimatedWorkDurationMs}
+            estimatedDuration={message.run_duration_ms == null}
             runEntry={message.run_entry ?? message.runEntry}
             streamOutcome={message.stream_outcome ?? message.streamOutcome}
             usage={message.usage}

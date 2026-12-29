@@ -8,6 +8,8 @@ use serde::Serialize;
 use serde_json::{json, Value};
 
 pub(super) mod development;
+mod library;
+mod library_page;
 
 use crate::kivio_link::auth::AuthenticatedEnvironmentSession;
 use crate::kivio_link::shell::{
@@ -480,18 +482,23 @@ async fn dispatch_direct_rust_command(
 ) -> ApiResult<RpcBody> {
     match cmd {
         // ── Settings & Core System ──────────────────────────────────────────
+        "mobile_library_read" => ok_result(
+            library::read(
+                app,
+                req_arg(&args, "item", "item")?,
+                opt_arg(&args, "offset", "offset")?.unwrap_or(0),
+                opt_arg(&args, "revision", "revision")?,
+                opt_arg(&args, "info", "info")?.unwrap_or(false),
+            )
+            .await,
+        ),
         "mobile_catalog" => {
             let state = app.state::<crate::state::AppState>();
             let settings = state.settings_read();
-            let mut models = Vec::new();
-            for provider in &settings.providers {
-                if provider.enabled && provider.authentication_ready() {
-                    for id in &provider.enabled_models {
-                        models.push(json!({"id": id, "name": id, "providerId": provider.id}));
-                    }
-                }
-            }
-            ok_body(json!({"models": models, "timeZone": iana_time_zone::get_timezone().ok()}))
+            ok_body(library::catalog(
+                &settings,
+                args.get("includePreferences").and_then(Value::as_bool) == Some(true),
+            ))
         }
         "chat_stop_run" | "chat_consent_run" => {
             let state = app.state::<crate::state::AppState>();

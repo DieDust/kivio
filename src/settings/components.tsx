@@ -1,82 +1,18 @@
-import { createContext, forwardRef, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { createContext, forwardRef, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { Check, ChevronDown, ExternalLink, Search, X } from 'lucide-react'
 import { formatHotkey, getPlatform, type SelectOption } from './utils'
 import { Button, IconButton } from '../components/Button'
-import { markEscapeConsumed, pushEscapeHandler } from '../components/escapeStack'
+import { markEscapeConsumed } from '../components/escapeStack'
 import { copyToClipboard, readClipboardText } from '../utils/clipboard'
 import { TextEditContextMenu } from './TextEditContextMenu'
+import { useSelectMenuOpen, useSelectMenuRect, type SelectMenuRect } from './useSelectMenu'
+import type { SettingId } from './settingsSearchIndex'
 
 const SettingRowLabelContext = createContext<string | undefined>(undefined)
 
-const MENU_GAP = 6
-const MENU_MARGIN = 8
-const MENU_MAX_HEIGHT = 260
 /** 退场动画（--kv-dur-fast）播完再卸载；animationend 未触发时的兜底。 */
 const MENU_EXIT_MS = 200
-
-type SelectMenuRect = {
-  left: number
-  top?: number
-  bottom?: number
-  width: number
-  maxHeight: number
-}
-
-function useSelectMenuRect(
-  open: boolean,
-  value: string,
-  optionsLength: number,
-  triggerRef: RefObject<HTMLElement | null>,
-  minWidth = 0,
-  compact = false,
-) {
-  const [menuRect, setMenuRect] = useState<SelectMenuRect | null>(null)
-
-  const updateMenuRect = useCallback(() => {
-    const trigger = triggerRef.current
-    if (!trigger) return
-    const rect = trigger.getBoundingClientRect()
-    const dialog = trigger.closest<HTMLDialogElement>('dialog[open]')
-    const dialogRect = dialog?.getBoundingClientRect()
-    const hasDialogBounds = Boolean(dialogRect && dialogRect.width > 0 && dialogRect.height > 0)
-    const minX = hasDialogBounds ? Math.max(MENU_MARGIN, dialogRect!.left + MENU_MARGIN) : MENU_MARGIN
-    const maxX = hasDialogBounds ? Math.min(window.innerWidth - MENU_MARGIN, dialogRect!.right - MENU_MARGIN) : window.innerWidth - MENU_MARGIN
-    const minY = hasDialogBounds ? Math.max(MENU_MARGIN, dialogRect!.top + MENU_MARGIN) : MENU_MARGIN
-    const maxY = hasDialogBounds ? Math.min(window.innerHeight - MENU_MARGIN, dialogRect!.bottom - MENU_MARGIN) : window.innerHeight - MENU_MARGIN
-    const maxSpanX = Math.max(0, maxX - minX)
-    const width = minWidth ? Math.min(Math.max(rect.width, minWidth), maxSpanX) : (hasDialogBounds ? Math.min(rect.width, maxSpanX) : rect.width)
-    const anchorLeft = compact ? rect.right - width : rect.left
-    const clampLeft = Boolean(minWidth || hasDialogBounds)
-    const viewportLeft = clampLeft ? Math.max(minX, Math.min(anchorLeft, maxX - width)) : rect.left
-    const spaceBelow = maxY - rect.bottom - MENU_GAP
-    const spaceAbove = rect.top - MENU_GAP - minY
-    // 默认向下展开；下方空间不足且上方更宽裕时向上翻转。
-    const desiredHeight = Math.min(MENU_MAX_HEIGHT, optionsLength * (compact ? 24 : 28) + 10)
-    const flipUp = spaceBelow < desiredHeight && spaceAbove > spaceBelow
-    const available = Math.max(flipUp ? spaceAbove : spaceBelow, 0)
-    const maxHeight = Math.min(MENU_MAX_HEIGHT, available)
-    // dialog 入场动画期间若带有 transform，fixed 子节点会以 dialog padding-box 为包含块。
-    const dialogTransformed = Boolean(dialog && hasDialogBounds && getComputedStyle(dialog).transform !== 'none')
-    const offsetX = dialogTransformed ? dialogRect!.left + dialog!.clientLeft : 0
-    const offsetY = dialogTransformed ? dialogRect!.top + dialog!.clientTop : 0
-    const containingHeight = dialogTransformed ? dialog!.clientHeight : window.innerHeight
-    const left = viewportLeft - offsetX
-    if (flipUp) {
-      // 用 bottom 定位让菜单底边贴着按钮向上生长，避免 top 计算后恒等于 MENU_MARGIN 导致飞到窗口顶部。
-      setMenuRect({ left, bottom: containingHeight - (rect.top - offsetY) + MENU_GAP, width, maxHeight })
-    } else {
-      setMenuRect({ left, top: rect.bottom - offsetY + MENU_GAP, width, maxHeight })
-    }
-  }, [triggerRef, minWidth, compact, optionsLength])
-
-  useLayoutEffect(() => {
-    if (open) updateMenuRect()
-    else setMenuRect(null)
-  }, [open, value, optionsLength, updateMenuRect])
-
-  return { menuRect, updateMenuRect }
-}
 
 /**
  * 开关切换组件 — on 态用 brand 蓝，slider 加双层阴影
@@ -96,60 +32,6 @@ export function Toggle({ checked, onChange, disabled, ariaLabel }: { checked: bo
       data-tauri-drag-region="false"
     />
   )
-}
-
-/** 下拉菜单开合 + 点外关闭 + Esc，Select / SuggestInput 共用。 */
-function useSelectMenuOpen(
-  open: boolean,
-  setOpen: (open: boolean) => void,
-  triggerRef: RefObject<HTMLElement | null>,
-  menuRef: RefObject<HTMLElement | null>,
-  updateMenuRect: () => void,
-  /** Esc 关闭后还焦点的元素；锚点本身不可聚焦（SuggestInput 的整行）时单独指定。 */
-  returnFocusRef: RefObject<HTMLElement | null> = triggerRef,
-) {
-  useEffect(() => {
-    if (!open) return
-    const handlePointerDown = (event: PointerEvent) => {
-      const target = event.target as Node
-      if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) return
-      setOpen(false)
-    }
-    const handleLayoutChange = () => updateMenuRect()
-    const handleScroll = (event: Event) => {
-      const target = event.target
-      if (menuRef.current && target instanceof Node && menuRef.current.contains(target)) return
-      const trigger = triggerRef.current
-      if (trigger && target instanceof HTMLElement && target.contains(trigger)) {
-        const triggerBounds = trigger.getBoundingClientRect()
-        const scrollerBounds = target.getBoundingClientRect()
-        if (scrollerBounds.height > 0 && (triggerBounds.bottom <= scrollerBounds.top || triggerBounds.top >= scrollerBounds.bottom)) {
-          const focusWasInMenu = Boolean(menuRef.current && document.activeElement && menuRef.current.contains(document.activeElement))
-          setOpen(false)
-          if (focusWasInMenu) returnFocusRef.current?.focus({ preventScroll: true })
-          return
-        }
-      }
-      updateMenuRect()
-    }
-    const dialog = triggerRef.current?.closest('dialog[open]')
-
-    const popEscape = pushEscapeHandler(() => {
-      setOpen(false)
-      returnFocusRef.current?.focus()
-    })
-    document.addEventListener('pointerdown', handlePointerDown)
-    window.addEventListener('resize', handleLayoutChange)
-    window.addEventListener('scroll', handleScroll, true)
-    dialog?.addEventListener('animationend', handleLayoutChange)
-    return () => {
-      popEscape()
-      document.removeEventListener('pointerdown', handlePointerDown)
-      window.removeEventListener('resize', handleLayoutChange)
-      window.removeEventListener('scroll', handleScroll, true)
-      dialog?.removeEventListener('animationend', handleLayoutChange)
-    }
-  }, [open, setOpen, triggerRef, menuRef, updateMenuRect, returnFocusRef])
 }
 
 /** 与 Select 同款的选项菜单（portal）。 */
@@ -774,7 +656,8 @@ export function Label({ children, className = '' }: { children: ReactNode; class
 /**
  * 设置项行（左 label + 可选 description，右控件）
  */
-export function SettingRow({ label, description, children, className = '', stack = false }: {
+export function SettingRow({ searchId, label, description, children, className = '', stack = false }: {
+  searchId?: SettingId
   label: ReactNode
   description?: string
   children: ReactNode
@@ -783,7 +666,7 @@ export function SettingRow({ label, description, children, className = '', stack
 }) {
   const labelId = useId()
   return (
-    <div className={`${stack ? 'kv-row-stack' : 'kv-row'} ${className}`}>
+    <div data-setting-id={searchId} className={`${stack ? 'kv-row-stack' : 'kv-row'} ${className}`}>
       <div className="kv-row-text">
         <span id={labelId} className="kv-row-label">{label}</span>
         {description && (
@@ -831,7 +714,8 @@ export function FieldBlock({
  * 设置分组：标题、说明、右侧操作在卡片外，卡片里只放设置行。
  * 所有设置页都用这一种分组，不在页面里另写标题或卡片。
  */
-export function SettingsGroup({ title, description, actions, children, className = '' }: {
+export function SettingsGroup({ title, description, actions, children, className = '', searchId }: {
+  searchId?: SettingId
   title?: ReactNode
   description?: ReactNode
   actions?: ReactNode
@@ -841,7 +725,7 @@ export function SettingsGroup({ title, description, actions, children, className
   return (
     <section className={`kv-group ${className}`}>
       {(title || description || actions) && (
-        <header className="kv-group-head">
+        <header className="kv-group-head" data-setting-id={searchId}>
           <div className="kv-group-head-text">
             {title && <div className="kv-group-title">{title}</div>}
             {description && <p className="kv-group-desc">{description}</p>}

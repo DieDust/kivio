@@ -157,7 +157,6 @@ import type { SettingsShellHandle } from '../settings/public/shell'
 import { useChatUpdateExperience } from './hooks/useChatUpdateExperience'
 import { confirmDialog } from '../components/dialogQueue'
 import { i18n, LangContext, type Lang } from '../components/i18n'
-import { estimateTokens } from '../utils/tokens'
 import {
   forgetRememberedChatRoute,
 } from './persistence'
@@ -1979,16 +1978,9 @@ const ChatEditor = memo(function ChatEditor({
     const snapshot = previewOwner.timing(updatedConv.id)
     if (!lastAssistant || !snapshot?.startedAt) return
 
-    const elapsedSec = Math.max((Date.now() - snapshot.startedAt) / 1000, 0.1)
-    const streamedText = `${snapshot.content}${snapshot.reasoning ? `\n${snapshot.reasoning}` : ''}`
-    const tokenEstimate = estimateTokens(
-      streamedText.trim().length > 0
-        ? streamedText
-        : `${lastAssistant.content}${lastAssistant.reasoning ? `\n${lastAssistant.reasoning}` : ''}`,
-    )
     const stats: AssistantStreamStats = {
       messageId: lastAssistant.id,
-      tokensPerSec: tokenEstimate / elapsedSec,
+      streamElapsedMs: Date.now() - snapshot.startedAt,
       reasoningDurationMs: snapshot.reasoningDurationMs,
       reasoningDurationMsBySegmentId: snapshot.reasoningDurationMsBySegmentId,
     }

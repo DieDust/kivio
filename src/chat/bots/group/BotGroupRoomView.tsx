@@ -1717,7 +1717,7 @@ export function BotGroupRoomView({
                             />
                           )}
                           {msg.text.trim().length > 0 && (
-                            <div className="kv-group-user-bubble">
+                            <div className="kv-group-user-bubble chat-user-bubble">
                               {kind.compact_instructions !== undefined && (
                                 <span className="mr-1.5 inline-block rounded bg-[color-mix(in_srgb,var(--text)_8%,transparent)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-muted)]">
                                   /compact

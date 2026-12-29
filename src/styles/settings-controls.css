@@ -204,6 +204,17 @@ html[data-focus-source="keyboard"] .kv-select:focus-visible,
   background: color-mix(in srgb, var(--text) 6%, transparent);
 }
 
+.kv-select-menu.search-results .kv-select-option {
+  height: 32px;
+  gap: 8px;
+  font-size: var(--kv-text-body);
+  border-radius: var(--kv-sidebar-radius, 8px);
+}
+
+.kv-select-menu.search-results .kv-select-option[aria-selected="true"] {
+  background: var(--theme-surface-active);
+}
+
 .kv-select-menu.sm .kv-select-option {
   height: 24px;
   padding: 0 6px;
@@ -553,6 +564,9 @@ input[type="search"]::-webkit-search-decoration {
 .kv-icon-btn.sm { width: var(--kv-control-h); height: var(--kv-control-h); border-radius: var(--kv-control-radius); }
 .kv-icon-btn.md { width: 32px; height: 32px; border-radius: var(--kv-control-radius); }
 .kv-icon-btn.lg { width: 36px; height: 36px; border-radius: 8px; }
+:where(.chat-sidebar-shell, .chat-sidebar-footer, .settings-embedded-nav, .kv-sidebar) .kv-icon-btn:not(.circle) {
+  border-radius: var(--kv-sidebar-radius);
+}
 .kv-icon-btn.circle { border-radius: 9999px; }
 .kv-icon-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .kv-icon-btn.sm svg,
