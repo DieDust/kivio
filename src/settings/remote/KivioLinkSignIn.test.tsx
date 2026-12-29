@@ -229,4 +229,32 @@ describe('Kivio Link sign-in in the browser', () => {
     fireEvent.click(screen.getByRole('button', { name: '使用密码登录' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('该邮箱已注册')
   })
+
+  it('offers zero-OAuth server pairing code sign-in on self-hosted relays', async () => {
+    const relay = 'https://link.selfhosted.example'
+    vi.mocked(kivioLinkCloudApi.status).mockImplementation(async url => ({
+      ok: true,
+      pairingAuthEnabled: url === relay,
+      passwordAuthEnabled: url === relay,
+      oauthProviders: [],
+    }))
+    const pairSpy = vi
+      .spyOn(kivioLinkCloudApi, 'pairWithCode')
+      .mockResolvedValue({ user, accessToken: 'paired-token', refreshToken: 'paired-rt' })
+
+    const signedIn = showForm()
+    const urlInput = screen.getByLabelText('Kivio Link server URL')
+    fireEvent.change(urlInput, { target: { value: relay } })
+    const codeInput = await screen.findByLabelText('Server pairing code')
+    // Pairing mode suppresses the generic password form when OAuth is off
+    expect(screen.queryByLabelText('Password')).toBeNull()
+    fireEvent.change(codeInput, { target: { value: 'k7m9-p4x2' } })
+    fireEvent.click(button(/Connect with pairing code/))
+    await waitFor(() => expect(signedIn).toHaveBeenCalledOnce())
+    expect(pairSpy).toHaveBeenCalledWith(
+      { relayUrl: relay, code: 'k7m9-p4x2' },
+      expect.any(AbortSignal),
+    )
+    expect(getSharedEnvironmentRegistry().getSnapshot().cloudRelayUrl).toBe(relay)
+  })
 })

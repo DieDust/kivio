@@ -22,7 +22,7 @@
 | 层次与负责人 | 哪个信号有效 | 出错时用户还能做什么 |
 | --- | --- | --- |
 | [宿主到 Link 的隧道](../../../crates/kivio-remote/src/kivio_link/tunnel.rs) | 连接后收到环境与版本匹配的 Hello | 宿主继续本地执行。由宿主负责重新拨号，Link 回收失效的流 |
-| [Link 接纳与设备发现](../../../crates/kivio-link-server/README.md) | WebSocket 升级成功、该握手仍有效、凭据和绑定仍匹配 | 一台设备探测慢时仍能看到其他设备。设备列表中的在线只代表隧道 |
+| [Link 接纳与设备发现](https://github.com/kivio-app/kivio-link) | WebSocket 升级成功、该握手仍有效、凭据和绑定仍匹配 | 一台设备探测慢时仍能看到其他设备。设备列表中的在线只代表隧道 |
 | [桌面连接管理](../../../src/environment-runtime/supervisor.ts)和手机端每条授权的 Session | 核对宿主身份、会话、协议后接受对应连接的响应 | 当前会话恢复前保留已经核验的只读预览。项目切换、打开选择器都不能各自再启动一条重连循环 |
 | [目录同步](../../../src/environment-runtime/shellState.ts) | 同一连接上的完整快照或序列连续、已确认同步的增量 | 目录未就绪时可保留缓存，失败提示可手动重试。探测成功不能单独解锁依赖目录的操作 |
 | 对话与写入 | 原宿主、原授权和原命令编号的回执 | 优先恢复当前对话、待审批事项和未决回执。未知结果继续核对，禁止因超时创建第二次发送 |
@@ -61,8 +61,7 @@
 ```sh
 npm test -- src/environment-runtime src/chat/devices/DeviceWorkbench.test.tsx
 cargo test --locked --manifest-path src-tauri/Cargo.toml --lib kivio_link::tunnel
-cargo test --locked --manifest-path crates/kivio-link-proto/Cargo.toml
-cargo test --locked --manifest-path crates/kivio-link-server/Cargo.toml
+# Link 协议与服务端测试位于独立仓库 https://github.com/kivio-app/kivio-link
 ```
 
 手机仓库按 `host/README.md` 准备本地独立宿主和 Link。设置 `KIVIO_LINK_RESTART_LAB=1` 可对测试脚本自己创建的中继子进程注入中断，使用临时数据库、本地模拟模型、回环网络和两个隔离宿主。只记录计数、阶段、耗时和错误类别。严禁记录账号、凭据、请求正文或用户目录。
@@ -85,20 +84,20 @@ cargo test --locked --manifest-path crates/kivio-link-server/Cargo.toml
 
 ## 多账号容量验收
 
-Link 的验收单位包括独立账号、宿主隧道、长连接、同时进行的 HTTP 请求和积压字节。一个账号可以有多台设备。每个账号和全进程都有独立的[容量限制和过载处理规则](../../../crates/kivio-link-server/README.md#多用户容量与隔离)。设备发现和会话签发有单独的并发名额。同一隧道上经过签名验证的健康检查结果最多复用 5 秒，不跨连接代次。每次返回设备列表仍执行授权检查。
+Link 的验收单位包括独立账号、宿主隧道、长连接、同时进行的 HTTP 请求和积压字节。一个账号可以有多台设备。每个账号和全进程都有独立的[容量限制和过载处理规则](https://github.com/kivio-app/kivio-link/blob/main/crates/kivio-link-server/README.md#多用户容量与隔离)。设备发现和会话签发有单独的并发名额。同一隧道上经过签名验证的健康检查结果最多复用 5 秒，不跨连接代次。每次返回设备列表仍执行授权检查。
 
 ### 本地复测
 
-在桌面仓库根目录依次执行以下命令。测试仅绑定回环地址，使用临时数据库、独立密钥和模拟宿主。千人场景需要测试进程能打开超过 4,096 个文件描述符，并预留客户端临时端口。不要把测试连到生产服务。
+在 `kivio-link` 仓库根目录依次执行以下命令。测试仅绑定回环地址，使用临时数据库、独立密钥和模拟宿主。千人场景需要测试进程能打开超过 4,096 个文件描述符，并预留客户端临时端口。不要把测试连到生产服务。
 
 ```sh
-cargo test --locked --manifest-path crates/kivio-link-server/Cargo.toml
-cargo test --locked --release --manifest-path crates/kivio-link-server/Cargo.toml --test db_capacity -- --ignored --nocapture
-cargo test --locked --release --manifest-path crates/kivio-link-server/Cargo.toml --test tenant_load -- --ignored --nocapture thousand_active_tenants
-KIVIO_LINK_SOAK=1 cargo test --locked --release --manifest-path crates/kivio-link-server/Cargo.toml --test tenant_load -- --ignored --nocapture thousand_active_tenants
+cargo test --locked --workspace
+cargo test --locked --release -p kivio-link-server --test db_capacity -- --ignored --nocapture
+cargo test --locked --release -p kivio-link-server --test tenant_load -- --ignored --nocapture thousand_active_tenants
+KIVIO_LINK_SOAK=1 cargo test --locked --release -p kivio-link-server --test tenant_load -- --ignored --nocapture thousand_active_tenants
 ```
 
-[多账号测试](../../../crates/kivio-link-server/tests/tenant_load.rs)预先建立 1,024 个不同账号，逐个绑定宿主并生成独立签名。宿主建连、客户端建连、认证发现分阶段进行，各阶段最多 64 个请求并发。要求 1,024 条宿主隧道和 1,024 条客户端 WebSocket 同时在线，每个账号只读到本机签名的设备描述。挂起一个宿主的业务应答，其他 1,023 个账号同时发送三轮消息，每次核对实际收到请求的宿主编号和内容，最后解除挂起。另有用例耗尽一个账号的 64 个普通流名额，检查 HTTP 与 WebSocket 的 429、另一账号正常收发、同账号探测合并和释放名额后恢复。
+[多账号测试](https://github.com/kivio-app/kivio-link/blob/main/crates/kivio-link-server/tests/tenant_load.rs)预先建立 1,024 个不同账号，逐个绑定宿主并生成独立签名。宿主建连、客户端建连、认证发现分阶段进行，各阶段最多 64 个请求并发。要求 1,024 条宿主隧道和 1,024 条客户端 WebSocket 同时在线，每个账号只读到本机签名的设备描述。挂起一个宿主的业务应答，其他 1,023 个账号同时发送三轮消息，每次核对实际收到请求的宿主编号和内容，最后解除挂起。另有用例耗尽一个账号的 64 个普通流名额，检查 HTTP 与 WebSocket 的 429、另一账号正常收发、同账号探测合并和释放名额后恢复。
 
 ### 2026-12-16 本机对照
 
@@ -116,7 +115,7 @@ KIVIO_LINK_SOAK=1 cargo test --locked --release --manifest-path crates/kivio-lin
 
 另一次持续测试用时 92.06 秒。保持 1,024 个账号在线，每隔 5 秒发送一轮，其中 16 个账号每轮发送 64 KiB，其他参与账号发送 4 KiB。前 17 轮保留 128 个账号空闲，最后一轮所有账号同时发送。共核对 16,256 份应答，宿主和内容全部匹配，跨过 75 秒判活窗口后空闲连接仍可用。18 轮的 P95 中位数为 31.08 ms，最慢一轮的 P95 为 110.09 ms。关闭客户端和模拟宿主后，管理接口的隧道、普通流、内部流和缓冲计数均归零，未触发容量上限。
 
-[数据库测试](../../../crates/kivio-link-server/tests/db_capacity.rs)同时执行 6,144 次设备发现读取和 1,024 次宿主连接与断开。随后回收 250 条到期记录。三次独立对照中，回收由 250 次更新合为单次原子更新，耗时从 4.79–11.72 ms 降至 0.49–0.74 ms。
+[数据库测试](https://github.com/kivio-app/kivio-link/blob/main/crates/kivio-link-server/tests/db_capacity.rs)同时执行 6,144 次设备发现读取和 1,024 次宿主连接与断开。随后回收 250 条到期记录。三次独立对照中，回收由 250 次更新合为单次原子更新，耗时从 4.79–11.72 ms 降至 0.49–0.74 ms。
 
 ### 线上容量需要另行验证
 

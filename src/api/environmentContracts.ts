@@ -141,6 +141,7 @@ export interface KivioLinkRelayStatus {
   version?: string
   relayIssuer?: string
   passwordAuthEnabled?: boolean
+  pairingAuthEnabled?: boolean
   oauthProviders?: KivioLinkOAuthProviderStatus[]
 }
 
@@ -781,6 +782,9 @@ export const kivioLinkCloudApi = {
       ...(typeof record.passwordAuthEnabled === 'boolean'
         ? { passwordAuthEnabled: record.passwordAuthEnabled }
         : {}),
+      ...(typeof record.pairingAuthEnabled === 'boolean'
+        ? { pairingAuthEnabled: record.pairingAuthEnabled }
+        : {}),
       ...(oauthProviders !== undefined ? { oauthProviders } : {}),
     }
   },
@@ -922,6 +926,24 @@ export const kivioLinkCloudApi = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: input.email.trim(), password: input.password }),
+      signal,
+    })
+    const raw = (await parseKivioLinkResponse(res)) as Record<string, unknown>
+    return parseAuthResult(raw)
+  },
+
+  async pairWithCode(
+    input: { relayUrl?: string; code: string; scope?: string },
+    signal?: AbortSignal,
+  ): Promise<KivioLinkAuthResult> {
+    const base = input.relayUrl || DEFAULT_KIVIO_LINK_PUBLIC_URL
+    const res = await fetch(joinUrlPath(base, '/api/v1/auth/pair'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code: input.code.trim(),
+        scope: input.scope ?? 'environments:all',
+      }),
       signal,
     })
     const raw = (await parseKivioLinkResponse(res)) as Record<string, unknown>

@@ -1721,6 +1721,32 @@ export class EnvironmentRegistry {
     })
   }
 
+  async pairKivioLink(input: {
+    readonly code: string
+    readonly relayUrl?: string
+  }, signal?: AbortSignal): Promise<KivioLinkCloudUser> {
+    const relayUrl = (input.relayUrl || DEFAULT_KIVIO_LINK_PUBLIC_URL).trim()
+    const generation = this.relayGeneration
+    const authRes = await kivioLinkCloudApi.pairWithCode(
+      {
+        relayUrl,
+        code: input.code,
+      },
+      signal,
+    )
+    if (signal?.aborted || generation !== this.relayGeneration) {
+      throw new DOMException('Account changed', 'AbortError')
+    }
+    if (!authRes.user.id || !authRes.accessToken) throw new Error('Invalid Kivio Link session')
+    return this.setCloudSession({
+      user: authRes.user,
+      accessToken: authRes.accessToken,
+      ...(authRes.refreshToken ? { refreshToken: authRes.refreshToken } : {}),
+      relayUrl,
+      expiresAt: authRes.expiresAt,
+    })
+  }
+
   private detachCloud(): Promise<void>[] {
     this.replaceAccount(null)
     this.cloudEnvironments = []

@@ -165,11 +165,10 @@ test('rejects bare Connection::open and Connection::open_with_flags in productio
   )
 })
 
-test('allows excluded SQLite owner files, link-server crate, and dedicated test files', () => {
+test('allows excluded SQLite owner files and dedicated test files', () => {
   const root = makeTempWorkspace({
     'crates/kivio-host-core/src/sqlite.rs': 'pub fn open(p: &Path) { let _ = Connection::open_with_flags(p, flags); }\n',
     'crates/kivio-host-core/src/ownership.rs': 'pub fn probe(p: &Path) { let _ = Connection::open(p); }\n',
-    'crates/kivio-link-server/src/db.rs': 'pub fn open(p: &Path) { let _ = Connection::open(p); }\n',
     'crates/kivio-work/src/store_tests.rs': 'fn t() { let _ = Connection::open("x"); }\n',
     'src-tauri/src/chat/tests.rs': 'fn t() { let _ = Connection::open("x"); }\n',
     'crates/kivio-chat-core/tests/integration.rs': 'fn t() { let _ = rusqlite::Connection::open("x"); }\n',

@@ -26,9 +26,7 @@ const SQLITE_DIRECT_OPEN_ALLOWLIST = new Set([
   'crates/kivio-host-core/src/ownership.rs',
 ])
 
-const SQLITE_DIRECT_OPEN_EXCLUDED_PREFIXES = [
-  'crates/kivio-link-server/',
-]
+const SQLITE_DIRECT_OPEN_EXCLUDED_PREFIXES = []
 
 const PROGRESS_RING_DURATION_ALLOWLIST = new Set([
   'src/chat/ContextIndicator.tsx',

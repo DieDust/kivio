@@ -46,8 +46,6 @@ members = [
 ]
 exclude = [
   "../crates/kivio-agent-sdk",
-  "../crates/kivio-link-proto",
-  "../crates/kivio-link-server",
   "../scripts/native-module-graph",
 ]
 

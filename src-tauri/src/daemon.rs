@@ -79,27 +79,70 @@ fn serve(
         bound,
     );
 
-    if opts.link || opts.cloud_token.is_some() || opts.for_email.is_some() || opts.label.is_some() {
+    if opts.link
+        || opts.pair_code.is_some()
+        || opts.cloud_token.is_some()
+        || opts.for_email.is_some()
+        || opts.label.is_some()
+    {
         let gateway_for_link = std::sync::Arc::clone(&gateway);
         let connector = std::sync::Arc::clone(gateway.kivio_link().connector());
-        let update = kivio_link::tunnel::KivioLinkHostUpdateInput {
-            enabled: Some(true),
-            relay_url: opts
-                .relay_url
-                .or_else(|| std::env::var("KIVIO_LINK_URL").ok()),
-            label: opts.label,
-            require_connect_device_approval: None,
-            hold_webhooks_while_offline: None,
-            notifications_enabled: None,
-            cloud_token: opts
-                .cloud_token
-                .or_else(|| std::env::var("KIVIO_LINK_TOKEN").ok()),
-            cloud_email: None,
-            expected_cloud_user_id: None,
-            for_email: opts.for_email,
-            unlink: None,
-        };
+        let data_dir_for_pair = app_data_dir.clone();
+        let resolved_relay = opts
+            .relay_url
+            .or_else(|| std::env::var("KIVIO_LINK_URL").ok());
+        let pair_code = opts
+            .pair_code
+            .or_else(|| std::env::var("KIVIO_LINK_PAIR_CODE").ok())
+            .filter(|s| !s.trim().is_empty());
+        let explicit_token = opts
+            .cloud_token
+            .or_else(|| std::env::var("KIVIO_LINK_TOKEN").ok());
+        let label = opts.label;
+        let for_email = opts.for_email;
         host::async_runtime::spawn(async move {
+            let mut cloud_token = explicit_token;
+            let mut cloud_email = None;
+            if cloud_token.is_none() {
+                if let Some(code) = pair_code.as_deref() {
+                    let target_relay = resolved_relay
+                        .as_deref()
+                        .unwrap_or(kivio_link::tunnel::DEFAULT_KIVIO_LINK_URL);
+                    match kivio_link::cli::exchange_server_pairing_code(
+                        target_relay,
+                        code,
+                        Some(&data_dir_for_pair),
+                    )
+                    .await
+                    {
+                        Ok(paired) => {
+                            cloud_email = paired
+                                .user
+                                .get("email")
+                                .and_then(serde_json::Value::as_str)
+                                .map(str::to_owned);
+                            cloud_token = Some(paired.access_token);
+                        }
+                        Err(err) => {
+                            eprintln!("Kivio Link pairing warning: {err}");
+                            return;
+                        }
+                    }
+                }
+            }
+            let update = kivio_link::tunnel::KivioLinkHostUpdateInput {
+                enabled: Some(true),
+                relay_url: resolved_relay,
+                label,
+                require_connect_device_approval: None,
+                hold_webhooks_while_offline: None,
+                notifications_enabled: None,
+                cloud_token,
+                cloud_email,
+                expected_cloud_user_id: None,
+                for_email,
+                unlink: None,
+            };
             gateway_for_link.ensure_for_kivio_link().await;
             match connector.update_host_config(update).await {
                 Ok(snap) => {

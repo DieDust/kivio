@@ -11,7 +11,7 @@ test-support = ["kivio-host-core/test-support"]
 
 [dependencies]
 kivio-host-core = { workspace = true }
-kivio-link-proto = { path = "../kivio-link-proto" }
+kivio-link-proto = { git = "https://github.com/kivio-app/kivio-link.git", tag = "v0.2.0" }
 aws-lc-rs = { version = "1.18", default-features = false, features = ["aws-lc-sys"] }
 axum = { workspace = true }
 axum-server = { workspace = true }

@@ -90,7 +90,7 @@ iOS / Android 手机界面          Desktop / Remote Web 现有界面
 - 区分暂时断开、删除本地连接、退出 Link、宿主撤销手机。删除或退出先冻结对应写入、撤通知映射、释放订阅，清除该授权的凭据及缓存。撤销未获服务端确认要显示“本机已移除，远端未确认”。丢失手机时需从原宿主或 Link 管理端撤销相应授权。仅退出账号不能替用户解除全部独立配对。离线客户端无法保证即时抹除，重联发现撤权后必须清除。
 - [私有凭据规范](../../engineering-standards.md#严禁使用系统钥匙串存储凭据)同样适用于手机。原生层在应用私有数据目录分区保存独立 JSON，目录 `0700`、文件 `0600`，串行更新、同目录临时文件、fsync、原子替换并检查错误。禁止系统钥匙串、[Expo SecureStore](https://docs.expo.dev/versions/latest/sdk/securestore/)、业务 SQLite、普通偏好、前端快照、崩溃报告或调试网络记录持有密钥与 Token。iOS 每次替换后重新检查[备份排除](https://developer.apple.com/documentation/foundation/urlresourcekey/isexcludedfrombackupkey)，Android 用[不备份目录](https://developer.android.com/identity/data/autobackup)。验证换机、还原及推送 SDK 自存储行为。换机重新授权，不能带走旧身份。
 
-**Link 的信任边界。** [较早的研究](../../research/multi-device-and-kivio-link-2026-12-12.md)中仅由服务发现设备的假设不适用于全部链路。[宿主代码](../../../crates/kivio-remote/src/kivio_link/tunnel.rs)与[中继实现](../../../crates/kivio-link-server/src/tunnel_hub.rs)支持多路复用反向隧道。使用 `/t/{environment_id}/…` 时 HTTP 和 WebSocket 数据经过 Link。产品说明应告知用户所用路径，不能承诺中继永不接触内容或已实现端到端加密。运维端禁止记录请求正文、鉴权头、WS 查询票据和签名文件 URL。
+**Link 的信任边界。** [较早的研究](../../research/multi-device-and-kivio-link-2026-12-12.md)中仅由服务发现设备的假设不适用于全部链路。[宿主代码](../../../crates/kivio-remote/src/kivio_link/tunnel.rs)与[中继实现](https://github.com/kivio-app/kivio-link/blob/main/crates/kivio-link-server/src/tunnel_hub.rs)支持多路复用反向隧道。使用 `/t/{environment_id}/…` 时 HTTP 和 WebSocket 数据经过 Link。产品说明应告知用户所用路径，不能承诺中继永不接触内容或已实现端到端加密。运维端禁止记录请求正文、鉴权头、WS 查询票据和签名文件 URL。
 
 ## 4. 一次会话如何恢复
 

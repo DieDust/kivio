@@ -1,8 +1,8 @@
 //! Headless CLI subcommands on the `kivio` binary:
-//! - `kivio up [--lan] [--host <ip>] [--port 3773] [--data-dir <dir>] [--link] [--relay-url <url>] [--token <cloudToken>] [--for <email>]`
+//! - `kivio up [--lan] [--host <ip>] [--port 3773] [--data-dir <dir>] [--link] [--relay-url <url>] [--pair-code <code>] [--token <cloudToken>] [--for <email>]`
 //! - `kivio pair [--url <base>] [--data-dir <dir>] [--json]`
 //! - `kivio status [--data-dir <dir>] [--json]`
-//! - `kivio link [login [--provider google|github] [--no-open]] [--relay-url <url>] [--token <cloudToken>] [--for <email>] [--unlink] [--approve-device <code>] [--revoke-device <jkt>] [--require-approval <bool>] [--data-dir <dir>] [--json]`
+//! - `kivio link [login [--provider google|github] [--no-open]] [--relay-url <url>] [--pair-code <code>] [--token <cloudToken>] [--for <email>] [--unlink] [--approve-device <code>] [--revoke-device <jkt>] [--require-approval <bool>] [--data-dir <dir>] [--json]`
 
 use std::path::{Path, PathBuf};
 use std::process::{ExitCode, Stdio};
@@ -40,6 +40,7 @@ pub struct UpOptions {
     pub data_dir: Option<PathBuf>,
     pub link: bool,
     pub relay_url: Option<String>,
+    pub pair_code: Option<String>,
     pub cloud_token: Option<String>,
     pub for_email: Option<String>,
     pub label: Option<String>,
@@ -89,6 +90,7 @@ pub struct LinkOptions {
     pub provider: Option<OAuthLoginProvider>,
     pub no_open: bool,
     pub relay_url: Option<String>,
+    pub pair_code: Option<String>,
     pub cloud_token: Option<String>,
     pub for_email: Option<String>,
     pub label: Option<String>,
@@ -131,6 +133,7 @@ pub fn parse_headless_cli(
                 data_dir: None,
                 link: false,
                 relay_url: None,
+                pair_code: None,
                 cloud_token: None,
                 for_email: None,
                 label: None,
@@ -164,6 +167,15 @@ pub fn parse_headless_cli(
                         i += 1;
                         opts.relay_url =
                             Some(rest.get(i).ok_or("--relay-url requires a URL")?.to_owned());
+                        opts.link = true;
+                    }
+                    "--pair-code" => {
+                        i += 1;
+                        opts.pair_code = Some(
+                            rest.get(i)
+                                .ok_or("--pair-code requires a server pairing code")?
+                                .to_owned(),
+                        );
                         opts.link = true;
                     }
                     "--token" => {
@@ -260,6 +272,14 @@ pub fn parse_headless_cli(
                         opts.relay_url =
                             Some(rest.get(i).ok_or("--relay-url requires a URL")?.to_owned());
                     }
+                    "--pair-code" => {
+                        i += 1;
+                        opts.pair_code = Some(
+                            rest.get(i)
+                                .ok_or("--pair-code requires a server pairing code")?
+                                .to_owned(),
+                        );
+                    }
                     "--token" => {
                         i += 1;
                         opts.cloud_token =
@@ -320,6 +340,9 @@ pub fn parse_headless_cli(
             if opts.login && opts.unlink {
                 return Err("cannot combine `kivio link login` with `--unlink`".into());
             }
+            if opts.pair_code.is_some() && opts.unlink {
+                return Err("cannot combine `--pair-code` with `--unlink`".into());
+            }
             Ok(Some(HeadlessCliCommand::Link(opts)))
         }
         _ => Ok(None),
@@ -356,11 +379,11 @@ pub fn run_headless_command_with(
             println!(
                 "Kivio v{} — Desktop & Headless Multi-Device Host\n\n\
                  USAGE:\n  \
-                   kivio up [--lan] [--port 3773] [--data-dir <dir>] [--link] [--relay-url <url>] [--token <jwt>] [--for <email>]\n  \
+                   kivio up [--lan] [--port 3773] [--data-dir <dir>] [--link] [--relay-url <url>] [--pair-code <code>] [--token <jwt>] [--for <email>]\n  \
                    kivio pair [--url <base>] [--data-dir <dir>] [--json]\n  \
                    kivio status [--data-dir <dir>] [--json]\n  \
                    kivio link login [--provider google|github] [--relay-url <url>] [--no-open] [--json]\n  \
-                   kivio link [--relay-url <url>] [--token <jwt>] [--for <email>] [--unlink] [--approve-device <code>] [--revoke-device <jkt>] [--json]\n",
+                   kivio link [--relay-url <url>] [--pair-code <code>] [--token <jwt>] [--for <email>] [--unlink] [--approve-device <code>] [--revoke-device <jkt>] [--json]\n",
                 crate::KIVIO_APP_VERSION
             );
             ExitCode::SUCCESS
@@ -805,6 +828,90 @@ async fn perform_cli_device_login(
     })
 }
 
+pub struct CliServerPairingOutcome {
+    pub relay_url: String,
+    pub access_token: String,
+    pub refresh_token: Option<String>,
+    pub expires_in: i64,
+    pub user: Value,
+}
+
+pub async fn exchange_server_pairing_code(
+    relay_url: &str,
+    pair_code: &str,
+    data_dir: Option<&Path>,
+) -> Result<CliServerPairingOutcome, String> {
+    let base = relay_url.trim().trim_end_matches('/').to_owned();
+    let client = build_cli_relay_http_client(&base)?;
+    let resp = client
+        .post(format!("{base}/api/v1/auth/pair"))
+        .json(&json!({
+            "code": pair_code.trim(),
+            "scope": "environments:all",
+        }))
+        .send()
+        .await
+        .map_err(|e| format!("exchange pairing code with {base}: {e}"))?;
+    if !resp.status().is_success() {
+        let status = resp.status();
+        let body: Value = resp.json().await.unwrap_or(Value::Null);
+        let detail = body
+            .get("message")
+            .and_then(Value::as_str)
+            .or_else(|| body.get("error").and_then(Value::as_str))
+            .unwrap_or("Server pairing code rejected");
+        return Err(format!("Kivio Link pairing failed ({status}): {detail}"));
+    }
+    let tok_json: Value = resp
+        .json()
+        .await
+        .map_err(|e| format!("parse /api/v1/auth/pair response: {e}"))?;
+    let access_token = tok_json
+        .get("accessToken")
+        .or_else(|| tok_json.get("access_token"))
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "missing accessToken in /api/v1/auth/pair response".to_owned())?
+        .to_owned();
+    let refresh_token = tok_json
+        .get("refreshToken")
+        .or_else(|| tok_json.get("refresh_token"))
+        .and_then(Value::as_str)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
+    let expires_in = tok_json
+        .get("expiresIn")
+        .or_else(|| tok_json.get("expires_in"))
+        .and_then(Value::as_i64)
+        .unwrap_or(7 * 24 * 3600);
+    let user = tok_json.get("user").cloned().unwrap_or(Value::Null);
+
+    if let Some(dir) = data_dir {
+        let expires_at_ms = chrono::Utc::now().timestamp_millis() + (expires_in.max(0) * 1000);
+        let persisted_session = json!({
+            "user": user,
+            "accessToken": access_token,
+            "refreshToken": refresh_token,
+            "relayUrl": base,
+            "expiresAt": expires_at_ms,
+            "loginId": Uuid::new_v4().to_string(),
+        });
+        let _ = super::storage::client_store_write(
+            dir,
+            "cloud_session",
+            Some(&serde_json::to_string(&persisted_session).map_err(|e| e.to_string())?),
+        );
+    }
+
+    Ok(CliServerPairingOutcome {
+        relay_url: base,
+        access_token,
+        refresh_token,
+        expires_in,
+        user,
+    })
+}
+
 async fn exec_link(
     mut opts: LinkOptions,
     default_data_dir: &dyn Fn() -> Option<PathBuf>,
@@ -812,7 +919,31 @@ async fn exec_link(
     let data_dir = resolve_cli_data_dir(opts.data_dir.as_deref(), default_data_dir)?;
     let mut login_outcome: Option<CliDeviceLoginOutcome> = None;
 
-    if opts.login {
+    if let Some(pair_code) = opts
+        .pair_code
+        .clone()
+        .or_else(|| std::env::var("KIVIO_LINK_PAIR_CODE").ok())
+        .filter(|s| !s.trim().is_empty())
+    {
+        let target_relay = opts
+            .relay_url
+            .clone()
+            .or_else(|| std::env::var("KIVIO_LINK_URL").ok())
+            .unwrap_or_else(|| DEFAULT_KIVIO_LINK_URL.to_owned());
+        let paired =
+            exchange_server_pairing_code(&target_relay, &pair_code, Some(&data_dir)).await?;
+        opts.relay_url = Some(paired.relay_url.clone());
+        opts.cloud_token = Some(paired.access_token.clone());
+        login_outcome = Some(CliDeviceLoginOutcome {
+            relay_url: paired.relay_url,
+            launch_url: String::new(),
+            user_code: pair_code,
+            access_token: paired.access_token,
+            refresh_token: paired.refresh_token,
+            expires_in: paired.expires_in,
+            user: paired.user,
+        });
+    } else if opts.login {
         let target_relay = opts
             .relay_url
             .clone()

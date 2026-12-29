@@ -98,6 +98,7 @@ export function KivioLinkSignIn({
   const [pendingDeviceAuth, setPendingDeviceAuth] = useState<DevicePrompt | null>(null)
   const [copiedDeviceLink, setCopiedDeviceLink] = useState(false)
   const [error, setError] = useState('')
+  const [pairingCode, setPairingCode] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [working, setWorking] = useState(false)
@@ -134,7 +135,7 @@ export function KivioLinkSignIn({
     setCopiedDeviceLink(false)
   }
 
-  async function signIn(provider: KivioLinkOAuthProviderId | 'password') {
+  async function signIn(provider: KivioLinkOAuthProviderId | 'password' | 'pairing') {
     if (busy || request.current) return
     const controller = new AbortController()
     request.current = controller
@@ -142,7 +143,11 @@ export function KivioLinkSignIn({
     setError('')
     setWorking(true)
     try {
-      if (provider === 'password') {
+      if (provider === 'pairing') {
+        if (!status?.pairingAuthEnabled) return
+        await registry.pairKivioLink({ code: pairingCode.trim(), relayUrl }, signal)
+        if (!signal.aborted) setPairingCode('')
+      } else if (provider === 'password') {
         if (!status?.passwordAuthEnabled) return
         await registry.signInKivioLink({ email: email.trim(), password, relayUrl }, signal)
         if (!signal.aborted) setPassword('')
@@ -157,6 +162,12 @@ export function KivioLinkSignIn({
       const code = isHttpErr ? cause.code : undefined
       if (reason === 'expired_token' || code === 'expired_token') {
         report(zh ? '设备授权码已过期，请重新发起登录。' : 'Device code expired. Please sign in again.')
+      } else if (reason === 'invalid_pairing_code' || code === 'invalid_pairing_code') {
+        report(
+          zh
+            ? '配对码无效、已过期或已被使用，请在服务器上执行 kivio-link-server pair 重新生成。'
+            : 'Invalid, expired, or already used pairing code. Run `kivio-link-server pair` on your server to mint a new one.',
+        )
       } else if (reason === 'invalid_credentials' || code === 'invalid_credentials') {
         report(zh ? '邮箱或密码错误，请检查后重试。' : 'Invalid email or password. Please check and try again.')
       } else if (
@@ -253,6 +264,11 @@ export function KivioLinkSignIn({
     }
   }
 
+  function submitPairingCode(event: FormEvent) {
+    event.preventDefault()
+    if (pairingCode.trim()) void signIn('pairing')
+  }
+
   function submitPassword(event: FormEvent) {
     event.preventDefault()
     if (email.trim() && password) void signIn('password')
@@ -262,11 +278,13 @@ export function KivioLinkSignIn({
     status?.oauthProviders?.find((provider) => provider.id === id)?.enabled ?? !status?.oauthProviders
   const googleEnabled = enabled('google')
   const githubEnabled = enabled('github')
+  const pairingEnabled = Boolean(status?.pairingAuthEnabled)
+  const passwordOnlyEnabled = Boolean(status?.passwordAuthEnabled && !pairingEnabled)
   const providerAvailabilityNotice = !valid
     ? (zh ? '请填写有效的 HTTP 或 HTTPS 服务地址。' : 'Enter a valid HTTP or HTTPS server URL.')
-    : !googleEnabled && !githubEnabled
+    : !googleEnabled && !githubEnabled && !pairingEnabled && !passwordOnlyEnabled
       ? (zh ? '当前服务暂未启用 Google 与 GitHub 登录。' : 'Google and GitHub sign-in are unavailable on this server.')
-      : !googleEnabled || !githubEnabled
+      : (!googleEnabled || !githubEnabled) && (googleEnabled || githubEnabled)
         ? (zh
             ? `当前服务暂未启用 ${googleEnabled ? 'GitHub' : 'Google'} 登录。`
             : `${googleEnabled ? 'GitHub' : 'Google'} sign-in is unavailable on this server.`)
@@ -281,6 +299,7 @@ export function KivioLinkSignIn({
       onChange={(url) => {
         setError('')
         setPassword('')
+        setPairingCode('')
         setRelayUrlDraft(url)
       }}
       disabled={disabled || working}
@@ -390,7 +409,27 @@ export function KivioLinkSignIn({
         </div>
       )}
       {error && <p role="alert" className="remote-web-error">{error}</p>}
-      {status?.passwordAuthEnabled && !pendingDeviceAuth && (
+      {pairingEnabled && !pendingDeviceAuth && (
+        <form onSubmit={submitPairingCode} className="flex flex-wrap items-end gap-2">
+          <label className="grid gap-1 text-xs text-[var(--text-muted)]">
+            {zh ? '服务器配对码' : 'Server pairing code'}
+            <Input
+              className="w-44 max-w-full"
+              mono
+              placeholder="K7M9-P4X2"
+              autoComplete="off"
+              required
+              value={pairingCode}
+              onChange={setPairingCode}
+              disabled={busy}
+            />
+          </label>
+          <Button type="submit" variant="primary" disabled={busy || !pairingCode.trim()}>
+            {zh ? '使用配对码连接' : 'Connect with pairing code'}
+          </Button>
+        </form>
+      )}
+      {passwordOnlyEnabled && !pendingDeviceAuth && (
         <form onSubmit={submitPassword}>
           <label>
             {zh ? '邮箱' : 'Email'}

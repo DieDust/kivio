@@ -115,7 +115,7 @@ sequenceDiagram
 | --- | --- | --- |
 | 同机、局域网、VPN、SSH | 客户端连指定宿主或其隧道 | 仍归该宿主，不要求云服务可用 |
 | 介绍连接的服务配合外部隧道 | 发现和票据服务与承载实际流量的隧道分开说明 | 不能据此笼统承诺没有中转 |
-| 自托管 Kivio Link | [反向隧道服务](../../../crates/kivio-link-server/src/tunnel_hub.rs)可转发流量 | 中继不拥有对话、Bot 或代理进程。部署说明需列出实际数据路径和信任边界 |
+| 自托管 Kivio Link | [反向隧道服务](https://github.com/kivio-app/kivio-link/blob/main/crates/kivio-link-server/src/tunnel_hub.rs)可转发流量 | 中继不拥有对话、Bot 或代理进程。部署说明需列出实际数据路径和信任边界 |
 | 云端工作服务器 | 有自己的环境、文件、代理和数据目录 | Bot C 的运行记录归该服务器。可与连接服务分开部署 |
 
 长期密钥按[工程规范](../../engineering-standards.md)保存在 `app_data_dir()` 下的私有 JSON，临时文件写入、同步并原子替换，Unix 目录 0700、文件 0600。禁用系统钥匙串，原始密钥不进入业务 SQLite、日志、前端快照或可导出的事件。本机守护进程复用由 Rust 持有管理凭据，按请求提供一次性签名。前端保留身份、状态和能力信息。迁移旧版启动返回值时同时验证断线重连、撤销和旧客户端提示。

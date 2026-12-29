@@ -4295,7 +4295,8 @@ dependencies = [
 
 [[package]]
 name = "kivio-link-proto"
-version = "0.1.0"
+version = "0.2.0"
+source = "git+https://github.com/kivio-app/kivio-link.git?tag=v0.2.0#0a26bd73087dd3b830cfd69e7f6c0e1b8162d77f"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek",
