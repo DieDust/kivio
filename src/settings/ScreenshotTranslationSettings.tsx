@@ -1,3 +1,4 @@
+import type { SettingId } from './settingsSearchIndex'
 import { Download, Pencil, RefreshCw, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { type DefaultPromptTemplates, type OfflineModelProgress, type RapidOcrStatus, type RapidOcrTier, type ReplaceTranslationPackStatus, type Settings } from '../api/tauri'
@@ -77,7 +78,7 @@ export function ScreenshotTranslationSettings({
   return (
     <>
       <SettingsGroup title={t.tabScreenshot}>
-          <SettingRow label={t.enabled}>
+          <SettingRow searchId="screenshot" label={t.enabled}>
             <Toggle
               checked={screenshot.enabled}
               onChange={(enabled) => onUpdate({ enabled })}
@@ -86,7 +87,7 @@ export function ScreenshotTranslationSettings({
 
           {screenshot.enabled && (
             <>
-              <SettingRow label={t.sectionModel}>
+              <SettingRow searchId="screenshotModel" label={t.sectionModel}>
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   <ModelPairSelect
                     providerId={screenshot.providerId}
@@ -105,7 +106,7 @@ export function ScreenshotTranslationSettings({
               </SettingRow>
 
               {hasSystemOcr && (
-                <SettingRow label={t.ocrEngine} description={t.ocrEngineHint}>
+                <SettingRow searchId="ocr" label={t.ocrEngine} description={t.ocrEngineHint}>
                   <Select
                     value={ocrMode}
                     onChange={(value) =>
@@ -150,6 +151,7 @@ export function ScreenshotTranslationSettings({
               )}
 
               <SettingRow
+                searchId="original"
                 label={t.screenshotShowOriginal}
                 description={t.screenshotShowOriginalHint}
               >
@@ -159,13 +161,13 @@ export function ScreenshotTranslationSettings({
                 />
               </SettingRow>
 
-              <SettingRow label={t.lensKeepFullscreen} description={t.lensKeepFullscreenHint}>
+              <SettingRow searchId="fullscreen" label={t.lensKeepFullscreen} description={t.lensKeepFullscreenHint}>
                 <Toggle
                   checked={screenshot?.keepFullscreenAfterCapture !== false}
                   onChange={(keepFullscreenAfterCapture) => onUpdate({ keepFullscreenAfterCapture })}
                 />
               </SettingRow>
-              <SettingRow label={t.translateCardWidth} description={t.translateCardWidthHint}>
+              <SettingRow searchId="cardWidth" label={t.translateCardWidth} description={t.translateCardWidthHint}>
                 <Input
                   type="number"
                   min={360}
@@ -184,7 +186,7 @@ export function ScreenshotTranslationSettings({
 
       {screenshot.enabled && (
         <SettingsGroup title={t.replaceTranslate}>
-          <SettingRow label={t.replaceTranslateEnabled}>
+          <SettingRow searchId="replace" label={t.replaceTranslateEnabled}>
             <Toggle
               checked={screenshot?.replaceEnabled !== false}
               onChange={(replaceEnabled) => onUpdate({ replaceEnabled })}
@@ -213,6 +215,7 @@ export function ScreenshotTranslationSettings({
         <>
           <SettingsGroup title={t.sectionPrompt}>
               <PromptField
+                searchId="screenshotTranslationPrompt"
                 label={t.screenshotTranslationPrompt}
                 description={t.screenshotTranslationPromptHint}
                 value={screenshot?.prompt || ''}
@@ -221,6 +224,7 @@ export function ScreenshotTranslationSettings({
                 onChange={(prompt) => onUpdate({ prompt })}
               />
               <PromptField
+                searchId="selectedTextTranslationPrompt"
                 label={t.selectedTextTranslationPrompt}
                 description={t.selectedTextTranslationPromptHint}
                 value={screenshot?.textPrompt || ''}
@@ -229,6 +233,7 @@ export function ScreenshotTranslationSettings({
                 onChange={(textPrompt) => onUpdate({ textPrompt })}
               />
               <PromptField
+                searchId="replaceTranslationPrompt"
                 label={t.replaceTranslationPrompt}
                 description={t.replaceTranslationPromptHint}
                 value={screenshot?.replacePrompt || ''}
@@ -382,6 +387,7 @@ function ReplaceTranslationPackPanel({
  * 保持空串以继续跟随内置默认。"恢复默认" 写回空串。
  */
 export function PromptField({
+  searchId,
   label,
   description,
   value,
@@ -389,6 +395,7 @@ export function PromptField({
   t,
   onChange,
 }: {
+  searchId?: SettingId
   label: string
   description?: string
   value: string
@@ -400,7 +407,7 @@ export function PromptField({
   const customized = value !== ''
 
   return (
-    <div className="kv-row">
+    <div className="kv-row" data-setting-id={searchId}>
       <div className="kv-row-text">
         <span className="kv-row-label">{label}</span>
         {description && <p className="kv-row-desc">{description}</p>}

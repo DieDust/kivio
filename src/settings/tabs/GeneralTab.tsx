@@ -99,7 +99,7 @@ export function AppearanceGroup({
 }) {
   return (
     <SettingsGroup title={lang === 'zh' ? '界面' : 'Interface'}>
-        <SettingRow label={t.language}>
+        <SettingRow searchId="language" label={t.language}>
           <Select
             className="kv-ctl"
             value={settings.settingsLanguage || 'zh'}
@@ -111,6 +111,7 @@ export function AppearanceGroup({
           />
         </SettingRow>
         <SettingRow
+          searchId="uiSize"
           label={lang === 'zh' ? '界面字号' : 'UI size'}
         >
           <div className="flex items-center gap-2">
@@ -127,6 +128,7 @@ export function AppearanceGroup({
           </div>
         </SettingRow>
         <SettingRow
+          searchId="uiFont"
           label={lang === 'zh' ? '界面字体' : 'UI font'}
         >
           <FontPicker
@@ -139,6 +141,7 @@ export function AppearanceGroup({
           />
         </SettingRow>
         <SettingRow
+          searchId="codeFont"
           label={lang === 'zh' ? '代码字体' : 'Code font'}
         >
           <FontPicker
@@ -231,21 +234,21 @@ export function BehaviorGroup({
     <>
     {!hideStartupWindow && (
       <SettingsGroup title={lang === 'zh' ? '启动与窗口' : 'Startup & window'}>
-        <SettingRow label={t.launchAtStartup}>
+        <SettingRow searchId="startup" label={t.launchAtStartup}>
           <Toggle
             checked={settings.launchAtStartup}
             onChange={(v) => onUpdateSettings({ launchAtStartup: v })}
             ariaLabel={t.launchAtStartup}
           />
         </SettingRow>
-        <SettingRow label={t.launchMinimizedToTray} description={t.launchMinimizedToTrayDesc}>
+        <SettingRow searchId="tray" label={t.launchMinimizedToTray} description={t.launchMinimizedToTrayDesc}>
           <Toggle
             checked={settings.launchMinimizedToTray}
             onChange={(v) => onUpdateSettings({ launchMinimizedToTray: v })}
             ariaLabel={t.launchMinimizedToTray}
           />
         </SettingRow>
-        <SettingRow label={t.keepChatWindowAlive} description={t.keepChatWindowAliveDesc}>
+        <SettingRow searchId="keepAlive" label={t.keepChatWindowAlive} description={t.keepChatWindowAliveDesc}>
           <Toggle
             checked={settings.keepChatWindowAlive ?? false}
             onChange={(v) => onUpdateSettings({ keepChatWindowAlive: v })}
@@ -257,8 +260,9 @@ export function BehaviorGroup({
 
     <SettingsGroup title={lang === 'zh' ? '对话' : 'Conversations'}>
       <SettingRow
+        searchId="submit"
         label={t.chatRunningSubmitMode}
-        description={t.chatRunningSubmitModeDesc.replaceAll('{mod}', modKey)}
+        description={t.chatRunningSubmitModeDesc}
       >
         <Select
           className="kv-ctl"
@@ -271,7 +275,7 @@ export function BehaviorGroup({
           ]}
         />
       </SettingRow>
-      <SettingRow label={t.chatCompletionNotifications} description={description}>
+      <SettingRow searchId="notifications" label={t.chatCompletionNotifications} description={description}>
         {settings.chatCompletionNotifications && (permission === 'default' || permission === 'failed') &&
           <Button size="sm" variant="ghost" disabled={requesting} onClick={() => void allowBrowser()}>
             {zh ? '允许通知' : 'Allow notifications'}
@@ -408,7 +412,7 @@ export function NetworkProxyGroup({
         ? 'Kivio 的网络请求、外部 CLI 和 MCP 进程默认使用此设置。供应商可在「请求配置」中设为直连。自定义代理始终绕过本机回环地址。Windows 上的网页内容（图片、预览）需重启 Kivio 后生效。'
         : 'Kivio network requests, external CLIs and MCP processes follow this setting by default. A provider can connect directly via Request settings. Custom proxies always bypass loopback addresses. On Windows, changes to web content (images and previews) take effect after restarting Kivio.'}
     >
-      <SettingRow label={zh ? '代理模式' : 'Proxy mode'}>
+      <SettingRow searchId="proxy" label={zh ? '代理模式' : 'Proxy mode'}>
         <Select
           className="kv-ctl"
           ariaLabel={zh ? '代理模式' : 'Proxy mode'}
@@ -424,6 +428,7 @@ export function NetworkProxyGroup({
       {custom && (
         <>
           <SettingRow
+            searchId="proxyAddress"
             label={zh ? '代理地址' : 'Proxy address'}
             description={zh
               ? '支持 http、https、socks5、socks5h，可写账号密码，如 socks5://user:pass@127.0.0.1:1080'
@@ -447,6 +452,7 @@ export function NetworkProxyGroup({
             </div>
           </SettingRow>
           <SettingRow
+            searchId="bypass"
             label={zh ? '不走代理的地址' : 'Bypass list'}
             description={zh ? '逗号分隔，如 *.corp.local, 192.168.0.0/16。本机地址无需填写。' : 'Comma separated, e.g. *.corp.local, 192.168.0.0/16. Local addresses are always bypassed.'}
           >
@@ -462,6 +468,7 @@ export function NetworkProxyGroup({
         </>
       )}
       <SettingRow
+        searchId="testProxy"
         label={zh ? '测试连接' : 'Test connection'}
         description={zh ? '用当前填写的设置（无需先保存）访问外网一次。' : 'Reaches the internet once with the settings above, saved or not.'}
       >
@@ -532,6 +539,7 @@ export function SidebarExtensionShortcutsRow({
 
   return (
     <SettingRow
+      searchId="shortcuts"
       stack
       label={
         <div className="flex items-center justify-between gap-3">

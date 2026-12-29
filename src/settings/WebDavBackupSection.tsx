@@ -48,7 +48,7 @@ export function WebDavBackupSection({ controller, lang }: {
   const openEditor = () => { setChoosing(!config?.url); setEditing(true); if (!config) void run({ type: 'load' }) }
   const status = controller.statusSource === 'webdav' && (controller.busy || controller.status) ? <p role="status" aria-live="polite" className="backup-status whitespace-pre-wrap [overflow-wrap:anywhere]" style={{ color: controller.status?.kind === 'err' ? 'var(--danger)' : 'var(--text-muted)' }}>{controller.busy ? controller.webdavPhase || (zh ? '正在处理…' : 'Processing…') : controller.status?.msg}</p> : null
   return <section className="backup-section">
-    <h3 className="backup-section-title">{zh ? '云端备份' : 'Cloud backup'}<span className="backup-tag">WebDAV</span></h3>
+    <h3 className="backup-section-title" data-setting-id="webdav">{zh ? '云端备份' : 'Cloud backup'}<span className="backup-tag">WebDAV</span></h3>
     <div className="backup-surface">
       <div className="backup-row">
         <div className="backup-service-icon"><Cloud size={18} /></div>

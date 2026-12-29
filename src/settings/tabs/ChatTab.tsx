@@ -67,7 +67,7 @@ export function ChatTab({
   return (
     <>
       <SettingsGroup title={lang === 'zh' ? '个人资料' : 'Profile'}>
-        <div className="kv-row">
+        <div className="kv-row" data-setting-id="profile">
           <AvatarField
             value={chatConfig.userAvatar || ''}
             onChange={(userAvatar) => onUpdateChat({ userAvatar })}
@@ -91,6 +91,7 @@ export function ChatTab({
       {/* ─── Kivio Agent ─── */}
       <SettingsGroup title={t.kivioAgentSection} description={t.kivioAgentSectionHint || undefined}>
         <SettingRow
+          searchId="workspace"
           label={lang === 'zh' ? '普通对话工作目录' : 'Conversation workspace'}
           description={lang === 'zh'
             ? '新建的非项目 Agent 对话共用此目录，内置与外部 Agent 均适用；已有独立目录继续保留。'
@@ -141,6 +142,7 @@ export function ChatTab({
         </SettingRow>
 
         <SettingRow
+          searchId="maxOutput"
           label={t.chatMaxOutputTokens}
           description={`${lang === 'zh' ? '聊天所选模型：' : 'Chat model: '}${chatMaxOutputModelLabel} · ${lang === 'zh' ? '兜底' : 'fallback'} ${formatTokenCount(CHAT_FALLBACK_MAX_OUTPUT_TOKENS)}`}
         >
@@ -152,7 +154,7 @@ export function ChatTab({
           </span>
         </SettingRow>
 
-        <SettingRow label={t.chatDefaultLanguage}>
+        <SettingRow searchId="responseLanguage" label={t.chatDefaultLanguage}>
           <Select
             className="kv-ctl"
             value={chatConfig.defaultLanguage || ''}
@@ -167,6 +169,7 @@ export function ChatTab({
         </SettingRow>
 
         <SettingRow
+          searchId="codeMode"
           label={t.codeMode}
           description={canEditToolSecurity ? t.codeModeHint : `${t.codeModeHint} ${t.codeModeRestrictedHint}`}
         >
@@ -179,6 +182,7 @@ export function ChatTab({
         </SettingRow>
 
         <PromptField
+          searchId="systemPrompt"
           label={t.kivioChatAgentSystemPrompt}
           description={t.chatSystemPromptHint}
           value={chatConfig.systemPrompt || ''}
