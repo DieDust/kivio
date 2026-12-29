@@ -17,7 +17,7 @@ export function TokenSpeed({ rate, lang, live = false, estimated = false }: {
   return (
     <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap align-middle leading-4 tabular-nums" title={title}>
       <Gauge size={13} strokeWidth={1.75} aria-hidden />
-      <span>{!live && (zh ? '平均 ' : 'Avg ')}{(live || estimated) && '~'}{speed} tokens/sec</span>
+      <span>{!live && (zh ? '平均 ' : 'Avg ')}{(live || estimated) && speed !== '<0.1' && '~'}{speed} tokens/sec</span>
     </span>
   )
 }

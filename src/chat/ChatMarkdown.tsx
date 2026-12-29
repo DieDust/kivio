@@ -1352,7 +1352,7 @@ const markdownComponents = {
   a: ({ href, children }) => <LinkAnchor href={typeof href === 'string' ? href : ''}>{children}</LinkAnchor>,
 } as Components
 
-const LocalLinkContext = createContext(false)
+const LocalLinkContext = createContext<'local' | 'external' | false>(false)
 
 function LinkAnchor({
   href,
@@ -1421,7 +1421,11 @@ function LinkAnchor({
     >
       {isWeb && <SiteIcon url={cleanedHref} />}
       {localTarget && <FileKindIcon name={localTarget.name} folder={localTarget.folder} />}
-      {localTarget ? <LocalLinkContext.Provider value>{children}</LocalLinkContext.Provider> : children}
+      {localTarget
+        ? <LocalLinkContext.Provider value="local">{children}</LocalLinkContext.Provider>
+        : safeHref
+          ? <LocalLinkContext.Provider value="external">{children}</LocalLinkContext.Provider>
+          : children}
     </a>
   )
   return localTarget ? <><FilePreview file={localTarget}>{link}</FilePreview>{menu}</> : link
@@ -1746,8 +1750,9 @@ function MarkdownAtInlineCode({
 function MarkdownInlineCode(props: AstElementProps<'code'>) {
   const context = useContext(MarkdownReferencesContext)
   // A backtick-formatted link label must not become a second, nested file action.
-  const insideFileLink = useContext(LocalLinkContext)
-  if (insideFileLink) return <>{props.children}</>
+  const insideLink = useContext(LocalLinkContext)
+  if (insideLink === 'local') return <>{props.children}</>
+  if (insideLink === 'external') return <PlainInlineCode {...props} />
   const raw = codeChildrenToString(props.children)
   if (props.className?.includes('language-') || raw.includes('\n')) {
     return <PlainInlineCode {...props} />

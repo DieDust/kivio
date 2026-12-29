@@ -89,4 +89,16 @@ describe('answer sources', () => {
       '```md', '[示例](note.txt) [code](https://example.org) `book.md`', '```',
     ].join('\n') })).toHaveLength(0)
   })
+
+  it('decodes file:// URLs once and preserves literal percent sequences in raw OS paths', () => {
+    const rows = sourceRows({
+      text: '[encoded](file:///C:/dir/a%3Fb%2520c.txt#L12) and `100%20inline.txt`',
+      toolCalls: [tool('C:\\reports\\100%20done.txt')],
+    })
+    expect(rows).toMatchObject([
+      { kind: 'file', target: { path: 'C:/dir/a?b%20c.txt', name: 'a?b%20c.txt', line: 12 } },
+      { kind: 'file', target: { path: '100%20inline.txt', name: '100%20inline.txt' } },
+      { kind: 'file', read: true, target: { path: 'C:\\reports\\100%20done.txt', name: '100%20done.txt' } },
+    ])
+  })
 })

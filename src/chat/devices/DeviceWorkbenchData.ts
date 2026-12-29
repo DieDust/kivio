@@ -121,7 +121,10 @@ export function observeDeviceWorkbench(
         failure.reason === 'approval-pending'
           ? failure.verificationCode
           : undefined
-      return [{ ...device.current(), machine, label: label({ target }), approvalCode }]
+      const route: ConnectionTarget['kind'] = registry.isEmbeddedPrimaryLocal(target.environmentId)
+        ? 'PrimaryLocal'
+        : target.kind
+      return [{ ...device.current(), route, machine, label: label({ target }), approvalCode }]
     }))
   }
 

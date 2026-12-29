@@ -118,16 +118,20 @@ export function ConversationPreview({ anchor, ...data }: Preview & {
     const observer = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(place) : null
     observer?.observe(card)
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close() }
+    const onScroll = (e: Event) => {
+      const target = e.target
+      if (target === e.currentTarget || target === window || target === document || (target instanceof Node && target.contains(node))) close()
+    }
     document.addEventListener('keydown', key)
     document.addEventListener('pointerdown', close, true)
-    window.addEventListener('scroll', close, true)
+    window.addEventListener('scroll', onScroll, true)
     window.addEventListener('resize', close)
     window.addEventListener('blur', close)
     return () => {
       observer?.disconnect()
       document.removeEventListener('keydown', key)
       document.removeEventListener('pointerdown', close, true)
-      window.removeEventListener('scroll', close, true)
+      window.removeEventListener('scroll', onScroll, true)
       window.removeEventListener('resize', close)
       window.removeEventListener('blur', close)
     }

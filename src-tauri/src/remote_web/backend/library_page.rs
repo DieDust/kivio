@@ -7,6 +7,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
 const PAGE: usize = 192 * 1024;
+const MAX_CHUNK_BYTES: usize = 4 * 1024 * 1024;
 const CHUNKS: usize = 64;
 const CHANGED: &str = "Library item changed. Refresh the list.";
 const INVALID: &str = "Invalid library request";
@@ -86,7 +87,10 @@ pub(super) fn document(
             .map_err(|_| UNAVAILABLE)?
             .as_str()
             .map_err(|_| UNAVAILABLE)?;
-        if bytes + value.len() > PAGE {
+        if value.len() > MAX_CHUNK_BYTES {
+            return Err(UNAVAILABLE.into());
+        }
+        if !rows.is_empty() && bytes + value.len() > PAGE {
             break;
         }
         let i: i64 = row.get(0).map_err(|_| UNAVAILABLE)?;
@@ -208,6 +212,35 @@ mod tests {
         assert!(document(&db, "doc_a", "rev", 64, version).is_err());
         db.execute("DELETE FROM documents", []).unwrap();
         assert!(document(&db, "doc_a", "rev", 0, None).is_err());
+    }
+    #[test]
+    fn oversized_single_chunk_still_advances_pagination() {
+        let db = Connection::open_in_memory().unwrap();
+        db.execute_batch(
+            "CREATE TABLE documents(id TEXT,status TEXT,hash TEXT,chunk_count INTEGER);
+            CREATE TABLE chunks(id INTEGER PRIMARY KEY AUTOINCREMENT,doc_id TEXT,order_index INTEGER,char_start INTEGER,char_end INTEGER,text TEXT);
+            INSERT INTO documents VALUES('doc_big','ready','rev_big',2);",
+        )
+        .unwrap();
+        let big = "x".repeat(PAGE + 1024);
+        db.execute(
+            "INSERT INTO chunks(doc_id,order_index,char_start,char_end,text) VALUES('doc_big',0,0,?1,?2)",
+            params![big.len() as i64, big],
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO chunks(doc_id,order_index,char_start,char_end,text) VALUES('doc_big',1,0,4,'tail')",
+            [],
+        )
+        .unwrap();
+        let first = document(&db, "doc_big", "rev_big", 0, None).unwrap();
+        assert_eq!(first["chunks"].as_array().unwrap().len(), 1);
+        assert_eq!(first["next"], 1);
+        let version = first["revision"].as_str();
+        let second = document(&db, "doc_big", "rev_big", 1, version).unwrap();
+        assert_eq!(second["chunks"].as_array().unwrap().len(), 1);
+        assert_eq!(second["chunks"][0]["text"], "tail");
+        assert!(second["next"].is_null());
     }
     #[test]
     fn only_regular_files_in_the_registered_root_can_be_read() {

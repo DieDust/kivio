@@ -16,6 +16,10 @@
   padding-top: 16px;
 }
 
+[data-remote-web="1"] .settings-embedded--traffic-safe .settings-search-field.is-expanded {
+  top: 8px;
+}
+
 .remote-web-login {
   position: fixed;
   inset: 0;
@@ -170,8 +174,8 @@
     padding-bottom: env(safe-area-inset-bottom);
   }
 
-  /* A narrow desktop window also uses this overlay. Mica would reveal the text underneath. */
-  .chat-window-host--native-effect .chat-sidebar-shell {
+  /* A narrow desktop window also uses these overlays. Mica would reveal the text underneath. */
+  .chat-window-host--native-effect :is(.chat-sidebar-shell, aside.chat-dock-shell) {
     background: var(--theme-surface-soft) !important;
   }
 

@@ -1145,7 +1145,11 @@ export const ConversationList = memo(function ConversationList({
                   forksExpanded,
                 })}
                 {children.length > 0 && (
-                  <div className={`kv-fork-collapse${forksExpanded ? ' is-open' : ''}`}>
+                  <div
+                    className={`kv-fork-collapse${forksExpanded ? ' is-open' : ''}`}
+                    aria-hidden={!forksExpanded || undefined}
+                    {...(forksExpanded ? {} : { inert: '' })}
+                  >
                     <div className="kv-fork-collapse-clip">
                       <div className="kv-fork-collapse-body ml-[15px] mt-0.5 space-y-0.5 border-l border-[color-mix(in_srgb,var(--text)_10%,transparent)] pl-1.5">
                         {visibleChildren.map((child) => (

@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { CaseSensitive, CodeXml, Search, Type } from 'lucide-react'
 import { IconButton } from '../components/Button'
@@ -30,6 +30,7 @@ export function SettingsSearch({ tabs, t, lang, scope, onPick }: {
   const input = useRef<HTMLInputElement>(null)
   const root = useRef<HTMLDivElement>(null)
   const menu = useRef<HTMLDivElement>(null)
+  const suppressFocusOpen = useRef(false)
   const label = lang === 'zh' ? '搜索设置' : 'Search settings'
   const visible = open && !!query.trim()
   // Keep the English dictionary lazy in Chinese sessions until a Latin query needs it.
@@ -38,7 +39,14 @@ export function SettingsSearch({ tabs, t, lang, scope, onPick }: {
   const hits = visible ? searchSettings(query, tabs, t, lang, scope, other === t ? undefined : other) : []
   const selected = Math.min(index, hits.length - 1)
   const { menuRect, updateMenuRect } = useSelectMenuRect(visible, query, hits.length, root, 180)
-  useSelectMenuOpen(visible, setOpen, root, menu, updateMenuRect, input)
+  const handleMenuOpenChange = useCallback((nextOpen: boolean) => {
+    if (!nextOpen) {
+      suppressFocusOpen.current = true
+      queueMicrotask(() => { suppressFocusOpen.current = false })
+    }
+    setOpen(nextOpen)
+  }, [])
+  useSelectMenuOpen(visible, handleMenuOpenChange, root, menu, updateMenuRect, input)
 
   useLayoutEffect(() => {
     if (expanded) input.current?.focus()
@@ -102,7 +110,7 @@ export function SettingsSearch({ tabs, t, lang, scope, onPick }: {
           value={query}
           clearLabel={t.dialogClear}
           onChange={change}
-          onFocus={() => setOpen(!!query.trim())}
+          onFocus={() => { if (!suppressFocusOpen.current) setOpen(!!query.trim()) }}
           onClick={() => setOpen(!!query.trim())}
           onKeyDown={event => {
             if (event.nativeEvent.isComposing || event.keyCode === 229) return
@@ -134,6 +142,26 @@ export function SettingsSearch({ tabs, t, lang, scope, onPick }: {
           className="kv-select-menu search-results chat-motion-popover fixed z-[1000] overflow-y-auto custom-scrollbar"
           style={menuRect}
           onMouseDown={event => event.preventDefault()}
+          onKeyDown={event => {
+            if (event.key === 'Escape') {
+              event.preventDefault()
+              event.stopPropagation()
+              change('')
+              if (expanded) {
+                setExpanded(false)
+                input.current?.blur()
+              } else {
+                suppressFocusOpen.current = true
+                input.current?.focus({ preventScroll: true })
+                queueMicrotask(() => { suppressFocusOpen.current = false })
+              }
+            } else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && hits.length) {
+              event.preventDefault()
+              const next = (selected + (event.key === 'ArrowDown' ? 1 : -1) + hits.length) % hits.length
+              setIndex(next)
+              menu.current?.querySelectorAll<HTMLElement>('[role="option"]')[next]?.focus({ preventScroll: true })
+            }
+          }}
         >
           {hits.length === 0 && (
             <div role="status" className="px-2 py-1.5 text-xs text-[var(--text-muted)]">
@@ -190,11 +218,16 @@ export function SettingsSearchTarget({ hit, scroll, clear }: {
     row.focus({ preventScroll: true })
     row.scrollIntoView?.({ block: 'center', behavior: 'instant' })
     row.dataset.searchHit = ''
+    const dropTabIndex = () => row.removeAttribute('tabindex')
+    row.addEventListener('blur', dropTabIndex, { once: true })
     const timer = window.setTimeout(clear, 1800)
     return () => {
       window.clearTimeout(timer)
       delete row.dataset.searchHit
-      row.removeAttribute('tabindex')
+      if (document.activeElement !== row) {
+        row.removeEventListener('blur', dropTabIndex)
+        dropTabIndex()
+      }
     }
   }, [hit, scroll, clear])
   return null

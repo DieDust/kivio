@@ -56,51 +56,60 @@ export function DeviceThreadLink({ row, navigate, lang, nested, cardLayout, acti
   const { host, thread } = row
   const isRunning = thread.status === 'running'
   const hover = useConversationPreview()
-  const layout = cardLayout
-    ? 'kv-conv-row gap-1.5 py-2 pl-[26px] pr-2 leading-5'
-    : 'kv-conv-row h-8 gap-1 pl-[26px] pr-1.5 leading-5'
+  const rowLayout = cardLayout ? 'gap-1.5 pr-2' : 'h-8 gap-1 pr-1.5'
+  const buttonLayout = cardLayout ? 'gap-1.5 py-2 pl-[26px]' : 'h-full gap-1 pl-[26px]'
   const project = (cardLayout || hover.anchor) && thread.projectId ? host.snapshot?.projects.find(item => item.id === thread.projectId) : null
   const set = (cardLayout || hover.anchor) && thread.setId ? host.snapshot?.sets.find(item => item.id === thread.setId) : null
   return (
-    <button type="button" disabled={!host.ready} {...editorIntent(host.environmentId)}
-      {...hover.trigger} aria-description={cardLayout ? undefined : host.label}
-      aria-current={active ? 'page' : undefined}
-      className={`relative flex w-full min-w-0 items-center text-left text-[13px] disabled:opacity-50 ${layout}${active ? ' is-active' : ''}`}
-      onClick={() => navigate({ kind: 'conversation', environmentId: host.environmentId, id: thread.id })}>
-      <span aria-hidden="true" className={`pointer-events-none absolute left-1.5 flex h-5 w-[18px] items-center justify-center ${cardLayout ? 'top-2' : 'top-1/2 -translate-y-1/2'}`}>
-        <span
-          className="kv-run-mark"
-          data-running={isRunning ? '' : undefined}
-          data-mark={!isRunning && !active && thread.unread ? 'unread' : undefined}
-        >
-          {isRunning && (
-            <span className="kv-run-mark-ring" aria-hidden="true">
-              <i /><i /><i /><i /><i /><i /><i /><i /><i />
-            </span>
-          )}
+    <div className={`kv-conv-row relative flex w-full min-w-0 items-center ${rowLayout}${active ? ' is-active' : ''}`}>
+      <button
+        type="button"
+        aria-disabled={!host.ready || undefined}
+        {...(host.ready ? editorIntent(host.environmentId) : undefined)}
+        {...hover.trigger}
+        aria-description={cardLayout ? undefined : host.label}
+        aria-current={active ? 'page' : undefined}
+        className={`flex min-w-0 flex-1 items-center text-left text-[13px] leading-5 ${buttonLayout}${active ? ' is-active' : ''}${!host.ready ? ' cursor-default opacity-50' : ''}`}
+        onClick={() => {
+          if (!host.ready) return
+          navigate({ kind: 'conversation', environmentId: host.environmentId, id: thread.id })
+        }}
+      >
+        <span aria-hidden="true" className={`pointer-events-none absolute left-1.5 flex h-5 w-[18px] items-center justify-center ${cardLayout ? 'top-2' : 'top-1/2 -translate-y-1/2'}`}>
+          <span
+            className="kv-run-mark"
+            data-running={isRunning ? '' : undefined}
+            data-mark={!isRunning && !active && thread.unread ? 'unread' : undefined}
+          >
+            {isRunning && (
+              <span className="kv-run-mark-ring" aria-hidden="true">
+                <i /><i /><i /><i /><i /><i /><i /><i /><i />
+              </span>
+            )}
+          </span>
         </span>
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className={nested ? 'block truncate' : 'kv-conv-title-window block overflow-hidden whitespace-nowrap'}>
-          {thread.title || i18n[lang].chatLibUntitled}
+        <span className="min-w-0 flex-1">
+          <span className={nested ? 'block truncate' : 'kv-conv-title-window block overflow-hidden whitespace-nowrap'}>
+            {thread.title || i18n[lang].chatLibUntitled}
+          </span>
+          {cardLayout && <span className="mt-0.5 flex h-5 items-center gap-1.5 text-[11px] text-neutral-500">
+            {set ? <Layers size={14} className="shrink-0" style={{ color: set.color ?? undefined }} />
+              : project && <ProjectIcon name={project.name} color={project.color} />}
+            <span className="min-w-0 flex-1 truncate">{set ? i18n[lang].chatSetPrefix + ' · ' + set.name : project?.name}</span>
+            {thread.externalAgentId && <AgentIcon id={thread.externalAgentId} size={14} />}
+          </span>}
         </span>
-        {cardLayout && <span className="mt-0.5 flex h-5 items-center gap-1.5 text-[11px] text-neutral-500">
-          {set ? <Layers size={14} className="shrink-0" style={{ color: set.color ?? undefined }} />
-            : project && <ProjectIcon name={project.name} color={project.color} />}
-          <span className="min-w-0 flex-1 truncate">{set ? i18n[lang].chatSetPrefix + ' · ' + set.name : project?.name}</span>
-          {thread.externalAgentId && <AgentIcon id={thread.externalAgentId} size={14} />}
-        </span>}
-      </span>
-      {!cardLayout && thread.externalAgentId && <AgentIcon id={thread.externalAgentId} size={14} />}
-      {!nested && cardLayout && <SidebarDeviceGlyph host={host} className="self-start" />}
-      {hover.anchor && <ConversationPreview anchor={hover.anchor} lang={lang}
-        title={thread.title || i18n[lang].chatLibUntitled} updatedAt={row.updated_at}
-        summary={thread.preview} device={host} backgroundDevice project={set?.name || project?.name}
-        model={thread.externalAgentId || thread.model} waiting={thread.waitKind ?? undefined}
-        running={isRunning} failed={thread.status === 'failed'} preparing={thread.status === 'preparing'}
-        unread={thread.unread && !active}
-      />}
-    </button>
+        {!cardLayout && thread.externalAgentId && <AgentIcon id={thread.externalAgentId} size={14} />}
+        {hover.anchor && <ConversationPreview anchor={hover.anchor} lang={lang}
+          title={thread.title || i18n[lang].chatLibUntitled} updatedAt={row.updated_at}
+          summary={thread.preview} device={host} backgroundDevice project={set?.name || project?.name}
+          model={thread.externalAgentId || thread.model} waiting={thread.waitKind ?? undefined}
+          running={isRunning} failed={thread.status === 'failed'} preparing={thread.status === 'preparing'}
+          unread={thread.unread && !active}
+        />}
+      </button>
+      {!nested && cardLayout && <SidebarDeviceGlyph host={host} className="mt-2 self-start" />}
+    </div>
   )
 }
 

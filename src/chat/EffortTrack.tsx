@@ -10,10 +10,11 @@ type Props = {
   steps: readonly { disabled: boolean }[]
   held: boolean
   automatic: boolean
+  cancelled?: boolean
   knobRef: RefObject<HTMLSpanElement>
 }
 
-export function EffortTrack({ ratio, mark, steps, held, automatic, knobRef }: Props) {
+export function EffortTrack({ ratio, mark, steps, held, automatic, cancelled = false, knobRef }: Props) {
   const count = steps.length
   const id = 'effort' + useId().replace(/[^a-z0-9]/gi, '')
   const host = useRef<HTMLSpanElement>(null)
@@ -43,7 +44,7 @@ export function EffortTrack({ ratio, mark, steps, held, automatic, knobRef }: Pr
     const now = performance.now()
     const previous = target.current
     const hit = impact.sample(mark, now)
-    const burst = previous.burst + Number(hit && !reduced && count > 1 && (held || previous.held))
+    const burst = previous.burst + Number(hit && !cancelled && !reduced && count > 1 && (held || previous.held))
     const release = previous.held && !held && !reduced && ratio !== mark
       ? { from: ratio, at: now } : undefined
     const next = { ratio: held ? ratio : mark, held, reduced, burst, release }
@@ -51,7 +52,7 @@ export function EffortTrack({ ratio, mark, steps, held, automatic, knobRef }: Pr
     // Pointerup can move farther than the last move event. Start at its
     // exact position before paint, then use the existing liquid clock.
     if (!held) render(motion.frame(next, now))
-  }, [count, held, impact, mark, motion, ratio, reduced])
+  }, [cancelled, count, held, impact, mark, motion, ratio, reduced])
 
   // Keep one clock for the lifetime of a visible track. Pointer events update
   // the target without cancelling the next frame or restarting the glint.

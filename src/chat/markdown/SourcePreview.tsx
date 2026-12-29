@@ -46,6 +46,7 @@ export function SourcePreview({ children, icon, title, meta, excerpt, path, mark
   }
   const blur = (event: React.FocusEvent) => {
     const next = event.relatedTarget as Node | null
+    if (mode === 'pinned' && !next) return
     if (!trigger.current?.contains(next) && !card.current?.contains(next)) dismiss()
   }
 
@@ -142,12 +143,13 @@ export function SourcePreview({ children, icon, title, meta, excerpt, path, mark
           ref={card}
           id={id}
           role="dialog"
+          tabIndex={-1}
           aria-label={markerLabel || title}
           data-citation-pinned={mode === 'pinned' || undefined}
           onPointerEnter={clearTimer}
           onPointerLeave={leave}
           onBlur={blur}
-          className="kv-citation-preview custom-scrollbar fixed z-[200] block overflow-auto text-left"
+          className="kv-citation-preview custom-scrollbar fixed z-[200] block overflow-auto text-left outline-none"
           style={{ left: position?.left, top: position?.top, visibility: position ? 'visible' : 'hidden' }}
           data-tauri-drag-region="false"
         >

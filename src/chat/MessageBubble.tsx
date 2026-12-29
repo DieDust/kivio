@@ -1234,6 +1234,8 @@ type CachedSettledTimelineSegments = {
   }
 }
 const settledTimelineSegmentsCache = new WeakMap<readonly ChatMessageSegment[], CachedSettledTimelineSegments>()
+type SettledAnswerSources = ReturnType<typeof answerSources>
+const settledTimelineSourcesCache = new WeakMap<CachedSettledTimelineSegments, SettledAnswerSources>()
 
 function TimelineSegments({
   segments,
@@ -1245,6 +1247,7 @@ function TimelineSegments({
   artifacts,
   conversationId,
   messageStreaming,
+  markdownStreaming = messageStreaming,
   workTitle,
   hasActiveWorkTitle = false,
   completed,
@@ -1268,6 +1271,7 @@ function TimelineSegments({
   artifacts: ChatToolArtifact[]
   conversationId?: string | null
   messageStreaming: boolean
+  markdownStreaming?: boolean
   workTitle?: string
   hasActiveWorkTitle?: boolean
   completed: boolean
@@ -1499,9 +1503,14 @@ function TimelineSegments({
     }
   }, [readingAnchor, readingOpened, revealReasoning, turnWork])
   const showAnswer = !turnWork?.foldAnswer || turnWork.open
-  const sources = useMemo(() => showAnswer && !messageStreaming
-    ? answerSources({ items: prepared.groupItems, citations, toolCalls }) : null,
-  [showAnswer, messageStreaming, prepared.groupItems, citations, toolCalls])
+  const sources = useMemo(() => {
+    if (!showAnswer || messageStreaming || markdownStreaming) return null
+    const cached = settledTimelineSourcesCache.get(timelineData)
+    if (cached) return cached
+    const computed = answerSources({ items: prepared.groupItems, citations, toolCalls })
+    settledTimelineSourcesCache.set(timelineData, computed)
+    return computed
+  }, [showAnswer, messageStreaming, markdownStreaming, timelineData, prepared.groupItems, citations, toolCalls])
   const groupItems = sources?.items ?? prepared.groupItems
   // Offscreen Markdown unmounts as the reader scrolls. Register a long
   // timeline's headings once in document order, independently of those rows.
@@ -2418,6 +2427,7 @@ type CachedSettledMessagePrep = {
   value: PreparedMessageBubble
 }
 const settledMessagePrepCache = new WeakMap<ChatMessage, CachedSettledMessagePrep>()
+const settledPlainSourcesCache = new WeakMap<PreparedMessageBubble, SettledAnswerSources>()
 
 function MessageBubbleComponent({
   readOnly = false,
@@ -2845,9 +2855,16 @@ function MessageBubbleComponent({
     hasGeneratedImages,
     hasGeneratedFiles,
   } = prepared
-  const plainSources = useMemo(() => !isUser && !hasTimelineSegments && showAnswer && hasAnswerContent && !messageStreaming
-    ? answerSources({ text: bodyText, toolCalls: [] }) : null,
-  [isUser, hasTimelineSegments, showAnswer, hasAnswerContent, messageStreaming, bodyText])
+  const plainSources = useMemo(() => {
+    if (isUser || hasTimelineSegments || !showAnswer || !hasAnswerContent || messageStreaming || markdownStreaming) {
+      return null
+    }
+    const cached = settledPlainSourcesCache.get(prepared)
+    if (cached) return cached
+    const computed = answerSources({ text: bodyText, toolCalls: [] })
+    settledPlainSourcesCache.set(prepared, computed)
+    return computed
+  }, [isUser, hasTimelineSegments, showAnswer, hasAnswerContent, messageStreaming, markdownStreaming, prepared, bodyText])
   const waitingForWake = useMemo(() => {
     if (!messageStreaming) return false
     let hasRunning = false
@@ -3204,6 +3221,7 @@ function MessageBubbleComponent({
               artifacts={renderArtifacts}
               conversationId={conversationId}
               messageStreaming={messageStreaming}
+              markdownStreaming={markdownStreaming}
               workTitle={activeWorkTitle ?? workingGroupTitle(t, messageStreaming, message.run_duration_ms, estimatedWorkDurationMs)}
               hasActiveWorkTitle={Boolean(activeWorkTitle)}
               completed={completed}

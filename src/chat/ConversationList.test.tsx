@@ -8,6 +8,8 @@ import { cacheKey, resetPullRequestCache, writeCache } from './dock/pullRequestC
 import { ConversationList } from './ConversationList'
 import { createEmptyStreamSnapshot } from './conversationRuns'
 import { DeviceThreadLink } from './devices/SidebarDevices'
+import { observeDeviceWorkbench, type DeviceDirectory } from './devices/DeviceWorkbenchData'
+import type { EnvironmentRegistry } from '../environment-runtime/public/index'
 import { PreviewRunContext } from './useConversationPreview'
 import type { ConversationListItem } from './types'
 
@@ -194,6 +196,115 @@ describe('ConversationList hover preview', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('populates device route in sidebar mode so local previews stay Local and remote routes show SSH', () => {
+    const published: DeviceDirectory[][] = []
+    const registry = {
+      getSnapshot: () => ({
+        entries: [
+          {
+            enabled: true,
+            target: { environmentId: 'local-host', kind: 'PrimaryLocal', label: 'Mac Studio' },
+            machine: 'Mac Studio',
+          },
+          {
+            enabled: true,
+            target: { environmentId: 'ssh-host', kind: 'Ssh', label: 'Build Box' },
+            machine: 'Build Box',
+          },
+        ],
+        states: {},
+      }),
+      isEmbeddedPrimaryLocal: (id: string) => id === 'local-host',
+      getShellController: () => undefined,
+      getSupervisor: () => undefined,
+      subscribe: () => () => {},
+    } as unknown as EnvironmentRegistry
+
+    const handle = observeDeviceWorkbench(registry, (rows) => { published.push(rows) }, 'sidebar')
+    try {
+      const latest = published.at(-1) ?? []
+      expect(latest.map((item) => [item.environmentId, item.route])).toEqual([
+        ['local-host', 'PrimaryLocal'],
+        ['ssh-host', 'Ssh'],
+      ])
+      const localDevice = latest[0]
+      vi.useFakeTimers()
+      render(
+        <ConversationList
+          {...listProps}
+          lang="en"
+          activeDevice={localDevice}
+          conversations={[{ ...conversation, project_id: 'p1', title: 'Local task' }]}
+          projects={[{ id: 'p1', name: 'Kivio', root_path: '/Users/dev/Kivio', created_at: 1, updated_at: 1 }]}
+        />,
+      )
+      fireEvent.pointerEnter(screen.getByRole('button', { name: /Local task/ }))
+      act(() => vi.advanceTimersByTime(350))
+      const tip = screen.getByRole('tooltip')
+      expect(tip).toHaveTextContent('Local')
+      expect(tip).toHaveTextContent('/Users/dev/Kivio')
+      expect(tip).not.toHaveTextContent('Mac Studio')
+    } finally {
+      vi.useRealTimers()
+      handle.dispose()
+    }
+  })
+
+  it('keeps the preview open when an unrelated sibling scrolls, and closes when an ancestor scrolls', () => {
+    vi.useFakeTimers()
+    try {
+      render(
+        <div>
+          <div data-testid="sidebar-scroll">
+            <ConversationList {...listProps} />
+          </div>
+          <div data-testid="chat-scroll" />
+        </div>,
+      )
+      fireEvent.pointerEnter(screen.getByRole('button', { name: conversation.title }))
+      act(() => vi.advanceTimersByTime(350))
+      expect(screen.getByRole('tooltip')).toBeVisible()
+
+      fireEvent.scroll(screen.getByTestId('chat-scroll'))
+      expect(screen.getByRole('tooltip')).toBeVisible()
+
+      fireEvent.scroll(screen.getByTestId('sidebar-scroll'))
+      expect(screen.queryByRole('tooltip')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('previews offline remote threads without navigating and keeps DeviceEmblem outside the row button in cardLayout', async () => {
+    const navigate = vi.fn()
+    const offlineHost = {
+      environmentId: 'remote-off', label: 'Studio', route: 'Ssh' as const, online: false, ready: false, snapshot: null,
+      pending: [], tasks: [], loading: false, partial: false,
+    }
+    const { container } = render(
+      <DeviceThreadLink
+        lang="en"
+        cardLayout
+        navigate={navigate}
+        row={{
+          host: offlineHost, id: 't-off', key: 'remote-off/t-off', pinned: false, updated_at: 2,
+          thread: { id: 't-off', title: 'Offline task', preview: 'Cached summary', status: 'idle', createdAt: 1, updatedAt: 2 },
+        }}
+      />,
+    )
+    const button = screen.getByRole('button', { name: /Offline task/ })
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    expect(button.querySelector('[data-device-emblem]')).toBeNull()
+    expect(container.querySelector('.kv-conv-row > button')).toBe(button)
+    fireEvent.click(button)
+    expect(navigate).not.toHaveBeenCalled()
+
+    fireEvent.pointerEnter(button)
+    const tip = await screen.findByRole('tooltip')
+    expect(tip).toHaveTextContent('Studio · SSH · Offline')
+    expect(tip).toHaveTextContent('Cached summary')
   })
 })
 
@@ -729,6 +840,8 @@ describe('ConversationList forked conversation tree', () => {
 
     const collapseEl = container.querySelector('.kv-fork-collapse')
     expect(collapseEl).not.toHaveClass('is-open')
+    expect(collapseEl).toHaveAttribute('aria-hidden', 'true')
+    expect(collapseEl).toHaveAttribute('inert')
 
     // 只有顶层分组带 data-reorder-conv，嵌套分支不参与顶层拖拽计数。
     expect(container.querySelectorAll('[data-reorder-conv]')).toHaveLength(1)
@@ -737,6 +850,8 @@ describe('ConversationList forked conversation tree', () => {
     await user.click(toggle)
     expect(screen.getByRole('button', { name: '收起分支对话' })).toHaveAttribute('aria-expanded', 'true')
     expect(collapseEl).toHaveClass('is-open')
+    expect(collapseEl).not.toHaveAttribute('aria-hidden')
+    expect(collapseEl).not.toHaveAttribute('inert')
     expect(screen.getByRole('button', { name: /分支对话1/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /分支对话2/ })).toBeInTheDocument()
   })

@@ -521,4 +521,20 @@ describe('UserMessageText mention fast-path and scope isolation', () => {
     expect(document.querySelector('[data-plugin-mention="builtin-plugin"]')).toBeInTheDocument()
     expect(listPluginsSpy).not.toHaveBeenCalled()
   })
+
+  it('defers CitationList until markdownStreaming settles on the freeze frame', () => {
+    const message: ChatMessage = {
+      id: 'freeze-frame-citations',
+      role: 'assistant',
+      timestamp: 1,
+      content: 'See [Guide](https://example.org/guide).',
+    }
+    const { container, rerender } = render(
+      <MessageBubble message={message} messageStreaming={false} markdownStreaming />,
+    )
+    expect(container.querySelector('.kv-sources')).toBeNull()
+
+    rerender(<MessageBubble message={message} messageStreaming={false} markdownStreaming={false} />)
+    expect(container.querySelector('.kv-sources')).toBeInTheDocument()
+  })
 })

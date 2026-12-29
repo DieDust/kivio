@@ -94,8 +94,8 @@ function collectSources({ citations, items, text, toolCalls }: SourceInput) {
     if (hit) used.add(hit)
   })()
 
-  function addFile(href: string, read: boolean) {
-    const target = localLinkTarget(href)
+  function addFile(href: string, read: boolean, rawPath = false) {
+    const target = localLinkTarget(href, rawPath ? { rawPath: true } : undefined)
     if (!target || target.folder || !target.name) return
     const key = fileKey(target.path)
     const previous = files.get(key)
@@ -133,7 +133,7 @@ function collectSources({ citations, items, text, toolCalls }: SourceInput) {
       } else if (node.type === 'inlineCode') {
         const raw = node.value.trim()
         const file = parseInlineFileReference(raw.startsWith('@') ? raw.slice(1) : raw)
-        if (file) addFile(file.path + (file.line ? '#L' + file.line : ''), false)
+        if (file) addFile(file.path + (file.line ? '#L' + file.line : ''), false, true)
       } else if ('children' in node) node.children.forEach(visit)
     }
     visit(tree)
@@ -152,7 +152,7 @@ function collectSources({ citations, items, text, toolCalls }: SourceInput) {
   }
   for (const call of toolCalls) {
     if (call.sensitive || normalizeToolCallStatus(call.status) !== 'completed' || !fileReads.has(canonicalToolName(call))) continue
-    for (const path of toolCallPathList(call)) addFile(path, true)
+    for (const path of toolCallPathList(call)) addFile(path, true, true)
   }
 
   const indexed = new Map<string, DocumentRow>()

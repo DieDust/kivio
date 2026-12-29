@@ -25,28 +25,36 @@ function currentTranslateX(element: HTMLElement): number {
 // During a reversal the two CSS transitions can finish at different times.
 // Read their painted edges, not the target flex widths. Only the clip changes,
 // so this never reflows the message list or interpolates its layout width.
-function followDrawerEdges(row: HTMLElement, host: HTMLElement) {
+function followDrawerEdges(row: HTMLElement, host: HTMLElement, clipHost = true) {
   const left = row.querySelector<HTMLElement>(':scope > .chat-sidebar-shell')
-  const right = row.querySelector<HTMLElement>(':scope > .chat-dock-shell, :scope > .contents > .chat-dock-shell')
-  if (!left && !right) return
+  const outerRight = row.querySelector<HTMLElement>(':scope > .chat-dock-shell, :scope > .contents > .chat-dock-shell')
+  const innerRight = outerRight ? null : host.querySelector<HTMLElement>('.chat-dock-shell')
   const strip = row.closest('.chat-window-shell')?.querySelector<HTMLElement>('.chat-titlebar-strip:not(.chat-titlebar-strip--settings)')
+  const titlebarDock = !outerRight && !innerRight
+    ? strip?.querySelector<HTMLElement>('.chat-titlebar-panel-bg--dock')
+    : null
+  if (!left && !outerRight && !innerRight && !titlebarDock) return
   strip?.classList.add('is-drawer-shifting')
   let frame = 0
   const update = () => {
     const bounds = host.getBoundingClientRect()
     const start = left ? left.getBoundingClientRect().right - bounds.left : 0
-    const end = right ? bounds.right - right.getBoundingClientRect().left : 0
-    host.style.clipPath = `inset(0 ${end}px 0 ${start}px)`
+    const end = outerRight ? bounds.right - outerRight.getBoundingClientRect().left : 0
+    if (clipHost) host.style.clipPath = `inset(0 ${end}px 0 ${start}px)`
     if (strip) {
       const bar = strip.getBoundingClientRect()
-      strip.style.setProperty('--drawer-clip', `inset(0 ${bar.right - bounds.right + end}px 0 ${bounds.left - bar.left + start}px)`)
+      const stripDock = outerRight ?? innerRight ?? titlebarDock
+      const stripRight = stripDock
+        ? Math.max(0, bar.right - stripDock.getBoundingClientRect().left)
+        : bar.right - bounds.right + end
+      strip.style.setProperty('--drawer-clip', `inset(0 ${stripRight}px 0 ${bounds.left - bar.left + start}px)`)
     }
     frame = requestAnimationFrame(update)
   }
   update()
   return () => {
     cancelAnimationFrame(frame)
-    host.style.removeProperty('clip-path')
+    if (clipHost) host.style.removeProperty('clip-path')
     strip?.classList.remove('is-drawer-shifting')
     strip?.style.removeProperty('--drawer-clip')
   }
@@ -134,6 +142,24 @@ export function usePanelShiftMotion(
       const dx = anchorX(before, anchor) + visualOffset - anchorX(rect, anchor)
       if (Math.abs(dx) < 2 && (anchor !== 'center' || rect.width === before.width)) {
         host.classList.remove('is-panel-shifting')
+        if (
+          anchor === 'center'
+          && !row.querySelector(':scope > .chat-dock-shell, :scope > .contents > .chat-dock-shell')
+          && host.querySelector('.chat-dock-shell')
+        ) {
+          const stop = followDrawerEdges(row, host, false)
+          if (stop) {
+            const timer = window.setTimeout(() => {
+              if (stopClip.current === cleanup) stopClip.current = undefined
+              stop()
+            }, SHIFT_DURATION_MS)
+            const cleanup = () => {
+              window.clearTimeout(timer)
+              stop()
+            }
+            stopClip.current = cleanup
+          }
+        }
         return
       }
       host.classList.add('is-panel-shifting')

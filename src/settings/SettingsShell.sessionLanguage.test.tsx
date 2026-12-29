@@ -132,6 +132,44 @@ describe('SettingsShell session center language slot', () => {
     await user.type(search, '字体')
     act(() => screen.getByRole('button', { name: '基础' }).focus())
     expect(screen.queryByRole('listbox')).toBeNull()
+
+    // Pressing Escape while focus is on a portaled option dismisses cleanly instead of reopening on focus return.
+    await user.clear(search)
+    await user.type(search, '字体')
+    const option = screen.getByRole('option', { name: /界面字体/ })
+    act(() => option.focus())
+    expect(option).toHaveFocus()
+    fireEvent.keyDown(option, { key: 'Escape' })
+    expect(screen.queryByRole('listbox')).toBeNull()
+    expect(search).toHaveValue('')
+  })
+
+  it('keeps tabindex on a focused search-hit row past highlight expiry until blur', async () => {
+    vi.useFakeTimers()
+    try {
+      const { container } = render(
+        <SettingsShell variant="embedded" initialTab="about" onClose={vi.fn()} onSettingsChange={vi.fn()} renderReleaseNotes={() => null} />,
+      )
+      await act(async () => { await Promise.resolve() })
+      const search = screen.getByRole('combobox', { name: '搜索设置' })
+      fireEvent.change(search, { target: { value: '界面字号' } })
+      fireEvent.click(screen.getByRole('option', { name: /界面字号/ }))
+      await act(async () => { await Promise.resolve() })
+      const row = container.querySelector('[data-setting-id="uiSize"]') as HTMLElement
+      expect(row).toHaveAttribute('data-search-hit')
+      expect(row).toHaveAttribute('tabindex', '-1')
+      expect(row).toHaveFocus()
+
+      act(() => { vi.advanceTimersByTime(1900) })
+      expect(row).not.toHaveAttribute('data-search-hit')
+      expect(row).toHaveAttribute('tabindex', '-1')
+      expect(row).toHaveFocus()
+
+      fireEvent.blur(row)
+      expect(row).not.toHaveAttribute('tabindex')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('reveals lazy rows in a standalone window and omits restricted settings', async () => {

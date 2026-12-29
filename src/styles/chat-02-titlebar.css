@@ -36,6 +36,10 @@
   padding-top: 16px;
 }
 
+.chat-window-host--mac-fullscreen .settings-embedded--traffic-safe .settings-search-field.is-expanded {
+  top: 8px;
+}
+
 .chat-traffic {
   display: flex;
   align-items: center;

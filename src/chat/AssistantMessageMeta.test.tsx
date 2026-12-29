@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { AssistantMessageMeta } from './AssistantMessageMeta'
+import { TokenSpeed } from './TokenSpeed'
 
 describe('AssistantMessageMeta', () => {
   it('reveals the time, output-only average, tokens and actions together on hover or focus', () => {
@@ -54,5 +55,14 @@ describe('AssistantMessageMeta', () => {
       />,
     )
     expect(screen.getByRole('button', { name: '换模型回答' })).toBeInTheDocument()
+  })
+
+  it('omits the approximate tilde when TokenSpeed displays <0.1 tokens/sec', () => {
+    const view = render(<TokenSpeed rate={0.04} lang="en" live />)
+    expect(screen.getByText('<0.1 tokens/sec')).toBeVisible()
+    expect(screen.queryByText(/~<0\.1/)).toBeNull()
+    view.rerender(<TokenSpeed rate={0.04} lang="zh" estimated />)
+    expect(screen.getByText('平均 <0.1 tokens/sec')).toBeVisible()
+    expect(screen.queryByText(/~<0\.1/)).toBeNull()
   })
 })

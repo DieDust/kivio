@@ -805,7 +805,7 @@ function EffortSlider({
     gesture.current = next
     showDrag(next)
   }
-  type Landing = Point & { awaiting: (string | null)[]; write?: 'queued' | Promise<void> }
+  type Landing = Point & { awaiting: (string | null)[]; write?: 'queued' | Promise<void>; cancelled?: boolean }
   const [landing, setLanding] = useState<Landing | null>(null)
   const landedValue = landing && steps[landing.index]?.value
 
@@ -856,6 +856,8 @@ function EffortSlider({
   const valueIndex = value == null ? -1 : steps.findIndex((step) => step.value === value)
   const preview = drag ?? landing
   const shownIndex = preview?.index ?? valueIndex
+  const firstEnabledIndex = steps.findIndex((step) => !step.disabled)
+  const tabStopIndex = shownIndex >= 0 && !steps[shownIndex]?.disabled ? shownIndex : firstEnabledIndex
   const shownTitle = preview ? steps[preview.index].label : title
   const mark = shownIndex >= 0 ? stepRatio(shownIndex, count) : 0
   const ratio = preview?.ratio ?? mark
@@ -891,13 +893,13 @@ function EffortSlider({
   const release = (point: Point) => {
     if (steps[point.index].value === (landedValue ?? value)) {
       // A small adjustment within the same level retains its pending write.
-      setLanding({ awaiting: [], ...landing, ...point })
+      setLanding({ awaiting: [], ...landing, ...point, cancelled: false })
       return
     }
     const awaiting = new Set(landing?.awaiting)
     awaiting.add(value)
     if (landedValue) awaiting.add(landedValue)
-    setLanding({ ...point, awaiting: [...awaiting], write: 'queued' })
+    setLanding({ ...point, awaiting: [...awaiting], write: 'queued', cancelled: false })
   }
 
   const cancelDrag = (pointer: number) => {
@@ -905,12 +907,15 @@ function EffortSlider({
     if (!active || pointer !== active.pointer) return
     setDrag(null)
     // Return from the visible thumb, not an earlier pointerup coordinate.
-    if (landing) setLanding({ ...landing, ratio: active.ratio })
-    else if (valueIndex >= 0) setLanding({ index: valueIndex, ratio: active.ratio, awaiting: [] })
+    if (landing) setLanding({ ...landing, ratio: active.ratio, cancelled: true })
+    else if (valueIndex >= 0) setLanding({ index: valueIndex, ratio: active.ratio, awaiting: [], cancelled: true })
   }
 
   const moveBy = (delta: number) => {
-    let index = shownIndex < 0 ? (delta > 0 ? -1 : count) : shownIndex
+    const focusedIndex = dotRefs.current.findIndex((node) => node === document.activeElement)
+    let index = shownIndex >= 0 && !steps[shownIndex]?.disabled
+      ? shownIndex
+      : (focusedIndex >= 0 ? focusedIndex : (delta > 0 ? -1 : count))
     do { index += delta } while (index >= 0 && index < count && steps[index].disabled)
     if (index < 0 || index >= count) return
     release({ index, ratio: stepRatio(index, count) })
@@ -1005,7 +1010,7 @@ function EffortSlider({
           }}
         >
           <EffortTrack ratio={ratio} mark={mark} held={drag != null} automatic={shownIndex < 0}
-            steps={steps} knobRef={knobRef} />
+            cancelled={Boolean(landing?.cancelled)} steps={steps} knobRef={knobRef} />
           {steps.map((step, index) => (
             <button
               key={step.value}
@@ -1016,7 +1021,7 @@ function EffortSlider({
               aria-label={step.label}
               title={step.title ?? step.label}
               disabled={disabled || step.disabled}
-              tabIndex={index === (shownIndex >= 0 ? shownIndex : 0) ? 0 : -1}
+              tabIndex={!disabled && index === tabStopIndex ? 0 : -1}
               // 指针操作由轨道统一处理（连续预览、松手提交）；这里只接键盘触发的 click。
               onClick={(event) => {
                 if (event.detail !== 0 || drag) return

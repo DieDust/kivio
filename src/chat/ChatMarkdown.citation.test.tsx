@@ -148,4 +148,22 @@ describe('ChatMarkdown citation popover', () => {
     expect(kbPopover).toHaveTextContent('architecture.md')
     expect(kbPopover).toHaveTextContent('Code Mode sandbox rules.')
   })
+
+  it('keeps a pinned preview open when clicking or selecting text inside the card, and dismisses on outside mousedown', () => {
+    const hit = { n: 1, docName: 'Plan', score: 1, text: 'Selectable excerpt text.' }
+    render(<ChatMarkdown content="See [1]." citations={new Map([[1, hit]])} />)
+    const chip = screen.getByRole('button', { name: '来源 1' })
+    chip.focus()
+    fireEvent.click(chip)
+    const card = screen.getByRole('dialog', { name: '来源 1' })
+    expect(card).toHaveAttribute('tabindex', '-1')
+
+    const excerpt = card.querySelector('.kv-preview-excerpt')!
+    fireEvent.mouseDown(excerpt)
+    fireEvent.blur(chip, { relatedTarget: null })
+    expect(screen.getByRole('dialog', { name: '来源 1' })).toBeVisible()
+
+    fireEvent.mouseDown(document.body)
+    expect(screen.queryByRole('dialog', { name: '来源 1' })).toBeNull()
+  })
 })

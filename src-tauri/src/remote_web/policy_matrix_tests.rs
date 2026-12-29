@@ -350,12 +350,12 @@ fn command_policy_manifest_covers_all_tauri_commands_without_drift_or_duplicates
         missing_in_policy.len()
     );
 
-    // 4. Explicit 12 Remote-Web-only RPC commands must all exist in COMMAND_POLICIES and not collide with generate_handler!
+    // 4. Explicit 13 Remote-Web-only RPC commands must all exist in COMMAND_POLICIES and not collide with generate_handler!
     let remote_only_set: BTreeSet<&str> = REMOTE_WEB_ONLY_RPC_COMMANDS.iter().copied().collect();
     assert_eq!(
         remote_only_set.len(),
-        12,
-        "expected 12 unique Remote-Web-only RPC commands"
+        13,
+        "expected 13 unique Remote-Web-only RPC commands"
     );
     for cmd in &remote_only_set {
         assert!(

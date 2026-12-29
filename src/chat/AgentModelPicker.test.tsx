@@ -1679,4 +1679,32 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
     expect(within(panel()).getByRole('radio', { name: 'Kivio Agent' })).toHaveAttribute('aria-checked', 'false')
     expect(within(panel()).getByRole('radio', { name: 'Kivio Chat' })).toHaveAttribute('aria-checked', 'false')
   })
+
+  it('keeps the effort slider keyboard reachable when a stale Off level is unsupported', async () => {
+    thinkingCapabilitiesForModel.mockResolvedValue({ levels: ['low', 'high'], offMode: 'unsupported' })
+    renderPicker({ thinkingLevel: 'off' })
+    await waitFor(() => expect(thinkingCapabilitiesForModel).toHaveBeenCalled())
+    openPicker()
+    const dots = within(panel()).getAllByRole('menuitemradio')
+    expect(dots[0]).toBeDisabled()
+    expect(dots[0]).toHaveAttribute('tabindex', '-1')
+    expect(dots[1]).not.toBeDisabled()
+    expect(dots[1]).toHaveAttribute('tabindex', '0')
+  })
+
+  it('does not trigger a max-level splash burst when dragging away from max is cancelled', async () => {
+    thinkingCapabilitiesForModel.mockResolvedValue({ levels: ['low', 'high'], offMode: 'unsupported' })
+    renderPicker({ thinkingLevel: 'high' })
+    await waitFor(() => expect(trigger()).toHaveTextContent('High'))
+    openPicker()
+    const track = within(panel()).getByRole('group', { name: '思考强度' })
+    vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 0, 200, 30))
+    const splashRingBefore = track.querySelector('svg circle[stroke-width]')
+    expect(splashRingBefore).toBeNull()
+
+    fireEvent.pointerDown(track, { clientX: 280, pointerId: 1, button: 0 })
+    fireEvent.pointerMove(track, { clientX: 120, pointerId: 1 })
+    fireEvent.pointerCancel(track, { pointerId: 1 })
+    expect(track.querySelector('svg circle[stroke-width]')).toBeNull()
+  })
 })

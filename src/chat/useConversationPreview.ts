@@ -30,7 +30,7 @@ export function useConversationPreview(disabled = false) {
     dismissPreview = close
     window.clearTimeout(timer.current)
     timer.current = window.setTimeout(() => {
-      if (node.isConnected && !node.closest('[aria-hidden="true"]')) setAnchor(node)
+      if (node.isConnected && !node.closest('[aria-hidden="true"], [inert]')) setAnchor(node)
     }, delay)
   }
   const trigger = {

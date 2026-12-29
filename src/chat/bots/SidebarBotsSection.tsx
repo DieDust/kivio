@@ -549,6 +549,7 @@ export const SidebarBotsSection = memo(function SidebarBotsSection({
   const snapshot = useBotsSnapshot()
   const { bots, groupRooms = [] } = snapshot
   const hostId = directory?.owner ?? ''
+  const activeDevice = directory?.catalog.find((host) => host.environmentId === directory.owner)
   const [sectionCollapsed, setSectionCollapsed] = useState(getRememberedBotsCollapsed)
   const [expandedBotIds, setExpandedBotIds] = useSidebarDisclosure('botTopics')
   const [showAllTopicBotIds, setShowAllTopicBotIds] = useSidebarDisclosure('allBotTopics')
@@ -1346,7 +1347,11 @@ export const SidebarBotsSection = memo(function SidebarBotsSection({
                     </div>
 
                     {group.threads.length > 0 && (
-                      <div className={`kv-bot-collapse ${expandedThreads ? 'is-open' : ''}`}>
+                      <div
+                        className={`kv-bot-collapse ${expandedThreads ? 'is-open' : ''}`}
+                        aria-hidden={!expandedThreads || undefined}
+                        {...(expandedThreads ? {} : { inert: '' })}
+                      >
                         <div className="kv-bot-collapse-clip">
                           <div className="kv-bot-collapse-body ml-[21px] mt-0.5 space-y-0.5 border-l border-[color-mix(in_srgb,var(--text)_10%,transparent)] pl-1.5">
                             {group.threads.map((t) => {
@@ -1717,10 +1722,15 @@ export const SidebarBotsSection = memo(function SidebarBotsSection({
                     </div>
 
                     {topicCount > 0 && (
-                      <div className={`kv-bot-collapse ${expandedTopics ? 'is-open' : ''}`}>
+                      <div
+                        className={`kv-bot-collapse ${expandedTopics ? 'is-open' : ''}`}
+                        aria-hidden={!expandedTopics || undefined}
+                        {...(expandedTopics ? {} : { inert: '' })}
+                      >
                         <div className="kv-bot-collapse-clip">
                           <div className="kv-bot-collapse-body ml-[21px] mt-0.5 border-l border-[color-mix(in_srgb,var(--text)_10%,transparent)] pl-1.5">
                             {editable ? <ConversationList
+                              activeDevice={activeDevice}
                               conversations={previewTopics}
                               reorder={topicReorderFor(bot.id)}
                               currentConversationId={currentConversationId}

@@ -44,12 +44,17 @@
   background: var(--theme-surface);
 }
 
+.settings-embedded--traffic-safe .settings-search-field.is-expanded {
+  top: 49px;
+}
+
 [data-setting-id][data-search-hit] {
   outline: none;
 }
 
 /* A temporary text mark. Keep dividers, controls and the card's outer corners clear. */
-[data-search-hit] > :is(.kv-row-text, .backup-copy) > .kv-row-label,
+[data-search-hit] > :is(.kv-row-text, .backup-copy) > .kv-row-label:not(:has(> .kv-row-label-split)),
+[data-search-hit] > :is(.kv-row-text, .backup-copy) > .kv-row-label > .kv-row-label-split > span:first-child,
 .kv-group-head[data-search-hit] > .kv-group-head-text > .kv-group-title,
 .theme-section-heading[data-search-hit] > div > h3,
 .backup-section-title[data-search-hit] {
@@ -64,7 +69,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-search-hit] > :is(.kv-row-text, .backup-copy) > .kv-row-label,
+  [data-search-hit] > :is(.kv-row-text, .backup-copy) > .kv-row-label:not(:has(> .kv-row-label-split)),
+  [data-search-hit] > :is(.kv-row-text, .backup-copy) > .kv-row-label > .kv-row-label-split > span:first-child,
   .kv-group-head[data-search-hit] > .kv-group-head-text > .kv-group-title,
   .theme-section-heading[data-search-hit] > div > h3,
   .backup-section-title[data-search-hit] { animation: none; }

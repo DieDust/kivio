@@ -298,4 +298,11 @@ describe('ChatMarkdown 链接图标', () => {
     expect(linkOf('[跳转](#intro)').querySelector('svg')).toBeNull()
     expect(linkOf('[联系](mailto:a@b.com)').querySelector('svg')).toBeNull()
   })
+
+  it('网页链接内的反引号文件名渲染为普通行内代码，不嵌套本地文件按钮', () => {
+    const link = linkOf('[`package.json`](https://example.com/package.json)')
+    expect(link.getAttribute('href')).toBe('https://example.com/package.json')
+    expect(link.querySelector('button')).toBeNull()
+    expect(link.querySelector('code')).toHaveTextContent('package.json')
+  })
 })
