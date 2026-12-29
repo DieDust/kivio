@@ -134,20 +134,20 @@ export function ThemeTab({ settings, lang, draft, onDraftChange, onCommit }: {
 
   return (
     <div className="theme-page" aria-label={zh ? '主题管理' : 'Theme manager'} aria-busy={Boolean(busy)}>
-      {!draft && <SettingsGroup title={zh ? '外观' : 'Appearance'}>
-        <SettingRow label={zh ? '明暗模式' : 'Mode'}>
+      {!draft && <SettingsGroup searchId="appearance" title={zh ? '外观' : 'Appearance'}>
+        <SettingRow searchId="mode" label={zh ? '明暗模式' : 'Mode'}>
           <Select value={settings.theme} disabled={Boolean(busy)} className="kv-ctl" ariaLabel={zh ? '明暗模式' : 'Appearance mode'}
             options={[{ value: 'system', label: zh ? '跟随系统' : 'System' }, { value: 'light', label: zh ? '浅色' : 'Light' }, { value: 'dark', label: zh ? '深色' : 'Dark' }]}
             onChange={value => void run('settings', () => onCommit(current => ({ ...current, theme: value as Settings['theme'] })))} />
         </SettingRow>
-        <SettingRow label={zh ? '半透明侧边栏' : 'Translucent sidebar'} description={zh ? '侧边栏透出桌面背景。' : 'Lets the desktop show through the sidebar.'}>
+        <SettingRow searchId="translucent" label={zh ? '半透明侧边栏' : 'Translucent sidebar'} description={zh ? '侧边栏透出桌面背景。' : 'Lets the desktop show through the sidebar.'}>
           <Toggle checked={settings.translucentSidebar} disabled={Boolean(busy)} ariaLabel={zh ? '半透明侧边栏' : 'Translucent sidebar'}
             onChange={value => void run('settings', () => onCommit(current => ({ ...current, translucentSidebar: value })))} />
         </SettingRow>
       </SettingsGroup>}
 
       {!draft && <section className="theme-library" aria-labelledby={`${inputId}-library`}>
-        <div className="theme-section-heading">
+        <div className="theme-section-heading" data-setting-id="themeLibrary">
           <div><h3 id={`${inputId}-library`}>{zh ? '主题库' : 'Theme library'}</h3><p>{zh ? '选择查看预览，再应用到界面。' : 'Select to preview, then apply to your interface.'}</p></div>
           <Button size="sm" disabled={Boolean(busy)} onClick={() => { setJsonMode('import'); setJson(''); setError(''); setNotice('') }}><Upload size={13} aria-hidden />{zh ? '导入 JSON' : 'Import JSON'}</Button>
         </div>

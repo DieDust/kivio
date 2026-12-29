@@ -1,10 +1,11 @@
 import { memo, useMemo, useState } from 'react'
-import { useT } from '../components/i18n'
-import { Check, Copy, Gauge, NotebookPen, RotateCcw } from 'lucide-react'
+import { useLang, useT } from '../components/i18n'
+import { Check, Copy, NotebookPen, RotateCcw } from 'lucide-react'
 import { IconButton } from '../components/Button'
 import { copyToClipboard } from '../utils/clipboard'
 import { estimateTokens, formatTokensK } from '../utils/tokens'
 import type { ForkConversationOptions } from './api'
+import { TokenSpeed } from './TokenSpeed'
 import { ForkMessageButton } from './ForkMessageButton'
 import { formatAssistantMessageTime } from './messageFormat'
 import { ReplyWithModelButton } from './ReplyWithModelButton'
@@ -17,7 +18,8 @@ interface AssistantMessageMetaProps {
   content: string
   reasoning?: string
   timestamp: number
-  tokensPerSec?: number
+  durationMs?: number
+  estimatedDuration?: boolean
   runEntry?: string | null
   streamOutcome?: string | null
   usage?: MessageUsage | null
@@ -51,7 +53,8 @@ export const AssistantMessageMeta = memo(function AssistantMessageMeta({
   content,
   reasoning,
   timestamp,
-  tokensPerSec,
+  durationMs,
+  estimatedDuration,
   runEntry,
   streamOutcome,
   usage,
@@ -62,19 +65,21 @@ export const AssistantMessageMeta = memo(function AssistantMessageMeta({
   onSaveToNote,
 }: AssistantMessageMetaProps) {
   const t = useT()
+  const lang = useLang()
   const [copied, setCopied] = useState(false)
   const [saved, setSaved] = useState(false)
   // 优先显示 provider 报告的真实用量；provider 不报时回落到 chars 估算（带 ~ 前缀）。
-  const tokenLabel = useMemo(() => {
+  const { tokenLabel, output, estimated } = useMemo(() => {
     const realUsage = realUsageTokens(usage)
-    if (realUsage) return realUsage.label
-    const estimated = estimateTokens(content) + (reasoning ? estimateTokens(reasoning) : 0)
-    return `~${formatTokensK(estimated)} tokens`
+    const reported = usage?.output_tokens ?? usage?.outputTokens
+    const tokens = reported ?? (estimateTokens(content) + (reasoning ? estimateTokens(reasoning) : 0))
+    return {
+      tokenLabel: realUsage?.label ?? `~${formatTokensK(tokens)} tokens`,
+      output: tokens,
+      estimated: reported == null,
+    }
   }, [content, reasoning, usage])
-  const speed =
-    tokensPerSec != null && Number.isFinite(tokensPerSec)
-      ? Math.max(1, Math.round(tokensPerSec))
-      : null
+  const speed = durationMs && durationMs > 0 ? output * 1000 / durationMs : 0
 
   const handleCopy = async () => {
     const ok = await copyToClipboard(content)
@@ -101,7 +106,7 @@ export const AssistantMessageMeta = memo(function AssistantMessageMeta({
 
   return (
     // 悬停显隐由祖先 MessageBubble 维护的 `data-msg-hovered` DOM 属性 + CSS
-    // （index.css 的 `[data-msg-hovered] .msg-hover-reveal`）驱动，不走 React state
+    // （chat-01-main.css 的 `[data-msg-hovered] .msg-hover-reveal`）驱动，不走 React state
     // ——滚动时消息从光标下滑过会连环触发 enter/leave，走 state 会整棵气泡重渲。
     // focus-within 兜住键盘导航（Tab 到按钮时行必须可见）。字号 11px、按钮 xs。
     // [will-change:opacity] 把本行提升为独立合成层：WKWebView 对非合成层的 opacity
@@ -149,12 +154,7 @@ export const AssistantMessageMeta = memo(function AssistantMessageMeta({
         <SendToGroupButton conversationId={conversationId} content={content} /></>}
       </div>
 
-      {speed != null && (
-        <span className="inline-flex items-center gap-1">
-          <Gauge size={12} strokeWidth={2} />
-          <span>{speed} tokens/sec</span>
-        </span>
-      )}
+      <TokenSpeed rate={speed} lang={lang} estimated={estimated || estimatedDuration} />
 
       <span className="text-neutral-400 dark:text-neutral-500">{tokenLabel}</span>
     </div>

@@ -181,6 +181,7 @@ export function CacheStorageSection({
       }
     >
       <SettingRow
+        searchId="cache"
         label={zh ? '可重建缓存占用' : 'Rebuildable cache usage'}
         description={summaryDesc}
       >
@@ -209,12 +210,13 @@ export function CacheStorageSection({
 
       {hostCachesAvailable ? (
         <SettingRow
+          searchId="disk"
           stack
           label={
-            <div className="flex items-center justify-between gap-3">
+            <span className="kv-row-label-split flex items-center justify-between gap-3">
               <span>{zh ? '宿主机磁盘缓存' : 'Host disk cache'}</span>
               <span className="kv-tag tabular-nums">{formatCacheBytes(hostBytes)}</span>
-            </div>
+            </span>
           }
           description={
             zh
@@ -241,6 +243,7 @@ export function CacheStorageSection({
         </SettingRow>
       ) : (
         <SettingRow
+          searchId="disk"
           label={zh ? '宿主机磁盘缓存' : 'Host disk cache'}
           description={
             zh
@@ -253,12 +256,13 @@ export function CacheStorageSection({
       )}
 
       <SettingRow
+        searchId="browserCache"
         stack
         label={
-          <div className="flex items-center justify-between gap-3">
+          <span className="kv-row-label-split flex items-center justify-between gap-3">
             <span>{zh ? '浏览器本地缓存 (IndexedDB)' : 'Local browser cache (IndexedDB)'}</span>
             <span className="kv-tag tabular-nums">{formatCacheBytes(clientBytes)}</span>
-          </div>
+          </span>
         }
         description={
           nonEmptyClientStores.length === 0

@@ -201,6 +201,8 @@
    亮色只差 1.6% 且冷暖相反，暗色 #262626 vs #262629 几乎同色 —— 气泡直接读不出来。
    跟卡片-外壳那 ~2% 的「同一张纸」原则不同：气泡是小面积前景块，要的是能一眼框出边界。 */
 .chat-user-bubble {
+  padding: 8px 14px;
+  border-radius: 20px;
   background: var(--theme-surface-hover);
 }
 
@@ -296,6 +298,289 @@
   line-height: inherit;
 }
 
+/* Like a footnote, the number rises above the baseline without increasing line height. */
+sup.kv-citation-marker {
+  position: relative;
+  top: -0.56em;
+  display: inline-block;
+  line-height: 0;
+  font-size: 0.68em;
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+
+.kv-citation-chip {
+  position: relative;
+  min-width: 1.25em;
+  padding: 0.12em 0.18em;
+  border-radius: var(--radius-sm);
+  color: var(--accent);
+  font-size: inherit;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1;
+  transition: color var(--kv-dur-fast) var(--kv-ease-out), background-color var(--kv-dur-fast) var(--kv-ease-out);
+}
+
+/* Keep a forgiving vertical hit area without moving punctuation or the next marker. */
+.kv-citation-chip::before {
+  content: '';
+  position: absolute;
+  inset: -0.32em 0;
+}
+
+.kv-citation-chip:is(:hover, [aria-expanded="true"], :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+@media (pointer: coarse) {
+  .kv-citation-chip {
+    min-width: 24px;
+  }
+  .kv-citation-chip::before {
+    inset: -6px 0;
+  }
+}
+
+.kv-citation-preview {
+  width: max-content;
+  min-width: min(216px, 100vw - 16px);
+  max-width: min(344px, 100vw - 16px);
+  max-height: min(320px, 100vh - 16px);
+  padding: 12px 14px;
+  color: var(--text);
+  background: var(--surface-elevated);
+  border: 1px solid var(--theme-surface-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--elevation-md);
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .kv-citation-preview { animation: kv-preview-in 120ms var(--kv-ease-out); }
+}
+
+@keyframes kv-preview-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.kv-preview-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: start;
+}
+
+.kv-preview-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  color: var(--text-muted);
+}
+
+.kv-preview-title {
+  display: block;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.4;
+}
+
+button.kv-preview-heading .kv-preview-title { color: var(--accent); }
+button.kv-preview-heading > svg { color: var(--text-muted); }
+button.kv-preview-heading:is(:hover, :focus-visible) .kv-preview-title {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.kv-preview-meta {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.kv-preview-excerpt,
+.kv-preview-path {
+  display: block;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid color-mix(in srgb, var(--text) 9%, transparent);
+  color: color-mix(in srgb, var(--text) 80%, var(--text-muted));
+  user-select: text;
+}
+
+.kv-preview-path {
+  color: var(--text-muted);
+  text-align: left;
+}
+
+.kv-preview-excerpt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+
+.kv-citation-preview[data-citation-pinned] .kv-preview-excerpt {
+  display: block;
+  white-space: pre-wrap;
+}
+
+.kv-citation-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 4px 0 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  transition: color var(--kv-dur-fast) var(--kv-ease-out);
+}
+
+.kv-citation-toggle:hover,
+.kv-citation-toggle[aria-expanded="true"] {
+  color: var(--text);
+}
+
+.kv-source-stack {
+  display: flex;
+  align-items: center;
+  margin-inline-end: 2px;
+}
+
+.kv-source-mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: var(--theme-surface);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 9%, transparent);
+  font: 600 11px/1 var(--font-sans);
+}
+
+.kv-source-mark[data-kind="web"]:not(:has(svg)) {
+  color: color-mix(in srgb, var(--text) 70%, var(--accent));
+  background: color-mix(in srgb, var(--accent) 6%, var(--theme-surface));
+}
+
+.kv-source-mark[data-kind="file"] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 9%, var(--theme-surface));
+}
+
+.kv-source-mark[data-kind="library"] {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 10%, var(--theme-surface));
+}
+
+.kv-source-stack .kv-source-mark {
+  width: 22px;
+  height: 22px;
+  outline: 1.5px solid var(--theme-surface);
+  font-size: 12px;
+}
+
+.kv-source-stack .kv-source-mark + .kv-source-mark {
+  margin-inline-start: -5px;
+}
+
+.kv-sources-chevron {
+  transition: transform var(--kv-dur-normal) var(--kv-ease-standard);
+}
+
+.kv-citation-toggle[aria-expanded="true"] .kv-sources-chevron {
+  transform: rotate(180deg);
+}
+
+.kv-sources-list {
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  transition: opacity var(--kv-dur-fast) var(--kv-ease-out);
+}
+
+.kv-sources [aria-hidden="true"][data-chat-disclosure-body] .kv-sources-list { opacity: 0; }
+
+.kv-citation-row {
+  display: grid;
+  grid-template-columns: 2.6ch 19px minmax(0, 1fr) fit-content(28%) 14px;
+  grid-template-areas: "number icon title detail action";
+  align-items: center;
+  column-gap: 9px;
+  width: 100%;
+  min-height: 34px;
+  padding: 4px 8px 4px 1px;
+  border-radius: var(--kv-sidebar-radius, 8px);
+  text-align: start;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 18px;
+  transition: background-color var(--kv-dur-fast) var(--kv-ease-out);
+}
+
+.kv-source-number {
+  grid-area: number;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.kv-citation-row .kv-source-mark { grid-area: icon; }
+.kv-source-detail { grid-area: detail; }
+.kv-source-title {
+  grid-area: title;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+button.kv-citation-row .kv-source-title { color: var(--accent); }
+.kv-source-open {
+  grid-area: action;
+  color: var(--accent);
+  opacity: 0;
+  transition: opacity var(--kv-dur-fast) var(--kv-ease-out);
+}
+
+.kv-citation-row:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+
+button.kv-citation-row:is(:hover, :focus-visible) .kv-source-title {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.kv-citation-row:is(:hover, :focus-visible) .kv-source-open { opacity: 1; }
+@media (pointer: coarse) {
+  .kv-citation-row { min-height: 42px; }
+  .kv-source-open { opacity: 1; }
+}
+
+.kv-citation-row:focus-visible,
+.kv-citation-toggle:focus-visible {
+  outline: 2px solid var(--kv-focus-ring);
+  outline-offset: -2px;
+}
+
 /* Markdown 纯图片段落拆掉 <p> 盒，磁贴在正文流里并排换行。 */
 .chat-markdown p:has(> [data-chat-md-image]):not(:has(> :not([data-chat-md-image]):not(br))) {
   display: contents;
@@ -321,42 +606,69 @@
 /* ===== 左右侧面板开合 =====
    布局只切换一次，绝不逐帧改宽：transition margin / width 会让 flex 主区每帧变宽，
    长聊天里的 Markdown / 代码块连续重排，开合把聊天区一起拖卡（拖拽调宽另走 rAF 直写变量）。
-   - 展开：面板立即占位，自身淡入并轻移到位。
-   - 收起：主区立即铺满；面板改为绝对定位浮在上层淡出，播完再隐藏。
+   - 展开时立即占位，收起时浮在主区上方。左右抽屉按实际宽度滑到窗口边缘后再隐藏。
    - 主区不跟着改宽动画，而是由 usePanelShiftMotion 把内容从旧中心平移到新中心（只动 transform）。
    面板始终压在主区之上，主区平移时从面板下方滑过。 */
 .chat-sidebar-shell,
 .chat-dock-shell {
   position: relative;
   z-index: 2;
+}
+
+/* 标题栏的色块和分隔线与下方抽屉共用一条轨迹，包括中途反向。 */
+.chat-sidebar-shell,
+.chat-titlebar-panel-bg--sidebar {
+  --panel-exit: -100%;
+  width: var(--chat-sidebar-width, 240px);
+  border-right: 1px solid var(--theme-surface-border);
+}
+
+.chat-dock-shell,
+.chat-titlebar-panel-bg--dock {
+  --panel-exit: 100%;
+  width: var(--chat-dock-width, 360px);
+  border-left: 1px solid var(--theme-surface-border);
+}
+
+.chat-sidebar-shell,
+.chat-dock-shell,
+.chat-titlebar-panel-bg {
+  margin: 0;
   transition:
-    opacity var(--kv-dur-normal) var(--kv-ease-out),
-    transform var(--kv-dur-normal) var(--kv-ease-standard),
-    visibility 0s linear 0s;
+    transform var(--kv-dur-slow) var(--kv-ease-standard),
+    visibility 0s linear var(--panel-hide-delay, 0s),
+    background-color var(--chat-panel-color-duration, 0s) var(--kv-ease-out),
+    border-color var(--chat-panel-color-duration, 0s) var(--kv-ease-out);
 }
 
 .chat-sidebar-shell.is-collapsed,
-.chat-dock-shell.is-collapsed {
+.chat-dock-shell.is-collapsed,
+.chat-titlebar-panel-bg:not(.is-visible) {
+  --panel-hide-delay: var(--kv-dur-slow);
   position: absolute;
   top: 0;
   bottom: 0;
-  opacity: 0;
+  transform: translateX(var(--panel-exit));
   visibility: hidden;
   pointer-events: none;
-  transition:
-    opacity var(--kv-dur-normal) var(--kv-ease-in),
-    transform var(--kv-dur-normal) var(--kv-ease-in),
-    visibility 0s linear var(--kv-dur-normal);
 }
 
-.chat-sidebar-shell {
-  width: var(--chat-sidebar-width, 240px);
-  border-right: 1px solid var(--theme-surface-border);
-  margin: 0;
-}
-
-.chat-sidebar-shell.is-collapsed {
+.chat-sidebar-shell.is-collapsed,
+.chat-titlebar-panel-bg--sidebar {
   left: 0;
+}
+
+.chat-dock-shell.is-collapsed,
+.chat-titlebar-panel-bg--dock {
+  right: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-sidebar-shell.is-collapsed,
+  .chat-dock-shell.is-collapsed,
+  .chat-titlebar-panel-bg:not(.is-visible) {
+    --panel-hide-delay: 0s;
+  }
 }
 
 /* 右缘拖拽手柄：6px 命中区，hover / 拖动时才露出细线，避免常驻一条分割线。 */
@@ -407,21 +719,35 @@
   transition: none;
 }
 
-.chat-dock-shell {
-  /* 宽度由内联 CSS 变量 --chat-dock-width 驱动（拖拽时 rAF 直写，不经 React）。 */
-  width: var(--chat-dock-width, 360px);
-  border-left: 1px solid var(--theme-surface-border);
-  margin: 0;
+/* 工作区菜单挂在 portal 内，沿自己的右边缘开合，避免滑到相邻 Dock 上。 */
+.chat-workspace-drawer {
+  clip-path: inset(-48px);
+  transition:
+    transform var(--kv-dur-slow) var(--kv-ease-standard),
+    clip-path var(--kv-dur-slow) var(--kv-ease-standard);
 }
 
-.chat-dock-shell.is-collapsed {
-  right: 0;
-  transform: translateX(12px);
+@starting-style {
+  .chat-workspace-drawer {
+    transform: translateX(100%);
+    clip-path: inset(0 100% 0 0);
+  }
 }
 
-/* 主区平移期间裁掉越出自身的内容，不从半透明面板（原生材质）下面透出来。 */
-.chat-panel-shift-host.is-panel-shifting {
-  overflow: clip;
+.chat-workspace-drawer.is-closing {
+  transform: translateX(100%);
+  clip-path: inset(0 100% 0 0);
+  transition-duration: var(--kv-dur-fast);
+  transition-timing-function: var(--kv-ease-in);
+  pointer-events: none;
+}
+
+/* 抽屉的可见边缘和主区最终布局边缘不同。阅读面补到移动边缘，文字随同裁切，
+   避免展开时预先截字、收起时文字穿透 Mica。 */
+.chat-themed-surface.is-panel-shifting {
+  overflow: visible;
+  clip-path: inset(0);
+  box-shadow: 0 0 0 100vw var(--theme-surface);
 }
 
 .chat-dock-launcher {
@@ -1760,18 +2086,30 @@ button.chat-composer-status-item:hover {
 /* 侧栏会话行：标题保持常规字重 + 次级文字色；悬停是很淡的洗色，选中更深一档并提到主文字色，不加粗标题。 */
 .kv-conv-row {
   --kv-row-bg: var(--theme-surface-soft);
+  isolation: isolate;
+  border-radius: var(--kv-sidebar-radius);
   color: color-mix(in srgb, var(--text) 72%, var(--text-muted));
-  transition: background-color var(--kv-dur-fast) var(--kv-ease-out),
-    color var(--kv-dur-fast) var(--kv-ease-out);
+  transition: color var(--kv-dur-fast) var(--kv-ease-out);
+}
+/* 只内收底色，保留原行高、点击范围和拖放位置。 */
+.kv-conv-row::before {
+  content: '';
+  position: absolute;
+  inset: 1px 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background-color: var(--kv-conv-highlight, transparent);
+  transition: background-color var(--kv-dur-fast) var(--kv-ease-out);
 }
 .kv-conv-row:hover {
-  --kv-row-bg: color-mix(in srgb, var(--text) 4%, var(--theme-surface-soft));
-  background-color: color-mix(in srgb, var(--text) 4%, transparent);
+  --kv-row-bg: var(--theme-surface-hover);
+  --kv-conv-highlight: var(--theme-surface-hover);
   color: var(--text);
 }
 .kv-conv-row.is-active {
-  --kv-row-bg: color-mix(in srgb, var(--text) 8%, var(--theme-surface-soft));
-  background-color: color-mix(in srgb, var(--text) 8%, transparent);
+  --kv-row-bg: var(--theme-surface-active);
+  --kv-conv-highlight: var(--theme-surface-active);
   color: var(--text);
 }
 
@@ -2139,6 +2477,8 @@ button.chat-composer-status-item:hover {
 }
 
 .kv-sidebar-group-row {
+  border-radius: var(--kv-sidebar-radius);
+  transition: background-color var(--kv-dur-fast) var(--kv-ease-out);
   --kv-row-bg: var(--theme-surface-soft);
 }
 .kv-sidebar-group-row:hover {
@@ -2851,7 +3191,20 @@ html[data-focus-source="keyboard"] .kv-context-trigger:focus-visible {
   animation: chat-motion-view-in var(--kv-dur-normal) var(--kv-ease-standard) backwards;
 }
 
-/* 从设置页切回会话或中心页：直接瞬切，不重播入场动画。 */
+/* 设置与主画面共用路由外壳，返回时不再叠加子页面的入场。 */
+.chat-panel-shift-host.is-settings-route > :not([hidden]),
+.chat-route-from-settings {
+  animation: chat-route-slide var(--kv-dur-normal) var(--kv-ease-standard) backwards;
+}
+
+.chat-route-from-settings {
+  --chat-route-offset: -16px;
+}
+
+@keyframes chat-route-slide {
+  from { opacity: 0.6; transform: translateX(var(--chat-route-offset, 16px)); }
+  to { opacity: 1; transform: none; }
+}
 .chat-route-from-settings > .chat-motion-pane-in,
 .chat-route-from-settings > .chat-motion-view-in {
   animation: none;

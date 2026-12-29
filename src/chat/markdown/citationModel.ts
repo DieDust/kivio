@@ -100,7 +100,7 @@ export function citationKey(marker: string): CitationKey {
 }
 
 /** 把一个文本节点里的 `[n]`（且 n 是有效引用）切成 text / link 混排。 */
-export function splitCitations(value: string, validNs: Set<number>): MdNode[] {
+export function splitCitations(value: string, validNs: Set<number>, onHit?: (key: CitationKey) => void): MdNode[] {
   const out: MdNode[] = []
   let last = 0
   const re = /\[(\d{1,3}|kb:[a-f0-9]{32}-[1-9]\d?)\]/g
@@ -108,6 +108,7 @@ export function splitCitations(value: string, validNs: Set<number>): MdNode[] {
   while ((m = re.exec(value))) {
     const key = citationKey(m[1])
     if (typeof key === 'number' && !validNs.has(key)) continue
+    onHit?.(key)
     if (m.index > last) out.push({ type: 'text', value: value.slice(last, m.index) })
     out.push({ type: 'link', url: `#kb-cite-${key}`, children: [{ type: 'text', value: m[0] }] })
     last = m.index + m[0].length
@@ -118,13 +119,13 @@ export function splitCitations(value: string, validNs: Set<number>): MdNode[] {
 
 /** remark 插件：遍历树，把 text 节点里的有效 `[n]` 换成 `#kb-cite-n` 链接。
  *  跳过 link/code，避免嵌套链接或污染代码。 */
-export function remarkCitations(validNs: Set<number>) {
+export function remarkCitations(validNs: Set<number>, onHit?: (key: CitationKey) => void) {
   const walk = (node: MdNode) => {
     if (!node.children || node.type === 'link' || node.type === 'linkReference') return
     const next: MdNode[] = []
     for (const child of node.children) {
       if (child.type === 'text' && child.value?.includes('[')) {
-        next.push(...splitCitations(child.value, validNs))
+        next.push(...splitCitations(child.value, validNs, onHit))
       } else {
         walk(child)
         next.push(child)

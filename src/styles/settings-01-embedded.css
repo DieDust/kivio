@@ -4,6 +4,81 @@
 .kv-window .kv-body {
   container-type: inline-size;
   container-name: settings-shell;
+  position: relative;
+}
+
+.settings-search {
+  flex: none;
+  margin: 0 0 10px;
+}
+.settings-search-trigger {
+  display: none;
+}
+
+@container settings-shell (max-width: 820px) {
+  .settings-embedded-nav .settings-search-trigger {
+    display: flex;
+    justify-content: center;
+  }
+  .settings-embedded-nav .settings-search-field:not(.is-expanded) {
+    display: none;
+  }
+}
+
+@container settings-shell (max-width: 480px) {
+  .kv-sidebar .settings-search-trigger {
+    display: flex;
+    justify-content: center;
+  }
+  .kv-sidebar .settings-search-field:not(.is-expanded) {
+    display: none;
+  }
+}
+
+.settings-search-field.is-expanded {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 10;
+  width: min(304px, 100% - 16px);
+  background: var(--theme-surface);
+}
+
+.settings-embedded--traffic-safe .settings-search-field.is-expanded {
+  top: 49px;
+}
+
+[data-setting-id][data-search-hit] {
+  outline: none;
+}
+
+/* A temporary text mark. Keep dividers, controls and the card's outer corners clear. */
+[data-search-hit] > :is(.kv-row-text, .backup-copy) > .kv-row-label:not(:has(> .kv-row-label-split)),
+[data-search-hit] > :is(.kv-row-text, .backup-copy) > .kv-row-label > .kv-row-label-split > span:first-child,
+.kv-group-head[data-search-hit] > .kv-group-head-text > .kv-group-title,
+.theme-section-heading[data-search-hit] > div > h3,
+.backup-section-title[data-search-hit] {
+  --search-mark: color-mix(in srgb, var(--warning) 22%, transparent);
+  inline-size: fit-content;
+  border-radius: 3px;
+  background-color: var(--search-mark);
+  box-shadow: 0 0 0 3px var(--search-mark);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  animation: settings-search-highlight 1.8s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-search-hit] > :is(.kv-row-text, .backup-copy) > .kv-row-label:not(:has(> .kv-row-label-split)),
+  [data-search-hit] > :is(.kv-row-text, .backup-copy) > .kv-row-label > .kv-row-label-split > span:first-child,
+  .kv-group-head[data-search-hit] > .kv-group-head-text > .kv-group-title,
+  .theme-section-heading[data-search-hit] > div > h3,
+  .backup-section-title[data-search-hit] { animation: none; }
+}
+
+@keyframes settings-search-highlight {
+  0%, 68% { background-color: var(--search-mark); box-shadow: 0 0 0 3px var(--search-mark); }
+  100% { background-color: transparent; box-shadow: 0 0 0 3px transparent; }
 }
 
 .chat-window-shell .settings-embedded {

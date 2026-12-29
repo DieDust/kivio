@@ -147,6 +147,7 @@ function FileAttachmentCard({
     <FileChip
       variant={presentation}
       name={attachment.name}
+      path={attachment.path}
       kind={attachment.type === 'folder' ? 'folder' : undefined}
       onRevealLocation={fileLocationAction(attachment.path, conversationId)}
       onClick={() => {

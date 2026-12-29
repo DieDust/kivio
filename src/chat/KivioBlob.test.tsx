@@ -58,6 +58,26 @@ it('ignores global pointer movement while idle but still responds to a deliberat
 })
 
 
+it('keeps decorative Momo in place while the expression animates without a second focus stop', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))
+  vi.stubGlobal('requestAnimationFrame', (fn: FrameRequestCallback) => window.setTimeout(() => fn(performance.now()), 16))
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id))
+  const view = render(<KivioBlob decorative size={20} mood="work" />)
+  expect(view.container.querySelector('[role="button"], [tabindex]')).toBeNull()
+  const rig = view.container.querySelector('svg > g')!
+  const anchor = rig.getAttribute('transform')
+  const frames = new Set<string>()
+  for (let frame = 0; frame < 36; frame++) {
+    act(() => vi.advanceTimersByTime(16))
+    expect(rig.getAttribute('transform')).toBe(anchor)
+    frames.add(rig.innerHTML)
+  }
+  expect(frames.size).toBeGreaterThan(1)
+  view.unmount()
+  expect(vi.getTimerCount()).toBe(0)
+})
+
 it.each([60, 120, 144])('paces visible animation at 60 fps on a %i Hz display and resumes without a burst', (hz) => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }))

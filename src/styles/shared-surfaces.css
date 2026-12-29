@@ -520,7 +520,7 @@ html[data-focus-source="pointer"] :focus-visible:not(
   min-width: 0;
   padding: 6px 12px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--kv-sidebar-radius);
   background: transparent;
   color: var(--color-neutral-800);
   text-align: left;
@@ -529,9 +529,9 @@ html[data-focus-source="pointer"] :focus-visible:not(
   cursor: default;
   transition: background var(--kv-dur-fast) var(--kv-ease-out), color var(--kv-dur-fast) var(--kv-ease-out);
 }
-.kv-sidebar-nav-item:hover { background: color-mix(in srgb, var(--text) 4%, transparent); }
+.kv-sidebar-nav-item:hover { background: var(--theme-surface-hover); }
 .kv-sidebar-nav-item[aria-current="page"] {
-  background: color-mix(in srgb, var(--text) 6%, transparent);
+  background: var(--theme-surface-active);
   color: var(--text);
 }
 .kv-sidebar-nav-item:disabled { opacity: 0.4; }

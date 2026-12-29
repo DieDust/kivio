@@ -101,6 +101,26 @@ describe('StreamStatusLine', () => {
     expect(screen.queryByRole('status', { name: /代理通信/ })).not.toBeInTheDocument()
   })
 
+  it('estimates recent output per second, drains after a pause and resets on a different run', () => {
+    patchSnapshot({ streaming: true, startedAt: Date.now(), runId: 'first' })
+    const { rerender } = render(<StreamStatusLine active lang="zh" />)
+    expect(screen.queryByText(/tokens\/s/)).toBeNull()
+    patchSnapshot({ content: '字'.repeat(8), reasoning: '想想' })
+    act(() => { vi.advanceTimersByTime(1000) })
+    expect(screen.getByText('1s · 10 tokens')).toBeVisible()
+    expect(screen.getByText('~10 tokens/sec')).toBeVisible()
+    act(() => { vi.advanceTimersByTime(2250) })
+    expect(screen.getByText('~0 tokens/sec')).toBeVisible()
+    patchSnapshot({ runId: 'next', startedAt: Date.now(), content: '字'.repeat(500) })
+    act(() => { vi.advanceTimersByTime(250) })
+    expect(screen.queryByText(/tokens\/s/)).toBeNull()
+    patchSnapshot({ content: '短' })
+    act(() => { vi.advanceTimersByTime(250) })
+    expect(screen.queryByText(/tokens\/s/)).toBeNull()
+    rerender(<StreamStatusLine active={false} lang="zh" />)
+    expect(screen.queryByText(/tokens\/s/)).toBeNull()
+  })
+
   it('问用户时是 wait 脸，并很快接一句「等你呢」', () => {
     patchSnapshot({
       streaming: true,

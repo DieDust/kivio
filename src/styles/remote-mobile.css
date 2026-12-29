@@ -16,6 +16,10 @@
   padding-top: 16px;
 }
 
+[data-remote-web="1"] .settings-embedded--traffic-safe .settings-search-field.is-expanded {
+  top: 8px;
+}
+
 .remote-web-login {
   position: fixed;
   inset: 0;
@@ -168,6 +172,11 @@
     box-shadow: 0 12px 36px rgba(15, 23, 42, 0.14);
     padding-top: env(safe-area-inset-top);
     padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  /* A narrow desktop window also uses these overlays. Mica would reveal the text underneath. */
+  .chat-window-host--native-effect :is(.chat-sidebar-shell, aside.chat-dock-shell) {
+    background: var(--theme-surface-soft) !important;
   }
 
   [data-keyboard-open="1"] .chat-sidebar-shell {

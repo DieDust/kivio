@@ -96,9 +96,6 @@
 
 .kv-group-user-bubble {
   max-width: min(82%, 620px);
-  padding: 10px 16px;
-  border-radius: 20px 20px 5px 20px;
-  background: var(--theme-surface-hover);
   color: var(--text);
   font-size: 14px;
   line-height: 1.62;

@@ -43,7 +43,7 @@ type ChatTitlebarProps = {
  * Dock 打开时工具栏并入右段，右段与下方面板同宽；其余内容从标题栏下方开始。
  *
  * 侧栏 / Dock 开合时，布局和下方一样只切换一次：两列的底色与分隔线由 `chat-titlebar-panel-bg`
- * 独立淡入淡出（与面板同时长、同位移），业务控件从旧左缘平移到新左缘（usePanelShiftMotion）。
+ * 随抽屉一起滑动，业务控件从旧左缘平移到新左缘（usePanelShiftMotion）。
  */
 export const ChatTitlebar = memo(function ChatTitlebar({
   sidebarExpanded,
@@ -107,7 +107,7 @@ export const ChatTitlebar = memo(function ChatTitlebar({
       </div>
       <div
         className={`chat-titlebar-strip-end${dockVisible ? ' chat-titlebar-strip-dock' : ''}`}
-        /* 收起时也保留宽度变量：Dock 底色要按原宽度淡出。拖拽时 RightDock 直写这一节点。 */
+        /* 收起时也保留宽度变量：Dock 底色要按原宽度滑出。拖拽时 RightDock 直写这一节点。 */
         style={dockWidth != null ? { ['--chat-dock-width' as string]: `${dockWidth}px` } : undefined}
         data-tauri-drag-region
       >

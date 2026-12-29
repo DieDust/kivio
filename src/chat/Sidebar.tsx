@@ -1,3 +1,4 @@
+import { SidebarDisclosure } from './SidebarDisclosure'
 import { DeviceGlyph } from '../components/DeviceGlyph'
 import { FolderIcon as Folder } from '../components/FileIcon'
 import { SidebarNavItem as NavRow } from '../components/SidebarNavItem'
@@ -340,10 +341,10 @@ function SidebarUserFooter({
     >
       <div
         ref={rowRef}
-        className={`flex w-full items-center gap-1 rounded-lg px-1.5 py-1 transition-colors ${
+        className={`flex w-full items-center gap-1 rounded-[var(--kv-sidebar-radius)] px-1.5 py-1 transition-colors ${
           menuRect || settingsActive
-            ? 'bg-neutral-900/[0.06]'
-            : 'hover:bg-neutral-900/[0.04]'
+            ? 'bg-[var(--theme-surface-active)]'
+            : 'hover:bg-[var(--theme-surface-hover)]'
         }`}
       >
         <button
@@ -473,10 +474,10 @@ function ExtensionsNav({
       <button
         type="button"
         onClick={() => setExpanded((open) => !open)}
-        className={`kv-nav-motion group flex w-full items-center gap-2.5 rounded-lg px-3 py-1.5 text-left text-[13px] font-medium transition-colors ${
+        className={`kv-nav-motion group flex w-full items-center gap-2.5 rounded-[var(--kv-sidebar-radius)] px-3 py-1.5 text-left text-[13px] font-medium transition-colors ${
           highlighted
-            ? 'bg-neutral-900/[0.06] text-neutral-900'
-            : 'text-neutral-800 hover:bg-neutral-900/[0.04]'
+            ? 'bg-[var(--theme-surface-active)] text-neutral-900'
+            : 'text-neutral-800 hover:bg-[var(--theme-surface-hover)]'
         }`}
         aria-expanded={expanded}
       >
@@ -502,10 +503,10 @@ function ExtensionsNav({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectItem(item.id)}
-                className={`kv-nav-motion flex items-center gap-2 rounded-md py-1.5 pl-2 pr-1 text-left text-[13px] transition-colors ${
+                className={`kv-nav-motion flex items-center gap-2 rounded-[var(--kv-sidebar-radius)] py-1.5 pl-2 pr-1 text-left text-[13px] transition-colors ${
                   active
                     ? 'font-medium text-neutral-900'
-                    : 'text-neutral-700 hover:bg-neutral-900/[0.04] hover:text-neutral-900'
+                    : 'text-neutral-700 hover:bg-[var(--theme-surface-hover)] hover:text-neutral-900'
                 }`}
               >
                 <span className={`flex h-4 w-4 shrink-0 items-center justify-center ${
@@ -2032,7 +2033,7 @@ export const Sidebar = memo(function Sidebar({
                         setActiveTab(tab)
                         rememberSidebarTab(tab)
                       }}
-                      className={`shrink-0 rounded-md px-1 py-0.5 transition-colors ${
+                      className={`shrink-0 rounded-[var(--kv-sidebar-radius)] px-1 py-0.5 transition-colors ${
                         activeTab === tab
                           ? 'text-neutral-900'
                           : 'text-neutral-400 hover:text-neutral-600 dark:text-neutral-500'
@@ -2187,7 +2188,7 @@ export const Sidebar = memo(function Sidebar({
                       >
                         <div
                           onPointerDown={(e) => projectDrag.startDrag(e, project.id)}
-                          className={`kv-sidebar-group-row group relative flex min-w-0 items-center rounded-lg ${
+                          className={`kv-sidebar-group-row group relative flex min-w-0 items-center ${
                             active
                               ? 'is-active bg-[var(--theme-surface-active)]'
                               : 'hover:bg-[var(--theme-surface-hover)]'
@@ -2253,47 +2254,50 @@ export const Sidebar = memo(function Sidebar({
                           </div>
                         </div>
 
-                      {!collapsedProject && previewConversations.length > 0 && (
-                        <ConversationList
-                          conversations={previewConversations}
-                          reorder={conversationReorderFor(project.id)}
-                          currentConversationId={sidebarConversationId}
-                          generatingConversationIds={effectiveGeneratingConversationIds}
-                          waitingConversations={waitingConversations}
-                          titleGeneratingConversationIds={titleGeneratingIds}
-                          conversationRunMarks={conversationRunMarks}
-                          scheduledTaskNamesByConversation={scheduledTaskNamesByConversation}
-                          projects={projects}
-                          sets={sets}
-                          lang={lang}
-                          compact
-                          showAssistantName={false}
-                          onSelectConversation={(id, conversation) => {
-                            onSelectConversation(id, conversation, { project, set: null })
-                          }}
-                          onOpenInPopout={onOpenInPopout}
-                          onRenameConversation={handleRenameConversation}
-                          onRegenerateConversationTitle={handleRegenerateConversationTitle}
-                          onTogglePinConversation={handleTogglePinConversation}
-                          onArchiveConversation={handleArchiveConversation}
-                          onExportConversation={handleExportConversation}
-                          onDeleteConversation={handleDeleteConversation}
-                          onMoveConversationToProject={handleMoveConversationToProject}
-                          onMoveConversationToSet={handleMoveConversationToSet}
-                        />
-                      )}
+                      <SidebarDisclosure open={!collapsedProject}>
+                        {previewConversations.length > 0 && (
+                          <ConversationList
+                            activeDevice={activeDevice}
+                            conversations={previewConversations}
+                            reorder={conversationReorderFor(project.id)}
+                            currentConversationId={sidebarConversationId}
+                            generatingConversationIds={effectiveGeneratingConversationIds}
+                            waitingConversations={waitingConversations}
+                            titleGeneratingConversationIds={titleGeneratingIds}
+                            conversationRunMarks={conversationRunMarks}
+                            scheduledTaskNamesByConversation={scheduledTaskNamesByConversation}
+                            projects={projects}
+                            sets={sets}
+                            lang={lang}
+                            compact
+                            showAssistantName={false}
+                            onSelectConversation={(id, conversation) => {
+                              onSelectConversation(id, conversation, { project, set: null })
+                            }}
+                            onOpenInPopout={onOpenInPopout}
+                            onRenameConversation={handleRenameConversation}
+                            onRegenerateConversationTitle={handleRegenerateConversationTitle}
+                            onTogglePinConversation={handleTogglePinConversation}
+                            onArchiveConversation={handleArchiveConversation}
+                            onExportConversation={handleExportConversation}
+                            onDeleteConversation={handleDeleteConversation}
+                            onMoveConversationToProject={handleMoveConversationToProject}
+                            onMoveConversationToSet={handleMoveConversationToSet}
+                          />
+                        )}
 
-                      {!collapsedProject && projectGroups.length > PROJECT_PREVIEW_LIMIT && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setExpandedLists(toggleGroup(groupId))
-                          }}
-                          className="ml-5 rounded-md px-1.5 py-0.5 text-left text-[13px] font-medium text-neutral-400 transition-colors hover:bg-[var(--theme-surface-hover)] hover:text-neutral-600 dark:text-neutral-500"
-                        >
-                          {expanded ? t.chatShowLess : t.chatShowMore}
-                        </button>
-                      )}
+                        {projectGroups.length > PROJECT_PREVIEW_LIMIT && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setExpandedLists(toggleGroup(groupId))
+                            }}
+                            className="ml-5 rounded-md px-1.5 py-0.5 text-left text-[13px] font-medium text-neutral-400 transition-colors hover:bg-[var(--theme-surface-hover)] hover:text-neutral-600 dark:text-neutral-500"
+                          >
+                            {expanded ? t.chatShowLess : t.chatShowMore}
+                          </button>
+                        )}
+                      </SidebarDisclosure>
                       </div>
                     )
                   })}
@@ -2337,7 +2341,7 @@ export const Sidebar = memo(function Sidebar({
                         >
                           <div
                             onPointerDown={(e) => setDrag.startDrag(e, set.id)}
-                            className={`kv-sidebar-group-row group relative flex min-w-0 items-center rounded-lg ${
+                            className={`kv-sidebar-group-row group relative flex min-w-0 items-center ${
                               active
                                 ? 'is-active bg-[var(--theme-surface-active)]'
                                 : 'hover:bg-[var(--theme-surface-hover)]'
@@ -2408,47 +2412,50 @@ export const Sidebar = memo(function Sidebar({
                             </div>
                           </div>
 
-                          {!collapsedSet && previewConversations.length > 0 && (
-                            <ConversationList
-                              conversations={previewConversations}
-                              reorder={conversationReorderFor(set.id)}
-                              currentConversationId={sidebarConversationId}
-                              generatingConversationIds={effectiveGeneratingConversationIds}
-                              waitingConversations={waitingConversations}
-                              titleGeneratingConversationIds={titleGeneratingIds}
-                              conversationRunMarks={conversationRunMarks}
-                              scheduledTaskNamesByConversation={scheduledTaskNamesByConversation}
-                              projects={projects}
-                              sets={sets}
-                              lang={lang}
-                              compact
-                              showAssistantName={false}
-                              onSelectConversation={(id, conversation) => {
-                                onSelectConversation(id, conversation, { project: null, set })
-                              }}
-                              onOpenInPopout={onOpenInPopout}
-                              onRenameConversation={handleRenameConversation}
-                              onRegenerateConversationTitle={handleRegenerateConversationTitle}
-                              onTogglePinConversation={handleTogglePinConversation}
-                              onArchiveConversation={handleArchiveConversation}
-                              onExportConversation={handleExportConversation}
-                              onDeleteConversation={handleDeleteConversation}
-                              onMoveConversationToProject={handleMoveConversationToProject}
-                              onMoveConversationToSet={handleMoveConversationToSet}
-                            />
-                          )}
+                          <SidebarDisclosure open={!collapsedSet}>
+                            {previewConversations.length > 0 && (
+                              <ConversationList
+                                activeDevice={activeDevice}
+                                conversations={previewConversations}
+                                reorder={conversationReorderFor(set.id)}
+                                currentConversationId={sidebarConversationId}
+                                generatingConversationIds={effectiveGeneratingConversationIds}
+                                waitingConversations={waitingConversations}
+                                titleGeneratingConversationIds={titleGeneratingIds}
+                                conversationRunMarks={conversationRunMarks}
+                                scheduledTaskNamesByConversation={scheduledTaskNamesByConversation}
+                                projects={projects}
+                                sets={sets}
+                                lang={lang}
+                                compact
+                                showAssistantName={false}
+                                onSelectConversation={(id, conversation) => {
+                                  onSelectConversation(id, conversation, { project: null, set })
+                                }}
+                                onOpenInPopout={onOpenInPopout}
+                                onRenameConversation={handleRenameConversation}
+                                onRegenerateConversationTitle={handleRegenerateConversationTitle}
+                                onTogglePinConversation={handleTogglePinConversation}
+                                onArchiveConversation={handleArchiveConversation}
+                                onExportConversation={handleExportConversation}
+                                onDeleteConversation={handleDeleteConversation}
+                                onMoveConversationToProject={handleMoveConversationToProject}
+                                onMoveConversationToSet={handleMoveConversationToSet}
+                              />
+                            )}
 
-                          {!collapsedSet && setGroups.length > PROJECT_PREVIEW_LIMIT && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setExpandedLists(toggleGroup(groupId))
-                              }}
-                              className="ml-5 rounded-md px-1.5 py-0.5 text-left text-[13px] font-medium text-neutral-400 transition-colors hover:bg-[var(--theme-surface-hover)] hover:text-neutral-600 dark:text-neutral-500"
-                            >
-                              {expanded ? t.chatShowLess : t.chatShowMore}
-                            </button>
-                          )}
+                            {setGroups.length > PROJECT_PREVIEW_LIMIT && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setExpandedLists(toggleGroup(groupId))
+                                }}
+                                className="ml-5 rounded-md px-1.5 py-0.5 text-left text-[13px] font-medium text-neutral-400 transition-colors hover:bg-[var(--theme-surface-hover)] hover:text-neutral-600 dark:text-neutral-500"
+                              >
+                                {expanded ? t.chatShowLess : t.chatShowMore}
+                              </button>
+                            )}
+                          </SidebarDisclosure>
                         </div>
                       )
                     })

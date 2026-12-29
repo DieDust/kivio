@@ -63,6 +63,7 @@ export function MixerTab({
         }
       >
         <SettingRow
+          searchId="vision"
           label={t.auxiliaryVisionModel}
         >
           <ModelPairSelect
@@ -78,7 +79,7 @@ export function MixerTab({
             }}
           />
         </SettingRow>
-        <SettingRow label={t.videoAnalysisModel} description={t.videoAnalysisModelHint}>
+        <SettingRow searchId="video" label={t.videoAnalysisModel} description={t.videoAnalysisModelHint}>
           <ModelPairSelect
             providerId={settings.defaultModels.videoAnalysis?.providerId || ''}
             model={settings.defaultModels.videoAnalysis?.model || ''}
@@ -99,6 +100,7 @@ export function MixerTab({
           />
         </SettingRow>
         <SettingRow
+          searchId="summary"
           label={t.defaultTitleSummaryModel}
           description={t.defaultTitleSummaryModelHint}
         >
@@ -113,6 +115,7 @@ export function MixerTab({
           />
         </SettingRow>
         <SettingRow
+          searchId="compression"
           label={t.defaultCompressionModel}
         >
           <ModelPairSelect
@@ -126,6 +129,7 @@ export function MixerTab({
           />
         </SettingRow>
         <SettingRow
+          searchId="imageGeneration"
           label={t.defaultImageGenerationModel}
           description={t.defaultImageGenerationModelHint}
         >
@@ -143,6 +147,7 @@ export function MixerTab({
           />
         </SettingRow>
         <SettingRow
+          searchId="optimize"
           label={t.defaultPromptOptimizeModel}
           description={t.defaultPromptOptimizeModelHint}
         >
@@ -157,6 +162,7 @@ export function MixerTab({
           />
         </SettingRow>
         <PromptField
+          searchId="optimizePrompt"
           label={t.promptOptimizePrompt}
           description={t.promptOptimizePromptHint}
           value={settings.chat?.promptOptimizePrompt || ''}
@@ -182,7 +188,7 @@ export function MixerTab({
           ['smol', 'SMOL', lang === 'zh' ? '研究代理 · 只读搜索与调查' : 'Research agents · read-only investigation'],
           ['slow', 'SLOW', lang === 'zh' ? '审查代理 · 分析正确性与风险' : 'Review agents · correctness and risk'],
         ] as const).map(([role, label, description]) => (
-          <SettingRow key={role} label={label} description={description}>
+          <SettingRow searchId={role} key={role} label={label} description={description}>
             <SubAgentRoleSelect
               value={chatTools.subAgentModels?.[role] ?? { providerId: '', model: '' }}
               providers={settings.providers}
@@ -199,6 +205,7 @@ export function MixerTab({
 
       <SettingsGroup title={t.mixerAdvisorSection}>
         <SettingRow
+          searchId="advisor"
           label={t.defaultAdvisorModel}
           description={t.defaultAdvisorModelHint}
         >
@@ -220,7 +227,7 @@ export function MixerTab({
           />
         </SettingRow>
         {Boolean(settings.defaultModels.advisor.providerId) && (
-          <SettingRow label={lang === 'zh' ? '顾问模型' : 'Advisor model'}>
+          <SettingRow searchId="advisorModel" label={lang === 'zh' ? '顾问模型' : 'Advisor model'}>
             <ModelPairSelect
               providerId={settings.defaultModels.advisor.providerId || ''}
               model={settings.defaultModels.advisor.model || ''}

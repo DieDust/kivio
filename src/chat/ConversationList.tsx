@@ -34,7 +34,8 @@ import {
   ConversationContextMenu,
   type ConversationMenuAnchor,
 } from './ConversationContextMenu'
-import { formatRelativeTime } from './sessionLibrary/format'
+import { ConversationPreview } from './ConversationPreview'
+import { useConversationPreview } from './useConversationPreview'
 import { useGitBadge } from './dock/useGitBadge'
 import {
   findCachedPullRequestForBranch,
@@ -148,7 +149,7 @@ type ExitingRow = {
 }
 
 interface ConversationListProps {
-  activeDevice?: Pick<DeviceDirectory, 'environmentId' | 'label' | 'online'>
+  activeDevice?: Pick<DeviceDirectory, 'environmentId' | 'label' | 'online' | 'route'>
   deviceThreads?: readonly DeviceThread[]
   onNavigateDevice?: NavigateDevice
   conversations: ConversationListItem[]
@@ -202,7 +203,7 @@ interface ConversationRowProps {
   rowCardLayout: boolean
   rowCompact: boolean
   rowActive: boolean
-  activeDevice?: Pick<DeviceDirectory, 'environmentId' | 'label' | 'online'>
+  activeDevice?: Pick<DeviceDirectory, 'environmentId' | 'label' | 'online' | 'route'>
   ownGenerating: boolean
   isGenerating: boolean
   waitingKind?: SidebarWaitKind
@@ -316,30 +317,13 @@ const ConversationRow = memo(function ConversationRow({
       ? listedTitle.slice(0, -FORK_TITLE_SUFFIX.length)
       : listedTitle
   const visibleTitle = displayTitle || t.chatLibUntitled
-  const updatedAt = conv.updated_at ?? 0
+  const hover = useConversationPreview(isExiting || isDragging || isRenaming)
   // 行内不放时间与归属文字，统一收进悬停提示；悬停/聚焦时才算，不必为了「x 分钟前」定时重绘整列表。
   // 列表只显示标题第一行，提示里给完整标题。
   const fullTitle = !isPlaceholderTitle(conv.title) && conv.title?.includes('\n')
     ? conv.title.trim()
     : visibleTitle
-  const describeRow = () => [
-    isGenerating || isTitleGenerating
-      ? t.chatTitleGenerating.replace('{title}', fullTitle)
-      : fullTitle,
-    waitLabel,
-    externalAgentLabel,
-    !rowCardLayout && !nested ? activeDevice?.label : undefined,
-    !rowCardLayout ? folderLabel : '',
-    worktreeBranch ? `${t.chatWorktreeBranch}${worktreeBranch}` : '',
-    prTooltip,
-    runMarkLabel,
-    triageLabel,
-    scheduledTasksTitle,
-    formatRelativeTime(updatedAt, t),
-  ].filter(Boolean).join('\n')
-  const showRowTooltip = (e: React.SyntheticEvent<HTMLElement>) => {
-    e.currentTarget.title = describeRow()
-  }
+  const origin = conv.forked_from ?? conv.forkedFrom
 
   if (isRenaming) {
     return (
@@ -349,7 +333,7 @@ const ConversationRow = memo(function ConversationRow({
       >
         <div
           data-reorder-id={!nested ? conv.id : undefined}
-          className={`kv-conv-row group relative flex min-w-0 items-center rounded-lg ${
+          className={`kv-conv-row group relative flex min-w-0 items-center ${
             isDragging ? 'is-dragging ' : ''
           }${rowActive ? 'is-active' : ''}`}
         >
@@ -424,7 +408,7 @@ const ConversationRow = memo(function ConversationRow({
           e.stopPropagation()
           onOpenMenu(conv.id, e.clientX, e.clientY)
         }}
-        className={`kv-conv-row group relative flex min-w-0 items-center rounded-lg ${
+        className={`kv-conv-row group relative flex min-w-0 items-center ${
           isDragging ? 'is-dragging ' : ''
         }${rowActive ? 'is-active' : ''}`}
       >
@@ -499,8 +483,7 @@ const ConversationRow = memo(function ConversationRow({
             ? 'h-8 pl-[26px] pr-1 text-[13px] leading-5'
             : 'pl-[26px] pr-2 py-2 text-[13px]'
         }`}
-        onMouseEnter={showRowTooltip}
-        onFocus={showRowTooltip}
+        {...hover.trigger}
       >
         <span className="flex min-w-0 items-center gap-1">
           {/* 边缘渐隐替代省略号；模型标题替换时打字机逐字打出，悬停平滑滚动看全文。 */}
@@ -556,6 +539,15 @@ const ConversationRow = memo(function ConversationRow({
           </span>
         )}
       </button>
+      {hover.anchor && <ConversationPreview anchor={hover.anchor} lang={lang} title={fullTitle}
+        updatedAt={conv.updated_at} summary={conv.preview} device={activeDevice}
+        project={setId ? folderLabel : project?.name || conv.folder} workdir={projectWorkdir}
+        branch={worktreeBranch} fork={origin?.title}
+        model={externalAgentLabel || conv.model} running={isGenerating}
+        conversationId={ownGenerating ? conv.id : undefined} preparing={isTitleGenerating && !isGenerating && !waitingKind}
+        waiting={waitingKind} failed={runMark === 'failed'} unread={runMark === 'unread'}
+        detail={[prTooltip, triageLabel, scheduledTasksTitle, forkCount && t.chatBranchCount.replace('{count}', String(forkCount))].filter(Boolean).join(' · ')}
+      />}
       {/* 操作区在展开按钮左侧伸缩，避免悬停或键盘聚焦时挤走点击目标。 */}
       <div
         className={`kv-conv-trailing ${rowCardLayout ? activeDevice ? 'absolute right-8 bottom-[7px]' : 'absolute right-1 bottom-[7px]' : 'relative mr-1'} flex h-[22px] shrink-0 items-center justify-end`}
@@ -1031,7 +1023,7 @@ export const ConversationList = memo(function ConversationList({
     const isTitleGenerating = titleGeneratingConversationIds.has(conv.id)
     const isRenaming = renamingId === conv.id
     const isExiting = exitingIds.has(conv.id)
-    const folderLabel = (showFolderLabel || rowCardLayout) && !options.nested
+    const folderLabel = ((showFolderLabel || rowCardLayout) && !options.nested) || (conv.set_id ?? conv.setId)
       ? conversationFolderLabel(conv, projects, sets, t)
       : ''
     const setId = conv.set_id ?? conv.setId
@@ -1153,7 +1145,11 @@ export const ConversationList = memo(function ConversationList({
                   forksExpanded,
                 })}
                 {children.length > 0 && (
-                  <div className={`kv-fork-collapse${forksExpanded ? ' is-open' : ''}`}>
+                  <div
+                    className={`kv-fork-collapse${forksExpanded ? ' is-open' : ''}`}
+                    aria-hidden={!forksExpanded || undefined}
+                    {...(forksExpanded ? {} : { inert: '' })}
+                  >
                     <div className="kv-fork-collapse-clip">
                       <div className="kv-fork-collapse-body ml-[15px] mt-0.5 space-y-0.5 border-l border-[color-mix(in_srgb,var(--text)_10%,transparent)] pl-1.5">
                         {visibleChildren.map((child) => (

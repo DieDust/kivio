@@ -119,7 +119,7 @@
   border: 0;
   border-radius: 9px;
   background: transparent;
-  cursor: default;
+  cursor: inherit;
   outline: none;
   transition:
     background-color var(--kv-dur-fast) var(--kv-ease-out),
@@ -235,7 +235,7 @@ html[data-focus-source="keyboard"] .kv-agent-picker__agent:focus-visible {
 
 /* 定宽：Off / Medium / Extra High / Ultracode 切换时轨道不左右跳。 */
 .kv-effort__value {
-  width: 60px;
+  width: 72px;
   flex-shrink: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -255,225 +255,127 @@ html[data-focus-source="keyboard"] .kv-agent-picker__agent:focus-visible {
   color: var(--text-muted);
 }
 
-/* 轨道：浅凹槽 + 强调色渐变填充（随档位露出、越高越深）+ 等距落点 + 白色旋钮。 */
 .kv-effort__track {
-  container-type: inline-size;
-  --kv-effort-from: color-mix(in srgb, var(--accent) 38%, #fff);
-  --kv-effort-to: color-mix(in srgb, var(--accent) 88%, #3b2fd6);
   position: relative;
-  min-width: 0;
-  height: 20px;
+  height: 30px;
   flex: 1 1 auto;
-  border-radius: 999px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--text) 8%, transparent), color-mix(in srgb, var(--text) 5%, transparent));
-  box-shadow:
-    inset 0 0 0 0.5px color-mix(in srgb, var(--text) 8%, transparent),
-    inset 0 1px 2px rgba(24, 24, 27, 0.08);
+  min-width: 0;
+  cursor: grab;
   touch-action: none;
+  user-select: none;
+  --effort-highlight: var(--color-white, white);
+  --effort-shade: var(--color-black, black);
+  --effort-inactive: color-mix(in srgb, var(--text) 10%, var(--theme-surface));
 }
 
-.kv-effort__track.is-disabled {
-  opacity: 0.5;
+.dark .kv-effort__track {
+  --effort-inactive: color-mix(in srgb, var(--text) 14%, var(--theme-surface));
 }
 
-/* 探测中占位：只有凹槽，档位到了再填。 */
+.kv-effort__track.is-placeholder::before {
+  content: '';
+  position: absolute;
+  inset: 4px 0;
+  background: var(--effort-inactive);
+  border-radius: 99px;
+}
+
+.kv-effort__track.is-disabled,
 .kv-effort__track.is-placeholder {
-  opacity: 0.6;
   pointer-events: none;
+  opacity: .55;
+}
+
+.kv-effort__track.is-dragging {
+  cursor: grabbing;
 }
 
 .kv-effort__progress {
   position: absolute;
-  inset: 0 auto 0 0;
-  pointer-events: none;
-  transition: width var(--kv-dur-normal) var(--kv-ease-out);
-}
-
-.kv-effort__track.is-dragging .kv-effort__progress {
-  transition: none;
-}
-
-/* 光晕层：档位越高越亮（--kv-effort-ratio 0→1）。 */
-.kv-effort__glow {
-  position: absolute;
   inset: 0;
-  border-radius: 999px;
-  filter:
-    drop-shadow(0 calc(1px + var(--kv-effort-ratio, 0) * 2px) calc(2px + var(--kv-effort-ratio, 0) * 9px) color-mix(in srgb, var(--accent) calc(20% + var(--kv-effort-ratio, 0) * 30%), transparent));
-  transition: filter var(--kv-dur-slow) var(--kv-ease-out);
+  display: flex;
+  align-items: center;
   pointer-events: none;
 }
 
-.kv-effort__fill {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  border-radius: 999px;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.04) 50%, rgba(0, 0, 0, 0.06)),
-    linear-gradient(90deg, var(--kv-effort-from), var(--accent) 62%, var(--kv-effort-to));
-  background-size: 100cqw 100%;
-  box-shadow:
-    inset 0 0 0 0.5px color-mix(in srgb, var(--kv-effort-to) 35%, transparent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.3);
-}
-
-/* 扫光：一道斜向高光从左扫到右，只跑一次。 */
-.kv-effort__sheen {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 32%;
-  background: linear-gradient(100deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.45) 50%, rgba(255, 255, 255, 0) 100%);
-  transform: translateX(-120%);
-  animation: kv-effort-sheen 900ms var(--kv-ease-out) 120ms both;
-}
-
-@keyframes kv-effort-sheen {
-  from { transform: translateX(-120%); }
-  to { transform: translateX(260%); }
+.kv-effort__progress svg {
+  overflow: visible;
+  border-radius: 99px;
+  box-shadow: 0 2px 7px rgb(14 24 48 / 8%);
 }
 
 .kv-effort__dot {
-  appearance: none;
   position: absolute;
-  top: 0;
-  z-index: 1;
-  width: 20px;
-  height: 20px;
+  top: 50%;
+  width: 22px;
+  height: 22px;
   padding: 0;
-  border: 0;
-  border-radius: 999px;
+  transform: translate(-50%, -50%);
+  border: none;
+  border-radius: 50%;
   background: transparent;
-  transform: translateX(-50%);
-  cursor: default;
+  cursor: inherit;
+}
+
+/* Focus belongs to the mark, not the larger transparent hit area. */
+.kv-effort__dot:focus {
   outline: none;
 }
 
-.kv-effort__dot::after {
-  content: '';
+html[data-focus-source="keyboard"] .kv-effort__dot:focus-visible::after {
+  content: "";
   position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 4px;
-  height: 4px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--text) 24%, transparent);
-  transform: translate(-50%, -50%);
-  transition:
-    background-color var(--kv-dur-fast) var(--kv-ease-out),
-    transform var(--kv-dur-fast) var(--kv-ease-spring);
+  inset: 0;
+  margin: auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--effort-ink, var(--accent));
 }
 
-.kv-effort__dot.is-filled::after {
-  background: rgba(255, 255, 255, 0.8);
-}
-
-/* 悬停轨道时落点略放大，提示可以点到每一档。 */
-.kv-effort__track:not(.is-disabled):hover .kv-effort__dot::after {
-  transform: translate(-50%, -50%) scale(1.35);
-}
-
-.kv-effort__dot:disabled::after {
-  opacity: 0.35;
-}
-
-html[data-focus-source="keyboard"] .kv-effort__dot:focus-visible {
-  box-shadow: 0 0 0 2px var(--kv-focus-ring);
+@media (forced-colors: active) {
+  html[data-focus-source="keyboard"] .kv-effort__dot:focus-visible::after {
+    forced-color-adjust: none;
+    background: Highlight;
+  }
 }
 
 .kv-effort__knob {
   position: absolute;
   top: 50%;
-  left: 100%;
-  z-index: 2;
-  width: 24px;
-  height: 24px;
-  border-radius: 999px;
-  /* 两种主题都用纯白旋钮，带一点立体感的顶光。 */
-  background: linear-gradient(180deg, #fff 0%, #fff 45%, #f1f3f8 100%);
-  box-shadow:
-    inset 0 -1px 0 rgba(24, 24, 27, 0.04),
-    0 0 0 0.5px rgba(24, 24, 27, 0.14),
-    0 1px 1px rgba(24, 24, 27, 0.08),
-    0 2px 4px -1px rgba(24, 24, 27, 0.12),
-    0 6px 14px -4px color-mix(in srgb, var(--accent) 45%, rgba(24, 24, 27, 0.25));
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-  transition:
-    transform var(--kv-dur-fast) var(--kv-ease-spring),
-    box-shadow var(--kv-dur-fast) var(--kv-ease-out);
+  width: 25.5px;
+  height: 25.5px;
+  border: 1px solid rgb(20 29 53 / 9%);
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px rgb(8 21 48 / 11%), 0 3px 10px rgb(8 21 48 / 13%);
 }
 
-/* 旋钮中心一粒强调色小核，和填充呼应；拖动时略放大。 */
 .kv-effort__knob::after {
   content: '';
   position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 80%, #fff), var(--accent));
-  box-shadow: inset 0 0.5px 1px rgba(0, 0, 0, 0.15);
+  inset: 50% auto auto 50%;
   transform: translate(-50%, -50%);
-  transition: transform var(--kv-dur-fast) var(--kv-ease-spring);
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 26%, #ffffffaa 0 12%, transparent 24%), var(--effort-mid);
+  box-shadow: 0 0 4px color-mix(in srgb, var(--effort-mid) 38%, transparent);
 }
 
-.kv-effort__track.is-dragging .kv-effort__knob::after {
-  transform: translate(-50%, -50%) scale(1.25);
+.dark .kv-effort__value-text {
+  color: var(--effort-night, var(--accent));
 }
 
-/* 悬停：旋钮外浮一圈强调色光环；拖动：再放大一点，手感更「抓得住」。 */
-.kv-effort__track:not(.is-disabled):hover .kv-effort__knob,
-.kv-effort__track.is-dragging .kv-effort__knob,
-.kv-effort__track:has(.kv-effort__dot:focus-visible) .kv-effort__knob {
-  box-shadow:
-    0 0 0 0.5px rgba(24, 24, 27, 0.12),
-    0 0 0 5px color-mix(in srgb, var(--accent) 16%, transparent),
-    0 3px 8px -2px color-mix(in srgb, var(--accent) 40%, rgba(24, 24, 27, 0.2));
-}
-
-.kv-effort__track.is-dragging .kv-effort__knob {
-  transform: translate(-50%, -50%) scale(1.12);
-}
-
-.dark .kv-effort__track {
-  /* 深色起点不能掺白，否则左段发灰发白；从压暗的强调色起步。 */
-  --kv-effort-from: color-mix(in srgb, var(--accent) 45%, var(--theme-surface));
-  background: color-mix(in srgb, var(--text) 10%, transparent);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
-}
-
-.dark .kv-effort__knob {
-  box-shadow:
-    0 0 0 0.5px rgba(0, 0, 0, 0.4),
-    0 1px 3px rgba(0, 0, 0, 0.5),
-    0 3px 10px -2px color-mix(in srgb, var(--accent) 45%, transparent);
-}
-
-/* 档位名：与填充同一组渐变的文字（强调色 → 深一档），和滑杆读成一体；换档时轻轻上浮淡入。 */
 .kv-effort__value-text {
   display: inline-block;
-  color: var(--accent);
-  background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 80%, #3b2fd6));
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  animation: kv-effort-label-in var(--kv-dur-normal) var(--kv-ease-standard) both;
+  color: var(--effort-ink, var(--accent));
+  transition: color var(--kv-dur-fast) var(--kv-ease-out);
 }
 
 .kv-effort__value--solo .kv-effort__value-text {
   color: inherit;
-  background: none;
-  -webkit-text-fill-color: currentColor;
   animation: none;
-}
-
-@keyframes kv-effort-label-in {
-  from { opacity: 0; transform: translateY(3px); }
-  to { opacity: 1; transform: none; }
 }
 
 /* 探测失败降级提示：一行文案 + 重试。 */
@@ -511,20 +413,11 @@ html[data-focus-source="keyboard"] .kv-effort__dot:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .kv-agent-picker__agent,
-  .kv-effort__progress,
-  .kv-effort__glow,
-  .kv-effort__dot::after,
-  .kv-effort__knob {
+  .kv-agent-picker__agent {
     transition: none !important;
   }
 
-  .kv-effort__sheen,
   .kv-effort__value-text {
-    animation: none;
-  }
-
-  .kv-effort__sheen {
-    display: none;
+    transition: none;
   }
 }

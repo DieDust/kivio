@@ -63,6 +63,52 @@ describe('usePanelShiftMotion', () => {
     expect(host().classList.contains('is-panel-shifting')).toBe(true)
   })
 
+  it('clips the reading surface at painted drawer edges and clears them on a view change', () => {
+    const { setGeometry, rerender, host } = setup()
+    const surface = host() as HTMLElement
+    const drawer = document.createElement('aside')
+    drawer.className = 'chat-sidebar-shell'
+    drawer.getBoundingClientRect = () => new DOMRect(-160, 0, 240, 500)
+    surface.before(drawer)
+    setGeometry({ left: 240, width: 760 })
+    rerender('11')
+    expect(surface.style.clipPath).toBe('inset(0 0px 0 -160px)')
+    rerender('11', 'settings')
+    expect(surface.style.clipPath).toBe('')
+    expect(surface.classList.contains('is-panel-shifting')).toBe(false)
+  })
+
+  it('measures after the projected sidebar commits and follows the nested dock during reversal', async () => {
+    const { setGeometry, rerender, host, animate } = setup()
+    const surface = host() as HTMLElement
+    const drawer = document.createElement('aside')
+    drawer.className = 'chat-sidebar-shell'
+    drawer.getBoundingClientRect = () => new DOMRect(-120, 0, 240, 500)
+    surface.before(drawer)
+    const shell = document.createElement('div')
+    shell.className = 'contents'
+    const dock = document.createElement('aside')
+    dock.className = 'chat-dock-shell'
+    dock.getBoundingClientRect = () => new DOMRect(950, 0, 200, 500)
+    shell.append(dock)
+    surface.after(shell)
+    setGeometry({ left: 240, width: 760 })
+    rerender('11')
+    rerender('01')
+    drawer.classList.add('is-collapsed')
+    setGeometry({ left: 0, width: 1000 })
+    await Promise.resolve()
+    expect(animate).toHaveBeenCalledTimes(2)
+    expect(surface.style.clipPath).toBe('inset(0 50px 0 120px)')
+    rerender('11')
+    drawer.classList.remove('is-collapsed')
+    setGeometry({ left: 240, width: 760 })
+    await Promise.resolve()
+    expect(surface.style.clipPath).toBe('inset(0 50px 0 -120px)')
+    const [frames] = animate.mock.calls[2] as unknown as [Keyframe[]]
+    expect(frames[0].transform).toBe('translateX(-120px)')
+  })
+
   it('slides left-aligned titlebar controls by their left edge', () => {
     const { setGeometry, rerender, animate } = setup('start')
     // Sidebar opens: titlebar controls move from x=0 to x=240.

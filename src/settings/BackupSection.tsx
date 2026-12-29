@@ -17,12 +17,12 @@ export function BackupSection({ controller, lang }: {
   const disabled = controller.busy
   return <div className="backup-page">
     <section className="backup-section"><h3 className="backup-section-title">{zh ? '配置备份' : 'Configuration backup'}</h3><div className="backup-surface">
-      <div className="backup-row">
+      <div className="backup-row" data-setting-id="export">
         <div className="backup-copy"><p className="kv-row-label">{zh ? '导出到文件' : 'Export to a file'}</p><p className="kv-row-desc">{zh ? '设置、供应商、模型、助手和集。' : 'Settings, providers, models, assistants and sets.'}</p></div>
         <Button size="sm" disabled={disabled} onClick={controller.exportBackup}><Upload size={13} />{zh ? '导出配置' : 'Export configuration'}</Button>
       </div>
       <div className="backup-divider">
-        <div className="backup-row">
+        <div className="backup-row" data-setting-id="restore">
           <div className="backup-copy"><p className="kv-row-label">{zh ? '从文件恢复' : 'Restore from a file'}</p><p className="kv-row-desc">{zh ? '选择 ZIP 配置备份（兼容旧 JSON），恢复设置、供应商、模型、助手和集。' : 'Choose a ZIP configuration backup (legacy JSON supported) to restore settings, providers, models, assistants and sets.'}</p></div>
           <Button size="sm" disabled={disabled} onClick={trusted ? controller.restoreBackup : controller.importBackup}><Download size={13} />{zh ? '导入备份' : 'Import backup'}</Button>
         </div>
@@ -34,7 +34,7 @@ export function BackupSection({ controller, lang }: {
     </div></section>
     <section className="backup-section">
       <h3 className="backup-section-title">{zh ? '聊天全量备份' : 'Full chat backup'}</h3>
-      <div className="backup-surface"><div className="backup-row">
+      <div className="backup-surface"><div className="backup-row" data-setting-id="fullBackup">
         <div className="backup-copy"><p className="kv-row-label">{zh ? '对话、数字员工和知识库' : 'Conversations, Bots and knowledge bases'}</p>
           <p className="kv-row-desc">{zh ? '包含助手、集、项目记录、全部对话、分支、草稿、附件、笔记、文件夹、笔记回收站、L1/L2 记忆和知识库。也包含数字员工的配置、事项、私聊和家目录文件。恢复会替换备份包含的数据并重启应用。' : 'Includes assistants, sets, project records, conversations, branches, drafts, attachments, notes, note folders and Trash, plus L1/L2 memory and knowledge bases (source files and indexes). It also includes Bot settings, items, private chats and home files. Restore replaces the data covered by the backup and restarts the app.'}</p>
           <p className="kv-row-desc">{zh ? '不包含项目代码、外部链接文件或 CLI 原生会话。换电脑后可能需要重新指定项目目录，外部 CLI 不保证能续聊。' : 'Excludes project source files, externally linked files and CLI native sessions. Project paths may need updating on another computer; CLI session continuation is not guaranteed.'}</p>
@@ -44,7 +44,7 @@ export function BackupSection({ controller, lang }: {
           <Button size="sm" disabled={disabled} onClick={controller.restoreChatBackup}><Download size={13} />{zh ? '恢复全量备份' : 'Restore full backup'}</Button>
         </div>
       </div><div className="backup-divider">
-        <div className="backup-row">
+        <div className="backup-row" data-setting-id="merge">
           <div className="backup-copy"><p className="kv-row-label">{zh ? '合并导入聊天' : 'Merge chat history'}</p>
             <p className="kv-row-desc">{zh ? '从全量备份导入新的对话和附件，保留本机聊天记录。两边各自续聊的对话会保留各自的版本。' : 'Import new chat history and attachments from a full backup while keeping local chats. Diverged conversations retain both versions.'}</p>
           </div>
