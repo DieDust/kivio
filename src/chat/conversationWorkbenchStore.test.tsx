@@ -480,6 +480,7 @@ describe('frontend stylesheet & Markdown bundle decoupling invariants', () => {
       './shared-surfaces.css',
       './window-effects.css',
       './settings-controls.css',
+      './hover.css',
     ])
     expect(appImports[0]).toBe('./core.css')
     expect(appImports).toContain('./settings-03-tabs.css')
