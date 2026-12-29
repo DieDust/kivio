@@ -1,3 +1,4 @@
+import { SidebarDisclosure } from '../SidebarDisclosure'
 import { orderGroupConversations } from '../conversationPins'
 import { editorIntent } from '../composer/editorIntent'
 import { useMemo, type ReactNode } from 'react'
@@ -197,26 +198,28 @@ export function DeviceGroups({
             <span className="min-w-0 truncate">{item.name}</span>
           </button>
         </div>
-        {expanded && visible.length > 0 && (
-          <div className="py-0.5">
-            {visible.map(row => (
-              <DeviceThreadLink
-                key={row.key}
-                row={row}
-                nested
-                lang={lang}
-                navigate={navigate}
-                active={Boolean(activeConversationId && host.environmentId === activeEnvironmentId && row.id === activeConversationId)}
-              />
-            ))}
-          </div>
-        )}
-        {expanded && children.length > previewLimit && (
-          <button type="button" className="ml-5 rounded-md px-1.5 py-0.5 text-left text-[13px] font-medium text-neutral-400 hover:bg-[var(--theme-surface-hover)]"
-            onClick={() => onToggleAll(key)}>
-            {showAll.has(key) ? i18n[lang].chatShowLess : i18n[lang].chatShowMore}
-          </button>
-        )}
+        <SidebarDisclosure open={expanded}>
+          {visible.length > 0 && (
+            <div className="py-0.5">
+              {visible.map(row => (
+                <DeviceThreadLink
+                  key={row.key}
+                  row={row}
+                  nested
+                  lang={lang}
+                  navigate={navigate}
+                  active={Boolean(activeConversationId && host.environmentId === activeEnvironmentId && row.id === activeConversationId)}
+                />
+              ))}
+            </div>
+          )}
+          {children.length > previewLimit && (
+            <button type="button" className="ml-5 rounded-md px-1.5 py-0.5 text-left text-[13px] font-medium text-neutral-400 hover:bg-[var(--theme-surface-hover)]"
+              onClick={() => onToggleAll(key)}>
+              {showAll.has(key) ? i18n[lang].chatShowLess : i18n[lang].chatShowMore}
+            </button>
+          )}
+        </SidebarDisclosure>
       </div>
     )
   })
