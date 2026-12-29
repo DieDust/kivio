@@ -152,6 +152,13 @@ export function ComposerAddMenu({
           shape="circle"
           active={active}
           label={t.chatComposerAdd}
+          title={canPickDirs || sourcesPanel
+            ? t.chatComposerAdd + '\n' + [
+              t.chatComposerAttachments,
+              canPickDirs && t.chatAdditionalDirectories,
+              sourcesPanel && t.chatComposerSources,
+            ].filter(Boolean).join(' · ')
+            : t.chatAddAttachment}
           onClick={toggleMenu}
           disabled={disabled}
           tabIndex={-1}
@@ -242,6 +249,7 @@ export function ComposerAddMenu({
                               type="button"
                               className="grid size-6 shrink-0 place-items-center rounded-md text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700"
                               aria-label={t.chatRemoveAdditionalDirectory.replace('{name}', displayName(entry))}
+                              title={t.chatRemoveAdditionalDirectory.replace('{name}', displayName(entry))}
                               onClick={() =>
                                 commit(directories.filter((item) => normalizeDirPath(item.path) !== normalizeDirPath(entry.path)))
                               }

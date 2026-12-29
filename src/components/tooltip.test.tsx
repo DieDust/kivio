@@ -37,6 +37,46 @@ describe('desktop hover hints', () => {
     expect(button.getAttribute('aria-describedby')).toBe('existing')
   })
 
+  it.each([
+    ['C:\\Users\\studio\\Projects\\kivio\\src\\chat\\tokens.json', 'tokens.json', 'chat'],
+    ['\\\\nas\\work\\drafts\\中文 项目\\', '中文 项目', 'drafts'],
+    ['~/Projects/agent', 'agent', 'Projects'],
+    ['/home/test/project/file.ts', 'file.ts', 'project'],
+    ['在新窗口打开\nD:/design/resources/themes/settings/typography/tokens.json', '在新窗口打开', 'tokens.json'],
+  ])('keeps the leaf and full accessible location for %s', (title, heading, tail) => {
+    render(<button title={title}>Open</button>)
+    const node = screen.getByRole('button')
+    point(node)
+    vi.advanceTimersByTime(400)
+    const tip = screen.getByRole('tooltip')
+    expect(tip).toHaveAttribute('aria-label', title)
+    expect(tip.querySelector('.kv-tooltip-label')?.firstChild?.textContent).toBe(heading)
+    expect(tip.querySelector('.kv-tooltip-trail bdi:last-child')).toHaveTextContent(tail)
+    point(node, 'pointerout')
+    expect(node.title).toBe(title)
+  })
+
+  it.each(['C:\\', '/', '/compact', 'https://example.org/docs/guide', 'Open /etc/hosts'])('leaves %s intact', title => {
+    render(<button title={title}>Open</button>)
+    point(screen.getByRole('button'))
+    vi.advanceTimersByTime(400)
+    const tip = screen.getByRole('tooltip')
+    expect(tip.querySelector('.kv-tooltip-trail')).toBeNull()
+    expect(tip.textContent).toBe(title)
+  })
+
+  it.each([
+    ['加入队列（Enter）· 引导当前运行（Ctrl+Enter）', ['Enter', 'Ctrl+Enter']],
+    ['Steer current run (Enter) · Queue (⌘+Enter)', ['Enter', '⌘+Enter']],
+    ['Stop generating (Esc)', ['Esc']],
+  ])('pairs every action with its shortcut in %s', (title, keys) => {
+    render(<button title={title}>Send</button>)
+    point(screen.getByRole('button'))
+    vi.advanceTimersByTime(400)
+    const tip = screen.getByRole('tooltip')
+    expect(Array.from(tip.querySelectorAll('.kv-tooltip-action kbd'), kbd => kbd.textContent)).toEqual(keys)
+  })
+
   it('preserves the name of an icon button whose only label is a native title', () => {
     render(<button title="Close"><svg aria-hidden="true" /></button>)
     const button = screen.getByRole('button', { name: 'Close' })

@@ -49,11 +49,67 @@
   -webkit-app-region: no-drag;
 }
 
-.kv-tooltip-detail {
+.kv-tooltip-label {
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.kv-tooltip-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.kv-tooltip-action + .kv-tooltip-action {
+  margin-top: 5px;
+}
+
+.kv-tooltip:has(.kv-tooltip-detail, .kv-tooltip-trail) {
+  padding: 8px 12px;
+}
+
+.kv-tooltip-detail,
+.kv-tooltip-trail {
   display: block;
   margin-top: 3px;
   color: var(--text-muted);
   font-weight: 400;
+}
+
+.kv-tooltip-trail {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  font-size: var(--kv-text-xs);
+}
+
+.kv-tooltip-trail bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kv-tooltip-trail bdi:first-child,
+.kv-tooltip-trail bdi:last-child {
+  flex-shrink: 0;
+  max-width: 55%;
+}
+
+.kv-tooltip-trail bdi + bdi::before {
+  content: '';
+  display: inline-block;
+  width: 5px;
+  height: 5px;
+  margin: 0 7px 2px 0;
+  border-block-start: 1px solid var(--text-faint);
+  border-inline-end: 1px solid var(--text-faint);
+  transform: rotate(45deg);
+}
+
+.kv-tooltip-leaf {
+  color: var(--text);
+  font-weight: 500;
 }
 
 .kv-tooltip kbd {

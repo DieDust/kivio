@@ -17,6 +17,7 @@ describe('ComposerAddMenu', () => {
       />,
     )
 
+    expect(screen.getByLabelText('添加')).toHaveAttribute('title', '添加\n附件 · 参考目录')
     fireEvent.click(screen.getByLabelText('添加'))
     expect(screen.getByText('添加附件')).toBeTruthy()
     expect(screen.getByRole('button', { name: '添加参考目录' })).toBeTruthy()
@@ -29,6 +30,7 @@ describe('ComposerAddMenu', () => {
 
   it('hides directory actions when the conversation cannot attach folders', () => {
     render(<ComposerAddMenu onAddAttachment={() => undefined} />)
+    expect(screen.getByLabelText('添加')).toHaveAttribute('title', '添加附件')
 
     fireEvent.click(screen.getByLabelText('添加'))
     expect(screen.getByText('添加附件')).toBeTruthy()

@@ -1,18 +1,35 @@
+import { pathTrail } from './pathTrail'
+
 // One delegated tooltip per window. Keep title on idle controls (including portals and
 // editor chips). Only mask the hovered title, with "" blocking inheritance from a parent.
 const triggerSelector = '[title], [data-kv-tooltip-side]'
 const shortcut = /^(.+?)\s*[（(]((?:Ctrl|Cmd|Alt|Shift|⌘|⌥|⇧|F\d|Esc|Enter|Tab)[^()（）]*)[)）]$/i
 
-function appendText(element: HTMLElement, text: string) {
-  // Prefer directory boundaries to splitting a filename in the middle.
-  for (const part of text.split(/([\\/]+)/)) {
-    element.append(part)
-    if (part.startsWith('/') || part.startsWith('\\')) element.append(document.createElement('wbr'))
+function appendPath(label: HTMLElement, path: string, heading?: string) {
+  const location = pathTrail(path, Boolean(heading))
+  if (!location) return false
+  label.textContent = heading || location.name
+  const trail = document.createElement('span')
+  trail.className = 'kv-tooltip-trail'
+  trail.dir = 'ltr'
+  for (const text of location.parents) {
+    const crumb = document.createElement('bdi')
+    crumb.textContent = text
+    trail.append(crumb)
   }
+  if (heading) {
+    const leaf = document.createElement('bdi')
+    leaf.className = 'kv-tooltip-leaf'
+    leaf.textContent = location.name
+    trail.append(leaf)
+  }
+  label.append(trail)
+  return true
 }
 
 function fill(tip: HTMLElement, anchor: HTMLElement, text: string) {
   tip.replaceChildren()
+  tip.removeAttribute('aria-label')
   const { deviceColor, deviceOffline } = anchor.dataset
   if (deviceColor) {
     const dot = document.createElement('span')
@@ -22,22 +39,34 @@ function fill(tip: HTMLElement, anchor: HTMLElement, text: string) {
     tip.append(dot)
   }
   const [first, ...lines] = text.trim().split(/\r?\n/)
-  const keys = first.match(shortcut)
   const label = document.createElement('span')
-  appendText(label, keys?.[1] || first)
+  label.className = 'kv-tooltip-label'
   label.dir = 'auto'
+  tip.append(label)
+  if (lines.length <= 1 && appendPath(label, lines[0] || first, lines.length ? first : undefined)) {
+    tip.setAttribute('aria-label', text)
+    return
+  }
+  // Queue and steer each have their own shortcut. Keep the keycaps aligned.
+  const actions = first.split(/\s*·\s*/).map(action => action.match(shortcut))
+  if (actions.every(match => match !== null)) {
+    for (const [, action, key] of actions) {
+      const row = document.createElement('span')
+      row.className = 'kv-tooltip-action'
+      const kbd = document.createElement('kbd')
+      kbd.textContent = key.replace(/^Ctrl(?=[A-Z]$)/, 'Ctrl+')
+      row.append(action, kbd)
+      label.append(row)
+    }
+  } else {
+    label.textContent = first
+  }
   if (lines.length) {
     const detail = document.createElement('span')
     detail.className = 'kv-tooltip-detail'
-    appendText(detail, lines.join('\n').trim())
+    detail.textContent = lines.join('\n').trim()
     detail.dir = 'auto'
     label.append(detail)
-  }
-  tip.append(label)
-  if (keys) {
-    const kbd = document.createElement('kbd')
-    kbd.textContent = keys[2].replace(/^Ctrl(?=[A-Z]$)/, 'Ctrl+')
-    tip.append(kbd)
   }
 }
 

@@ -38,7 +38,7 @@ export function WindowControls() {
   if (!isMac) {
     return (
       <div className="chat-win-controls chat-win-controls--win" data-tauri-drag-region="false">
-        <button type="button" className="chat-win-btn" onClick={handleMinimize} aria-label={t.chatWinMinimize}>
+        <button type="button" className="chat-win-btn" onClick={handleMinimize} aria-label={t.chatWinMinimize} title={t.chatWinMinimize}>
           <CaptionIcon kind="minimize" />
         </button>
         <button type="button" className="chat-win-btn" onClick={handleMaximize} aria-label={maximizeLabel} title={maximizeLabel}>
@@ -49,6 +49,7 @@ export function WindowControls() {
           className="chat-win-btn chat-win-btn--close"
           onClick={handleClose}
           aria-label={t.chatWinClose}
+          title={t.chatWinClose}
         >
           <CaptionIcon kind="close" />
         </button>
@@ -56,6 +57,7 @@ export function WindowControls() {
     )
   }
 
+  const labels = { close: t.chatWinClose, minimize: t.chatWinMinimize, maximize: maximizeLabel }
   return (
     <div className="chat-traffic" data-tauri-drag-region="false">
       {(['close', 'minimize', 'maximize'] as TrafficButton[]).map((kind) => (
@@ -71,13 +73,8 @@ export function WindowControls() {
                 ? handleMinimize
                 : handleMaximize
           }
-          aria-label={
-            kind === 'close'
-              ? t.chatWinClose
-              : kind === 'minimize'
-                ? t.chatWinMinimize
-                : t.chatWinMaximize
-          }
+          aria-label={labels[kind]}
+          title={labels[kind]}
         />
       ))}
     </div>

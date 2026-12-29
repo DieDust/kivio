@@ -559,7 +559,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, Props>(function C
           const kind = node.attrs.kind === 'skill' ? 'skill' : 'command'
           dom.dataset.commandKind = kind
           const command = current.current.commands.find(item => item.id === node.attrs.id)
-          dom.title = command?.description ? `${node.attrs.token} — ${command.description}` : node.attrs.token
+          dom.title = command?.description ? `${node.attrs.token}\n${command.description}` : node.attrs.token
           dom.append(createCommandGlyphElement(kind, 14))
           const label = document.createElement('span')
           label.textContent = String(node.attrs.token).replace(/^[/$]+/, '')
@@ -575,7 +575,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, Props>(function C
           if (bot) {
             const ink = resolveBotInkColor(bot.color, bot.avatar.kind === 'mascot' ? bot.avatar.id : null)
             dom.style.setProperty('--bot-mention-color', isVeryLightHex(ink) ? 'var(--text)' : ink)
-            dom.title = bot.soulSummary ? `${bot.name} — ${bot.soulSummary}` : bot.name
+            dom.title = bot.soulSummary ? `${bot.name}\n${bot.soulSummary}` : bot.name
             dom.append(createBotAvatarElement(bot.avatar, ink, 17, bot.paused))
           }
           const label = document.createElement('span')
@@ -589,7 +589,7 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, Props>(function C
           dom.contentEditable = 'false'
           dom.dataset.pluginMention = node.attrs.id
           const plugin = current.current.plugins?.find(item => item.id === node.attrs.id)
-          dom.title = plugin?.description ? `${plugin.name} — ${plugin.description}` : String(node.attrs.name)
+          dom.title = plugin?.description ? `${plugin.name}\n${plugin.description}` : String(node.attrs.name)
           dom.append(createPluginIconElement(plugin ?? { name: String(node.attrs.name), kind: node.attrs.kind, iconUrl: node.attrs.iconUrl }, 15))
           const label = document.createElement('span')
           label.textContent = plugin?.name ?? String(node.attrs.name)
