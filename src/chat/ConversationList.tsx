@@ -583,7 +583,7 @@ const ConversationRow = memo(function ConversationRow({
               e.stopPropagation()
               void onTogglePinConversation(conv.id, !conv.pinned)
             }}
-            className={`shrink-0 rounded-md p-0.5 hover:bg-neutral-900/[0.06] ${
+            className={`shrink-0 rounded-md p-0.5 hover:bg-[color-mix(in_srgb,var(--text)_6%,transparent)] ${
               conv.pinned ? 'text-neutral-700' : 'text-neutral-400 hover:text-neutral-700'
             }`}
             aria-label={conv.pinned ? t.chatUnpin : t.chatPin}
@@ -598,7 +598,7 @@ const ConversationRow = memo(function ConversationRow({
               e.stopPropagation()
               onBeginArchive(conv)
             }}
-            className="shrink-0 rounded-md p-0.5 text-neutral-400 hover:bg-neutral-900/[0.06] hover:text-neutral-700"
+            className="shrink-0 rounded-md p-0.5 text-neutral-400 hover:bg-[color-mix(in_srgb,var(--text)_6%,transparent)] hover:text-neutral-700"
             aria-label={t.chatLibArchive}
             title={t.chatLibArchive}
           >
@@ -617,7 +617,7 @@ const ConversationRow = memo(function ConversationRow({
           aria-label={forksExpanded ? t.chatCollapseBranches : t.chatExpandBranches}
           aria-expanded={forksExpanded}
           title={t.chatBranchCount.replace('{count}', String(forkCount))}
-          className={`mr-0.5 flex h-5 shrink-0 items-center gap-0.5 rounded px-1 text-[11px] font-medium tabular-nums text-neutral-400 transition-colors hover:bg-neutral-900/[0.06] hover:text-neutral-700 dark:text-neutral-500 dark:hover:text-neutral-200 ${
+          className={`mr-0.5 flex h-5 shrink-0 items-center gap-0.5 rounded px-1 text-[11px] font-medium tabular-nums text-neutral-400 transition-colors hover:bg-[color-mix(in_srgb,var(--text)_6%,transparent)] hover:text-neutral-700 dark:text-neutral-500 dark:hover:text-neutral-200 ${
             rowCardLayout ? 'mt-2 self-start' : ''
           }`}
         >
@@ -1103,7 +1103,7 @@ export const ConversationList = memo(function ConversationList({
           const groupMarker = pinnedHeader
             ? <div className="px-2 pb-0.5 pt-1 text-[11px] font-medium text-neutral-400 dark:text-neutral-500">{t.chatPinnedGroup}</div>
             : pinnedDivider
-              ? <div className="mx-2 my-1.5 h-px bg-neutral-900/[0.06]" role="separator" />
+              ? <div className="mx-2 my-1.5 h-px bg-[color-mix(in_srgb,var(--text)_6%,transparent)]" role="separator" />
               : null
 
           if (entry.kind === 'device') {
@@ -1162,7 +1162,7 @@ export const ConversationList = memo(function ConversationList({
                             type="button"
                             data-no-drag
                             onClick={() => toggleShowAllForks(conv.id)}
-                            className="ml-2 mt-0.5 rounded-md px-1.5 py-0.5 text-left text-[11.5px] font-medium text-neutral-400 transition-colors hover:bg-[var(--theme-surface-hover)] hover:text-neutral-600 dark:text-neutral-500 dark:hover:text-neutral-300"
+                            className="kv-side-option ml-2 mt-0.5 rounded-md px-1.5 py-0.5 text-left text-[11.5px] font-medium text-neutral-400 hover:text-neutral-600 dark:text-neutral-500 dark:hover:text-neutral-300"
                           >
                             {showAllChildren
                               ? t.chatShowLessBranches

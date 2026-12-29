@@ -123,7 +123,7 @@ export function GitHistory({ workdir, lang, active, refreshKey }: { workdir: str
 
   const rows = useMemo(() => layoutGitGraph(commits), [commits])
   const columns = Math.max(2, ...rows.map((row) => row.width))
-  return <div className="flex min-h-0 flex-1 flex-col bg-[var(--theme-surface-soft)] text-neutral-700 bg-neutral-50">
+  return <div className="flex min-h-0 flex-1 flex-col text-neutral-700">
     <div className="flex items-center justify-between gap-2 border-b border-neutral-200/60 px-2 py-1">
       <span className="flex items-center gap-1.5 text-[11px] text-neutral-500"><GitBranch size={12} /> Graph {loading && <Loader2 size={11} className="animate-spin" />}</span>
       <Select
@@ -166,7 +166,7 @@ export function GitHistory({ workdir, lang, active, refreshKey }: { workdir: str
         />}
     </div>
     {selected && <div className="custom-scrollbar max-h-[45%] shrink-0 overflow-auto border-t border-neutral-200">
-      <div className="sticky top-0 z-10 flex items-start gap-2 bg-[var(--theme-surface-soft)] px-2 py-2 bg-neutral-50">
+      <div className="chat-dock-sticky-header sticky top-0 z-10 flex items-start gap-2 px-2 py-2">
         <div className="min-w-0 flex-1"><div className="truncate text-[12px] font-medium" title={selected.subject}>{selected.subject}</div><div className="mt-0.5 truncate text-[10px] text-neutral-500">{selected.shortSha} · {selected.authorName} · {relativeTime(selected.authorDate, lang)}</div>
           {(selected.parents?.length ?? 0) > 1 && <div className="mt-1 text-[10px] text-neutral-500">{zh ? '合并提交 · 相对第一父提交' : 'Merge commit · compared to first parent'}</div>}
         </div>

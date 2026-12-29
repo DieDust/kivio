@@ -215,7 +215,7 @@ export function GitPanel({ workdir, active, lang, onRevealInTree }: GitPanelProp
     const collapsed = collapsedSections[key] ?? false
     return (
       <div key={key}>
-        <div className="sticky top-0 z-10 flex items-center gap-1 bg-[var(--theme-surface-soft)] px-2 py-1">
+        <div className="chat-dock-sticky-header sticky top-0 z-10 flex items-center gap-1 px-2 py-1">
           <button
             type="button"
             className="flex min-w-0 flex-1 items-center gap-1 text-left"
@@ -377,7 +377,7 @@ export function GitPanel({ workdir, active, lang, onRevealInTree }: GitPanelProp
               type="button"
               className={`rounded px-2 py-0.5 text-[11px] transition-colors ${
                 view === item
-                  ? 'bg-neutral-50 font-medium text-neutral-800 shadow-sm'
+                  ? 'chat-dock-seg-active font-medium text-neutral-800 shadow-sm'
                   : 'text-neutral-500 hover:text-neutral-700'
               }`}
               onClick={() => setView(item)}
@@ -393,7 +393,7 @@ export function GitPanel({ workdir, active, lang, onRevealInTree }: GitPanelProp
         {branchOpen && (
           <>
             <div className="fixed inset-0 z-[150]" onClick={() => setBranchOpen(false)} />
-            <div className="custom-scrollbar absolute left-1 right-1 top-full z-[160] mt-1 max-h-64 overflow-auto rounded-lg border border-neutral-200 bg-neutral-50 py-1 shadow-lg">
+            <div className="custom-scrollbar absolute left-1 right-1 top-full z-[160] mt-1 max-h-64 overflow-auto rounded-lg border border-[var(--theme-surface-border)] bg-[var(--theme-surface)] py-1 shadow-lg">
               <div className="flex items-center gap-1 px-2 py-1">
                 <div className="min-w-0 flex-1">
                   <Input

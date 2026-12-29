@@ -162,7 +162,7 @@ export function BackgroundTasksPanel({ active, lang, conversationId, conversatio
       {running.map((task) => (
         <div
           key={task.id}
-          className="flex items-start gap-2 rounded-xl px-2 py-2 hover:bg-neutral-100/70"
+          className="flex items-start gap-2 rounded-xl px-2 py-2 hover:bg-[color-mix(in_srgb,var(--text)_5%,transparent)]"
         >
           <TaskGlyph kind={task.kind} />
           <div className="min-w-0 flex-1">
@@ -197,7 +197,7 @@ export function BackgroundTasksPanel({ active, lang, conversationId, conversatio
           <button
             type="button"
             onClick={() => void clearFinished()}
-            className="rounded-md px-1.5 py-0.5 text-[11px] text-neutral-400 hover:bg-neutral-100 hover:text-neutral-600"
+            className="rounded-md px-1.5 py-0.5 text-[11px] text-neutral-400 hover:bg-[color-mix(in_srgb,var(--text)_6%,transparent)] hover:text-neutral-600"
           >
             {t.chatBgClear}
           </button>

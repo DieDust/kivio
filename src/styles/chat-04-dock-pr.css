@@ -637,19 +637,9 @@
   font-size: 11px;
 }
 
-.chat-pr-body:not(.is-expanded).is-clipped::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 48px;
-  background: linear-gradient(to bottom, transparent, var(--theme-surface-soft));
-  pointer-events: none;
-}
-
-.chat-pr-row.is-open .chat-pr-body:not(.is-expanded).is-clipped::after {
-  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--text) 5%, var(--theme-surface-soft)));
+.chat-pr-body:not(.is-expanded).is-clipped {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 48px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 48px), transparent);
 }
 
 .chat-pr-file {

@@ -336,15 +336,13 @@ function SidebarUserFooter({
 
   return (
     <div
-      className="chat-sidebar-footer shrink-0 border-t border-neutral-200/60 p-1.5"
+      className="chat-sidebar-footer shrink-0 border-t border-[color-mix(in_srgb,var(--text)_8%,transparent)] p-1.5"
       data-tauri-drag-region="false"
     >
       <div
         ref={rowRef}
-        className={`flex w-full items-center gap-1 rounded-[var(--kv-sidebar-radius)] px-1.5 py-1 transition-colors ${
-          menuRect || settingsActive
-            ? 'bg-[var(--theme-surface-active)]'
-            : 'hover:bg-[var(--theme-surface-hover)]'
+        className={`kv-side-option flex w-full items-center gap-1 rounded-[var(--kv-sidebar-radius)] px-1.5 py-1 ${
+          menuRect || settingsActive ? 'is-active' : ''
         }`}
       >
         <button
@@ -467,18 +465,12 @@ function ExtensionsNav({
 
   if (items.length === 0) return null
 
-  const highlighted = expanded || !!effectiveActiveItem
-
   return (
     <div className="py-0.5">
       <button
         type="button"
         onClick={() => setExpanded((open) => !open)}
-        className={`kv-nav-motion group flex w-full items-center gap-2.5 rounded-[var(--kv-sidebar-radius)] px-3 py-1.5 text-left text-[13px] font-medium transition-colors ${
-          highlighted
-            ? 'bg-[var(--theme-surface-active)] text-neutral-900'
-            : 'text-neutral-800 hover:bg-[var(--theme-surface-hover)]'
-        }`}
+        className="kv-nav-motion kv-side-option group flex w-full items-center gap-2.5 rounded-[var(--kv-sidebar-radius)] px-3 py-1.5 text-left text-[13px] font-medium text-neutral-800"
         aria-expanded={expanded}
       >
         <span className="flex h-5 w-5 shrink-0 items-center justify-center text-neutral-600 transition-colors group-hover:text-neutral-800">
@@ -503,10 +495,10 @@ function ExtensionsNav({
                 key={item.id}
                 type="button"
                 onClick={() => onSelectItem(item.id)}
-                className={`kv-nav-motion flex items-center gap-2 rounded-[var(--kv-sidebar-radius)] py-1.5 pl-2 pr-1 text-left text-[13px] transition-colors ${
+                className={`kv-nav-motion kv-side-option flex items-center gap-2 rounded-[var(--kv-sidebar-radius)] py-1.5 pl-2 pr-1 text-left text-[13px] ${
                   active
-                    ? 'font-medium text-neutral-900'
-                    : 'text-neutral-700 hover:bg-[var(--theme-surface-hover)] hover:text-neutral-900'
+                    ? 'is-active font-medium text-neutral-900'
+                    : 'text-neutral-700'
                 }`}
               >
                 <span className={`flex h-4 w-4 shrink-0 items-center justify-center ${
@@ -2168,7 +2160,7 @@ export const Sidebar = memo(function Sidebar({
               )}
             {!flatView && activeTab === 'projects' && (
             <section key="projects" className="chat-motion-tab-in group/projects pb-2 pt-1">
-                <div className="mt-1.5 space-y-1">
+                <div className="mt-1.5 flex flex-col gap-1.5">
                   {deviceGroups('project', 'before')}
                   {visibleProjects.map((project) => {
                     const active = activeSelectedProject?.id === project.id && (!activeSelectedProject.environmentId || activeSelectedProject.environmentId === directory.owner)
@@ -2188,10 +2180,8 @@ export const Sidebar = memo(function Sidebar({
                       >
                         <div
                           onPointerDown={(e) => projectDrag.startDrag(e, project.id)}
-                          className={`kv-sidebar-group-row group relative flex min-w-0 items-center ${
-                            active
-                              ? 'is-active bg-[var(--theme-surface-active)]'
-                              : 'hover:bg-[var(--theme-surface-hover)]'
+                          className={`kv-sidebar-group-row kv-folder-row group relative flex min-w-0 items-center ${
+                            active ? 'is-active' : ''
                           }`}
                         >
                           <button
@@ -2199,7 +2189,7 @@ export const Sidebar = memo(function Sidebar({
                             onClick={() => {
                               setCollapsedGroups(toggleGroup(groupId))
                             }}
-                            className={`flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1 text-left text-[13px] ${
+                            className={`flex h-full min-w-0 flex-1 items-center gap-1.5 px-2 text-left text-[13px] ${
                               active
                                 ? 'font-semibold text-neutral-900'
                                 : 'font-medium text-neutral-600'
@@ -2292,7 +2282,7 @@ export const Sidebar = memo(function Sidebar({
                             onClick={() => {
                               setExpandedLists(toggleGroup(groupId))
                             }}
-                            className="ml-5 rounded-md px-1.5 py-0.5 text-left text-[13px] font-medium text-neutral-400 transition-colors hover:bg-[var(--theme-surface-hover)] hover:text-neutral-600 dark:text-neutral-500"
+                            className="kv-side-option ml-5 rounded-md px-1.5 py-0.5 text-left text-[13px] font-medium text-neutral-400 hover:text-neutral-600 dark:text-neutral-500"
                           >
                             {expanded ? t.chatShowLess : t.chatShowMore}
                           </button>
@@ -2308,13 +2298,13 @@ export const Sidebar = memo(function Sidebar({
 
             {!flatView && activeTab === 'sets' && (
             <section key="sets" className="chat-motion-tab-in group/sets pb-2 pt-1">
-                <div className="mt-1.5 space-y-1">
+                <div className="mt-1.5 flex flex-col gap-1.5">
                   {deviceGroups('set', 'before')}
                   {setGroupIds.length === 0 ? (
                     <button
                       type="button"
                       onClick={openCreateSetDialog}
-                      className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1 text-left text-[13px] text-neutral-400 transition-colors hover:bg-[var(--theme-surface-hover)] hover:text-neutral-600 dark:text-neutral-500"
+                      className="kv-side-option flex w-full items-center gap-1.5 rounded-lg px-2 py-1 text-left text-[13px] text-neutral-400 hover:text-neutral-600 dark:text-neutral-500"
                     >
                       <Plus size={14} strokeWidth={2} className="shrink-0" />
                       {t.chatNewSet}
@@ -2341,10 +2331,8 @@ export const Sidebar = memo(function Sidebar({
                         >
                           <div
                             onPointerDown={(e) => setDrag.startDrag(e, set.id)}
-                            className={`kv-sidebar-group-row group relative flex min-w-0 items-center ${
-                              active
-                                ? 'is-active bg-[var(--theme-surface-active)]'
-                                : 'hover:bg-[var(--theme-surface-hover)]'
+                            className={`kv-sidebar-group-row kv-folder-row group relative flex min-w-0 items-center ${
+                              active ? 'is-active' : ''
                             }`}
                           >
                             <button
@@ -2352,7 +2340,7 @@ export const Sidebar = memo(function Sidebar({
                               onClick={() => {
                                 setCollapsedGroups(toggleGroup(groupId))
                               }}
-                              className={`flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1 text-left text-[13px] ${
+                              className={`flex h-full min-w-0 flex-1 items-center gap-1.5 px-2 text-left text-[13px] ${
                                 active
                                   ? 'font-semibold text-neutral-900'
                                   : 'font-medium text-neutral-600'
@@ -2450,7 +2438,7 @@ export const Sidebar = memo(function Sidebar({
                                 onClick={() => {
                                   setExpandedLists(toggleGroup(groupId))
                                 }}
-                                className="ml-5 rounded-md px-1.5 py-0.5 text-left text-[13px] font-medium text-neutral-400 transition-colors hover:bg-[var(--theme-surface-hover)] hover:text-neutral-600 dark:text-neutral-500"
+                                className="kv-side-option ml-5 rounded-md px-1.5 py-0.5 text-left text-[13px] font-medium text-neutral-400 hover:text-neutral-600 dark:text-neutral-500"
                               >
                                 {expanded ? t.chatShowLess : t.chatShowMore}
                               </button>

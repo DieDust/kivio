@@ -191,11 +191,11 @@ export function DeviceGroups({
     ) : null
     return (
       <div key={key} className="min-w-0">
-        <div className="kv-sidebar-group-row flex min-w-0 items-center hover:bg-[var(--theme-surface-hover)]">
+        <div className="kv-sidebar-group-row kv-folder-row flex min-w-0 items-center">
           {children.length > 0 && (
             <button
               type="button"
-              className={`inline-flex shrink-0 items-center justify-end gap-1.5 py-1 text-[var(--text-muted)] ${kind === 'set' ? 'pl-2' : 'w-[23px]'} ${!host.ready ? 'opacity-50' : ''}`}
+              className={`inline-flex h-full shrink-0 items-center justify-end gap-1.5 text-[var(--text-muted)] ${kind === 'set' ? 'pl-2' : 'w-[23px]'} ${!host.ready ? 'opacity-50' : ''}`}
               aria-expanded={expanded}
               aria-label={(expanded ? i18n[lang].chatCollapseNamed : i18n[lang].chatExpandNamed).replace('{name}', item.name)}
               onClick={() => onToggle(key)}
@@ -205,7 +205,7 @@ export function DeviceGroups({
             </button>
           )}
           <button type="button" disabled={!host.ready} {...editorIntent(environmentId)}
-            className={`flex min-w-0 flex-1 items-center gap-1.5 py-1 pr-2 text-left text-[13px] font-medium text-neutral-600 disabled:opacity-50 ${children.length ? 'pl-1.5' : 'pl-2'}`}
+            className={`flex h-full min-w-0 flex-1 items-center gap-1.5 pr-2 text-left text-[13px] font-medium text-neutral-600 disabled:opacity-50 ${children.length ? 'pl-1.5' : 'pl-2'}`}
             title={host.label} aria-label={`${item.name} · ${host.label}`}
             onClick={() => navigate(target)}>
             {!children.length && (
@@ -233,7 +233,7 @@ export function DeviceGroups({
             </div>
           )}
           {children.length > previewLimit && (
-            <button type="button" className="ml-5 rounded-md px-1.5 py-0.5 text-left text-[13px] font-medium text-neutral-400 hover:bg-[var(--theme-surface-hover)]"
+            <button type="button" className="kv-side-option ml-5 rounded-md px-1.5 py-0.5 text-left text-[13px] font-medium text-neutral-400 hover:text-neutral-600 dark:text-neutral-500"
               onClick={() => onToggleAll(key)}>
               {showAll.has(key) ? i18n[lang].chatShowLess : i18n[lang].chatShowMore}
             </button>

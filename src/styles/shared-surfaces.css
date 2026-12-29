@@ -534,6 +534,9 @@ html[data-focus-source="pointer"] :focus-visible:not(
   background: var(--theme-surface-active);
   color: var(--text);
 }
+.kv-sidebar-nav-item[aria-current="page"] .kv-sidebar-nav-icon {
+  color: var(--text);
+}
 .kv-sidebar-nav-item:disabled { opacity: 0.4; }
 .kv-sidebar-nav-icon {
   display: flex;
