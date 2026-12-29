@@ -321,42 +321,69 @@
 /* ===== 左右侧面板开合 =====
    布局只切换一次，绝不逐帧改宽：transition margin / width 会让 flex 主区每帧变宽，
    长聊天里的 Markdown / 代码块连续重排，开合把聊天区一起拖卡（拖拽调宽另走 rAF 直写变量）。
-   - 展开：面板立即占位，自身淡入并轻移到位。
-   - 收起：主区立即铺满；面板改为绝对定位浮在上层淡出，播完再隐藏。
+   - 展开时立即占位，收起时浮在主区上方。左右抽屉按实际宽度滑到窗口边缘后再隐藏。
    - 主区不跟着改宽动画，而是由 usePanelShiftMotion 把内容从旧中心平移到新中心（只动 transform）。
    面板始终压在主区之上，主区平移时从面板下方滑过。 */
 .chat-sidebar-shell,
 .chat-dock-shell {
   position: relative;
   z-index: 2;
+}
+
+/* 标题栏的色块和分隔线与下方抽屉共用一条轨迹，包括中途反向。 */
+.chat-sidebar-shell,
+.chat-titlebar-panel-bg--sidebar {
+  --panel-exit: -100%;
+  width: var(--chat-sidebar-width, 240px);
+  border-right: 1px solid var(--theme-surface-border);
+}
+
+.chat-dock-shell,
+.chat-titlebar-panel-bg--dock {
+  --panel-exit: 100%;
+  width: var(--chat-dock-width, 360px);
+  border-left: 1px solid var(--theme-surface-border);
+}
+
+.chat-sidebar-shell,
+.chat-dock-shell,
+.chat-titlebar-panel-bg {
+  margin: 0;
   transition:
-    opacity var(--kv-dur-normal) var(--kv-ease-out),
-    transform var(--kv-dur-normal) var(--kv-ease-standard),
-    visibility 0s linear 0s;
+    transform var(--kv-dur-slow) var(--kv-ease-standard),
+    visibility 0s linear var(--panel-hide-delay, 0s),
+    background-color var(--chat-panel-color-duration, 0s) var(--kv-ease-out),
+    border-color var(--chat-panel-color-duration, 0s) var(--kv-ease-out);
 }
 
 .chat-sidebar-shell.is-collapsed,
-.chat-dock-shell.is-collapsed {
+.chat-dock-shell.is-collapsed,
+.chat-titlebar-panel-bg:not(.is-visible) {
+  --panel-hide-delay: var(--kv-dur-slow);
   position: absolute;
   top: 0;
   bottom: 0;
-  opacity: 0;
+  transform: translateX(var(--panel-exit));
   visibility: hidden;
   pointer-events: none;
-  transition:
-    opacity var(--kv-dur-normal) var(--kv-ease-in),
-    transform var(--kv-dur-normal) var(--kv-ease-in),
-    visibility 0s linear var(--kv-dur-normal);
 }
 
-.chat-sidebar-shell {
-  width: var(--chat-sidebar-width, 240px);
-  border-right: 1px solid var(--theme-surface-border);
-  margin: 0;
-}
-
-.chat-sidebar-shell.is-collapsed {
+.chat-sidebar-shell.is-collapsed,
+.chat-titlebar-panel-bg--sidebar {
   left: 0;
+}
+
+.chat-dock-shell.is-collapsed,
+.chat-titlebar-panel-bg--dock {
+  right: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-sidebar-shell.is-collapsed,
+  .chat-dock-shell.is-collapsed,
+  .chat-titlebar-panel-bg:not(.is-visible) {
+    --panel-hide-delay: 0s;
+  }
 }
 
 /* 右缘拖拽手柄：6px 命中区，hover / 拖动时才露出细线，避免常驻一条分割线。 */
@@ -407,21 +434,35 @@
   transition: none;
 }
 
-.chat-dock-shell {
-  /* 宽度由内联 CSS 变量 --chat-dock-width 驱动（拖拽时 rAF 直写，不经 React）。 */
-  width: var(--chat-dock-width, 360px);
-  border-left: 1px solid var(--theme-surface-border);
-  margin: 0;
+/* 工作区菜单挂在 portal 内，沿自己的右边缘开合，避免滑到相邻 Dock 上。 */
+.chat-workspace-drawer {
+  clip-path: inset(-48px);
+  transition:
+    transform var(--kv-dur-slow) var(--kv-ease-standard),
+    clip-path var(--kv-dur-slow) var(--kv-ease-standard);
 }
 
-.chat-dock-shell.is-collapsed {
-  right: 0;
-  transform: translateX(12px);
+@starting-style {
+  .chat-workspace-drawer {
+    transform: translateX(100%);
+    clip-path: inset(0 100% 0 0);
+  }
 }
 
-/* 主区平移期间裁掉越出自身的内容，不从半透明面板（原生材质）下面透出来。 */
-.chat-panel-shift-host.is-panel-shifting {
-  overflow: clip;
+.chat-workspace-drawer.is-closing {
+  transform: translateX(100%);
+  clip-path: inset(0 100% 0 0);
+  transition-duration: var(--kv-dur-fast);
+  transition-timing-function: var(--kv-ease-in);
+  pointer-events: none;
+}
+
+/* 抽屉的可见边缘和主区最终布局边缘不同。阅读面补到移动边缘，文字随同裁切，
+   避免展开时预先截字、收起时文字穿透 Mica。 */
+.chat-themed-surface.is-panel-shifting {
+  overflow: visible;
+  clip-path: inset(0);
+  box-shadow: 0 0 0 100vw var(--theme-surface);
 }
 
 .chat-dock-launcher {
@@ -2851,7 +2892,20 @@ html[data-focus-source="keyboard"] .kv-context-trigger:focus-visible {
   animation: chat-motion-view-in var(--kv-dur-normal) var(--kv-ease-standard) backwards;
 }
 
-/* 从设置页切回会话或中心页：直接瞬切，不重播入场动画。 */
+/* 设置与主画面共用路由外壳，返回时不再叠加子页面的入场。 */
+.chat-panel-shift-host.is-settings-route > :not([hidden]),
+.chat-route-from-settings {
+  animation: chat-route-slide var(--kv-dur-normal) var(--kv-ease-standard) backwards;
+}
+
+.chat-route-from-settings {
+  --chat-route-offset: -16px;
+}
+
+@keyframes chat-route-slide {
+  from { opacity: 0.6; transform: translateX(var(--chat-route-offset, 16px)); }
+  to { opacity: 1; transform: none; }
+}
 .chat-route-from-settings > .chat-motion-pane-in,
 .chat-route-from-settings > .chat-motion-view-in {
   animation: none;
