@@ -1049,7 +1049,17 @@ describe('Sidebar view choice', () => {
     await act(async () => {})
     checkIcons()
     const background = screen.getByText('Studio chat')
-    if (sidebarView === 'classic') expect(background.closest('button')).toHaveAttribute('title', 'Studio')
+    if (sidebarView === 'classic') {
+      const button = background.closest('button')!
+      expect(button).not.toHaveAttribute('title')
+      expect(button).toHaveAttribute('aria-description', 'Studio')
+      fireEvent.pointerEnter(button)
+      const preview = await screen.findByRole('tooltip')
+      expect(preview).toHaveTextContent('Studio chat')
+      expect(within(preview).getByText('Studio')).toBeVisible()
+      fireEvent.pointerLeave(button)
+      expect(screen.queryByRole('tooltip')).toBeNull()
+    }
     expect(screen.queryByRole('button', { name: '归档' })).toBeNull()
     await act(async () => finish())
     checkIcons()

@@ -1,4 +1,6 @@
+import { ConversationPreview } from '../ConversationPreview'
 import { SidebarDisclosure } from '../SidebarDisclosure'
+import { useConversationPreview } from '../useConversationPreview'
 import { orderGroupConversations } from '../conversationPins'
 import { editorIntent } from '../composer/editorIntent'
 import { useMemo, type ReactNode } from 'react'
@@ -53,14 +55,15 @@ export function DeviceThreadLink({ row, navigate, lang, nested, cardLayout, acti
 }) {
   const { host, thread } = row
   const isRunning = thread.status === 'running'
+  const hover = useConversationPreview()
   const layout = cardLayout
     ? 'kv-conv-row gap-1.5 py-2 pl-[26px] pr-2 leading-5'
     : 'kv-conv-row h-8 gap-1 pl-[26px] pr-1.5 leading-5'
-  const project = cardLayout && thread.projectId ? host.snapshot?.projects.find(item => item.id === thread.projectId) : null
-  const set = cardLayout && thread.setId ? host.snapshot?.sets.find(item => item.id === thread.setId) : null
+  const project = (cardLayout || hover.anchor) && thread.projectId ? host.snapshot?.projects.find(item => item.id === thread.projectId) : null
+  const set = (cardLayout || hover.anchor) && thread.setId ? host.snapshot?.sets.find(item => item.id === thread.setId) : null
   return (
     <button type="button" disabled={!host.ready} {...editorIntent(host.environmentId)}
-      title={cardLayout ? undefined : host.label} aria-description={cardLayout ? undefined : host.label}
+      {...hover.trigger} aria-description={cardLayout ? undefined : host.label}
       aria-current={active ? 'page' : undefined}
       className={`relative flex w-full min-w-0 items-center text-left text-[13px] disabled:opacity-50 ${layout}${active ? ' is-active' : ''}`}
       onClick={() => navigate({ kind: 'conversation', environmentId: host.environmentId, id: thread.id })}>
@@ -90,6 +93,13 @@ export function DeviceThreadLink({ row, navigate, lang, nested, cardLayout, acti
       </span>
       {!cardLayout && thread.externalAgentId && <AgentIcon id={thread.externalAgentId} size={14} />}
       {!nested && cardLayout && <SidebarDeviceGlyph host={host} className="self-start" />}
+      {hover.anchor && <ConversationPreview anchor={hover.anchor} lang={lang}
+        title={thread.title || i18n[lang].chatLibUntitled} updatedAt={row.updated_at}
+        summary={thread.preview} device={host} backgroundDevice project={set?.name || project?.name}
+        model={thread.externalAgentId || thread.model} waiting={thread.waitKind ?? undefined}
+        running={isRunning} failed={thread.status === 'failed'} preparing={thread.status === 'preparing'}
+        unread={thread.unread && !active}
+      />}
     </button>
   )
 }

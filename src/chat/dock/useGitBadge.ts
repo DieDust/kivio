@@ -135,10 +135,20 @@ class GitBadgeStore {
   }
 }
 
+function badgeKey(owner: ReturnType<typeof environmentView>, session: number, workdir: string) {
+  return JSON.stringify([owner.environmentId, owner.revision, session, workdir])
+}
+
+// The sidebar can show an already loaded head without starting a watcher or a Git process.
+export function peekProjectBranch(workdir: string): string {
+  const state = stores.get(badgeKey(environmentView(), environmentReadScope(), workdir))?.getSnapshot().state
+  return state?.status === 'ready' ? state.head : ''
+}
+
 export function useGitBadge(workdir: string, includeDiffStat = false): GitBadge {
   const session = useSyncExternalStore(subscribeReadScope, environmentReadScope)
   const owner = useSyncExternalStore(subscribeEnvironmentView, environmentView, environmentView)
-  const key = JSON.stringify([owner.environmentId, owner.revision, session, workdir])
+  const key = badgeKey(owner, session, workdir)
   // 仅在 React 提交订阅时创建缓存；放弃的并发 render 不留下仓库条目。
   const subscribe = useCallback(
     (listener: () => void) => {
