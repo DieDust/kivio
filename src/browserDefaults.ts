@@ -1,3 +1,5 @@
+import { installTooltips } from './components/tooltip'
+
 /**
  * Non-HTTPS LAN origins (e.g. `http://192.168.x.x:3773` on mobile browsers) are not
  * Secure Contexts, so `crypto.randomUUID` is missing even though `crypto.getRandomValues`
@@ -47,10 +49,12 @@ function preventNativeFind(event: KeyboardEvent) {
   }
 }
 
+const stopTooltips = installTooltips()
 document.addEventListener('contextmenu', preventNativeContextMenu)
 window.addEventListener('keydown', preventNativeFind, true)
 
 if (import.meta.hot) import.meta.hot.dispose(() => {
+  stopTooltips()
   document.removeEventListener('contextmenu', preventNativeContextMenu)
   window.removeEventListener('keydown', preventNativeFind, true)
 })

@@ -34,6 +34,7 @@ export function useConversationPreview(disabled = false) {
     }, delay)
   }
   const trigger = {
+    'data-kv-preview': disabled ? undefined : '',
     'aria-describedby': anchor && !disabled ? id : undefined,
     onPointerEnter: (event: React.PointerEvent<HTMLButtonElement>) => {
       if (event.pointerType === 'touch' || event.buttons) return

@@ -9,7 +9,7 @@ import { useT } from '../../components/i18n'
 import { citationPopoverPosition, type CitationPopoverPosition } from './citationPopover'
 
 type PreviewProps = {
-  children: ReactElement<HTMLAttributes<HTMLElement> & RefAttributes<HTMLElement>>
+  children: ReactElement<HTMLAttributes<HTMLElement> & RefAttributes<HTMLElement> & { 'data-kv-preview'?: string }>
   icon: ReactNode
   title: string
   meta: string
@@ -98,6 +98,7 @@ export function SourcePreview({ children, icon, title, meta, excerpt, path, mark
 
   const anchor = cloneElement(children, {
     ref: trigger,
+    'data-kv-preview': '',
     onPointerEnter: event => {
       if (event.pointerType !== 'mouse') return
       clearTimer()
@@ -149,7 +150,7 @@ export function SourcePreview({ children, icon, title, meta, excerpt, path, mark
           onPointerEnter={clearTimer}
           onPointerLeave={leave}
           onBlur={blur}
-          className="kv-citation-preview custom-scrollbar fixed z-[200] block overflow-auto text-left outline-none"
+          className="kv-citation-preview kv-hover-card custom-scrollbar fixed z-[200] block overflow-auto text-left outline-none"
           style={{ left: position?.left, top: position?.top, visibility: position ? 'visible' : 'hidden' }}
           data-tauri-drag-region="false"
         >

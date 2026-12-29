@@ -959,7 +959,7 @@ function TrendChart({
 
             {hoverPoint && hover != null && (
               <div
-                className="usage-chart-tooltip"
+                className="usage-chart-tooltip kv-hover-card"
                 style={{ left: tooltipLeft }}
                 role="status"
               >

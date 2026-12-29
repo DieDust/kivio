@@ -175,7 +175,7 @@ export function SharedSubagentGroup({ members, live = false, disclosureId, flat 
         return <li key={member.id} className="kv-subagent-row"
           onPointerEnter={event => { if (event.pointerType === 'mouse') setHoverId(member.id) }}
           onPointerLeave={() => setHoverId(null)}>
-          <button type="button" className="kv-subagent-line kv-subagent-member"
+          <button type="button" className="kv-subagent-line kv-subagent-member" data-kv-preview=""
             aria-label={member.onOpen ? member.openLabel || member.name : undefined}
             aria-describedby={describedBy || undefined}
             aria-haspopup={member.onOpen ? undefined : 'dialog'} onClick={member.onOpen ?? showDetails}>
@@ -200,7 +200,7 @@ export function SharedSubagentGroup({ members, live = false, disclosureId, flat 
           {member.onOpen && member.reportedAt == null && <span className="kv-subagent-details inline-flex"><IconButton label={detailsLabel} variant="ghost" size="xs" aria-haspopup="dialog" onClick={showDetails}>
             <List size={14} aria-hidden="true" />
           </IconButton></span>}
-          {hoverId === member.id && <div className="kv-subagent-hover" aria-hidden="true">
+          {hoverId === member.id && <div className="kv-subagent-hover kv-hover-card" aria-hidden="true">
             <strong>{member.name}</strong>
             {member.model && <span>{member.model}</span>}
             <AgentStatus state={member.state} label={member.statusLabel} />
