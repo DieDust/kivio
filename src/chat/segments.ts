@@ -961,7 +961,7 @@ function stripLeadingAtPath(raw: string): string {
   return trimmed.startsWith('@') && /[\\/]/.test(trimmed.slice(1)) ? trimmed.slice(1) : trimmed
 }
 
-function toolCallPathList(toolCall: ToolCallRecord): string[] {
+export function toolCallPathList(toolCall: ToolCallRecord): string[] {
   const input = toolDisplayArguments(toolCall)
   const args = recordObject(input?.rawInput) ?? input
   const paths: string[] = []

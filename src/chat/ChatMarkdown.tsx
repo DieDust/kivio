@@ -1,6 +1,5 @@
 import { createContext, isValidElement, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react'
 import { useT } from '../components/i18n'
-import { createPortal } from 'react-dom'
 import { Code2, ExternalLink, Eye, Loader2, MessageSquareText, Terminal } from 'lucide-react'
 import { SkillIcon } from '../settings/public/icons'
 import type { BlockProps, Components, UrlTransform } from 'streamdown'
@@ -15,13 +14,18 @@ import remarkCjkFriendlyGfmStrikethrough from 'remark-cjk-friendly-gfm-strikethr
 import remarkBreaks from 'remark-breaks'
 import { markdownMathPlugin, MARKDOWN_MATH_TAG, preloadMarkdownMathWhenIdle } from './markdown/markdownMathPlugin'
 import { MarkdownMath } from './markdown/MarkdownMath'
-import { remarkLiteralUnderscore, ROOT_FILE_LINE_RE, stripAsciiControlChars } from './markdown/markdownUtils'
+import { remarkLiteralUnderscore, stripAsciiControlChars } from './markdown/markdownUtils'
+import {
+  BROWSER_DOCUMENT_SUFFIX, TEXT_FILE_SUFFIX, EXTENSIONLESS_FILES, decodeKivioInternalUrl,
+  localLinkTarget, openLocalTarget, safeDecodeURIComponent,
+} from './markdown/localLink'
 import { MarkdownErrorBoundary } from './markdown/MarkdownErrorBoundary'
 import type { ChatToolArtifact } from './types'
 import { artifactDataUrl, isImageArtifact } from './artifacts'
 import { artifactReferenceId } from './artifactReferences'
 import { artifactId } from './artifactPresentation'
 import { ArtifactFileChip } from './GeneratedFileArtifacts'
+import { FilePreview } from './markdown/SourcePreview'
 import { FileKindIcon } from './fileChip'
 import { useFileLocationMenu } from './useFileLocationMenu'
 import { FileIcon } from '../components/FileIcon'
@@ -53,12 +57,11 @@ import { decodeCodexFollowupPrompt } from './markdown/codexMarkdownDirectives'
 import {
   citationKey,
   citationMapsEqual,
-  isWebCitation,
   remarkCitations,
   type CitationKey,
   type CitationView,
 } from './markdown/citationModel'
-import { citationPopoverPosition, type CitationPopoverPosition } from './markdown/citationPopover'
+import { CitationChip } from './markdown/CitationChip'
 import { ChatInlineImage } from './ChatInlineImage'
 import { MarkdownStreamingContext } from './markdown/markdownStreaming'
 import { isMessageNavigationEagerHydrate, remainingChatScrollQuietMs } from './messageNavigationStore'
@@ -80,7 +83,6 @@ import { isRemoteWebSession } from '../api/remoteBridge'
 import { copyToClipboard } from '../utils/clipboard'
 import { LRUCache } from '../utils/lruCache'
 import { Button, IconButton } from '../components/Button'
-import { kbOpenSource } from './knowledge/public/api'
 import { notifyError } from '../components/appNoticeStore'
 import { CliCommandReport } from './CliCommandReport'
 import { parseCliReport } from './cliCommandReportData'
@@ -1350,6 +1352,8 @@ const markdownComponents = {
   a: ({ href, children }) => <LinkAnchor href={typeof href === 'string' ? href : ''}>{children}</LinkAnchor>,
 } as Components
 
+const LocalLinkContext = createContext(false)
+
 function LinkAnchor({
   href,
   children,
@@ -1378,15 +1382,9 @@ function LinkAnchor({
   )
   const activateLocalTarget = () => {
     if (!localTarget) return
-    if (localTarget.preview && requestDockPreview(localTarget.path, { line: localTarget.line, conversationId })) return
-    const path = localTarget.line !== undefined || !/^file:\/\//i.test(cleanedHref)
-      ? localTarget.path : cleanedHref
-    void api
-      .openLocalFile(path, conversationId)
-      .catch((err) => notifyError(t.chatMsgOpenLinkFailed + String(err)))
+    openLocalTarget(localTarget, cleanedHref, conversationId, t.chatMsgOpenLinkFailed)
   }
-  return (
-    <>
+  const link = (
     <a
       // 不能加 target="_blank"：WRY 的 new-window 处理在 WKWebView 委托层，
       // JS preventDefault 拦不住，会和下面的 openExternal 各开一个网页（双开）。
@@ -1423,209 +1421,10 @@ function LinkAnchor({
     >
       {isWeb && <SiteIcon url={cleanedHref} />}
       {localTarget && <FileKindIcon name={localTarget.name} folder={localTarget.folder} />}
-      {children}
+      {localTarget ? <LocalLinkContext.Provider value>{children}</LocalLinkContext.Provider> : children}
     </a>
-    {menu}
-    </>
   )
-}
-
-function localLinkTarget(href: string) {
-  // 先解码、剥离 ASCII 控制字符并 trim，避免 `java\tscript:` 或 `file%3A//evil.example/...` 绕过协议与主机校验。
-  const normalized = stripAsciiControlChars(safeDecodeURIComponent(href)).trim()
-  if (!normalized) return null
-  if (
-    /^[a-z][\w+.-]*:/i.test(normalized)
-    && !/^(?:sandbox:\/\/|sandbox:\/|file:\/\/|[a-z]:[\\/])/i.test(normalized)
-    && !ROOT_FILE_LINE_RE.test(normalized)
-  ) {
-    return null
-  }
-  const position = /(?:#L(\d+)(?:C\d+)?(?:-L?\d+(?:C\d+)?)?|:(\d+)(?:[:-]\d+)?)$/i.exec(normalized)
-  let path = position ? normalized.slice(0, position.index) : normalized.replace(/(\.(?:md|markdown))#[^/\\]*$/i, '$1')
-  path = path.trim()
-  if (!path) return null
-  if (/^sandbox:\/\//i.test(path)) {
-    path = `/${path.slice('sandbox://'.length).replace(/^\/+/, '')}`
-  } else if (/^sandbox:\//i.test(path)) {
-    path = path.slice('sandbox:'.length)
-  } else if (/^file:\/\//i.test(path)) {
-    try {
-      const url = new URL(path)
-      if (url.hostname && url.hostname !== 'localhost') return null
-      path = stripAsciiControlChars(safeDecodeURIComponent(url.pathname))
-    } catch {
-      return null
-    }
-  } else if (/^[a-z][\w+.-]*:/i.test(path) && !/^[a-z]:[\\/]/i.test(path)) {
-    return null
-  }
-  path = path.replace(/^\/(?=[a-z]:[\\/])/i, '')
-  if (!path || /^[\\/]{2}/.test(path)) return null
-  const folder = /[\\/]$/.test(path)
-  const trimmed = path.replace(/[\\/]+$/, '')
-  const name = trimmed.slice(Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\')) + 1)
-  const extensionless = EXTENSIONLESS_FILES.has(name.toLowerCase())
-  const looksLikeFile = /\.[^.]+$/.test(name) || extensionless
-  const line = position ? Number(position[1] ?? position[2]) : undefined
-  // HTML 页面默认交给系统浏览器打开；只有显式带行号（如 index.html:42 / #L42）时才在右侧栏查看源码。
-  const preview = !folder
-    && (line !== undefined || !BROWSER_DOCUMENT_SUFFIX.test(name))
-    && (extensionless || isSourceCodeFile(name) || TEXT_FILE_SUFFIX.test(name))
-  return { path, name, folder: folder || !looksLikeFile, preview, line }
-}
-
-const BROWSER_DOCUMENT_SUFFIX = /\.(?:html?|xhtml)$/i
-const TEXT_FILE_SUFFIX = /\.(?:md|markdown|mdx|rst|txt|log|tex|bib|jsonc?|jsonl|ya?ml|toml|ini|cfg|conf|env|properties|xml|csv|tsv|lock|diff|patch|gitignore|gitattributes|editorconfig|cs|fs|dart|lua|pl|r|scala|gradle|clj|exs?|erl|hs|ml|mm?|s|asm|zig|proto|graphql|sass|styl|sol|tf|cmake|ipynb|fish|psm1|cmd|astro)$/i
-const EXTENSIONLESS_FILES = new Set(['makefile', 'dockerfile', 'license', 'readme', 'changelog', 'procfile', 'gemfile', 'rakefile', 'justfile'])
-
-/** 引用角标 `[n]`：点击弹出对应来源片段。KB 命中显示「文档 · 标题 · 正文」；
- *  联网来源显示「标题 · 域名 · 日期 · 摘要」，标题可点直接在浏览器打开。 */
-function CitationChip({ n, hit }: { n: number; hit?: CitationView }) {
-  const t = useT()
-  const [open, setOpen] = useState(false)
-  const [popoverPosition, setPopoverPosition] = useState<CitationPopoverPosition | null>(null)
-  const triggerRef = useRef<HTMLSpanElement>(null)
-  const popoverRef = useRef<HTMLSpanElement>(null)
-  const web = isWebCitation(hit) ? hit : null
-  const { kbId, docId } = hit && !isWebCitation(hit) ? hit : {}
-  const openSource = kbId && docId
-    ? () => void kbOpenSource(kbId, docId).catch((error) => notifyError(String(error)))
-    : undefined
-
-  useLayoutEffect(() => {
-    if (!open) {
-      setPopoverPosition(null)
-      return
-    }
-
-    const place = () => {
-      const trigger = triggerRef.current
-      const popover = popoverRef.current
-      if (!trigger || !popover) return
-      setPopoverPosition(citationPopoverPosition(
-        trigger.getBoundingClientRect(),
-        popover.getBoundingClientRect(),
-        { width: window.innerWidth, height: window.innerHeight },
-      ))
-    }
-
-    place()
-    window.addEventListener('resize', place)
-    window.addEventListener('scroll', place, true)
-    return () => {
-      window.removeEventListener('resize', place)
-      window.removeEventListener('scroll', place, true)
-    }
-  }, [open, hit])
-
-  useEffect(() => {
-    if (!open) return
-    const onDown = (event: MouseEvent) => {
-      const target = event.target as Node
-      if (triggerRef.current?.contains(target) || popoverRef.current?.contains(target)) return
-      setOpen(false)
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('mousedown', onDown)
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [open])
-
-  return (
-    <>
-      <span ref={triggerRef} className="inline-block align-baseline">
-        <button
-          type="button"
-          onClick={() => setOpen((value) => !value)}
-          className="mx-0.5 rounded bg-[var(--accent)]/15 px-1 align-baseline text-[0.82em] font-medium text-accent transition hover:bg-[var(--accent)]/25"
-          aria-label={t.chatMdSource.replace('{n}', String(n))}
-          aria-expanded={open}
-        >
-          [{n}]
-        </button>
-      </span>
-      {open && createPortal(
-        <span
-          ref={popoverRef}
-          role="dialog"
-          aria-label={t.chatMdSource.replace('{n}', String(n))}
-          className="custom-scrollbar fixed z-[200] block max-h-[calc(100vh-1rem)] w-80 max-w-[calc(100vw-1rem)] overflow-auto rounded-lg border border-[var(--border-input)] bg-[var(--bg-input)] p-2.5 text-left text-xs shadow-lg"
-          style={{
-            left: popoverPosition?.left ?? 0,
-            top: popoverPosition?.top ?? 0,
-            visibility: popoverPosition ? 'visible' : 'hidden',
-          }}
-          data-tauri-drag-region="false"
-        >
-          {web ? (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  void api.openExternal(web.url).catch((err) => notifyError(t.chatMsgOpenLinkFailed + String(err)))
-                }}
-                className="mb-1 flex w-full items-center gap-1 font-medium text-neutral-700 hover:underline"
-                title={web.url}
-              >
-                <span className="shrink-0 rounded bg-[var(--accent)]/15 px-1 text-accent">[{n}]</span>
-                <span className="min-w-0 flex-1 truncate text-left">{web.title}</span>
-                <ExternalLink size={10.5} className="shrink-0 text-neutral-400 dark:text-neutral-500" />
-              </button>
-              <span className="mb-1 block truncate text-[11px] text-neutral-400 dark:text-neutral-500">
-                {web.host}
-                {web.publishedDate ? ` · ${web.publishedDate}` : ''}
-              </span>
-              {web.snippet && (
-                <span className="custom-scrollbar block max-h-48 overflow-auto whitespace-pre-wrap break-words leading-relaxed text-neutral-600">
-                  {web.snippet}
-                </span>
-              )}
-            </>
-          ) : hit && !isWebCitation(hit) ? (
-            <>
-              <span className="mb-1 flex items-center gap-1 font-medium text-neutral-700">
-                <span className="shrink-0 rounded bg-[var(--accent)]/15 px-1 text-accent">[{n}]</span>
-                <span className="truncate">
-                  {openSource ? (
-                    <button type="button" onClick={openSource} className="hover:underline" title={hit.docName}>
-                      {hit.docName}
-                    </button>
-                  ) : hit.docName}
-                  {hit.page ? ` · p. ${hit.page}` : ''}
-                  {hit.headingPath ? ` · ${hit.headingPath}` : ''}
-                </span>
-              </span>
-              <span className="custom-scrollbar block max-h-48 overflow-auto whitespace-pre-wrap break-words leading-relaxed text-neutral-600">
-                {hit.text}
-              </span>
-            </>
-          ) : (
-            <span className="text-neutral-400">{t.chatMdSourceNotFound}</span>
-          )}
-        </span>,
-        document.body,
-      )}
-    </>
-  )
-}
-
-function safeDecodeURIComponent(value: string): string {
-  try {
-    return decodeURIComponent(value)
-  } catch {
-    return value
-  }
-}
-
-function decodeKivioInternalUrl(value: string): string {
-  const internalLink = /^https:\/\/kivio\.local\/__kivio-(file|local)\?target=(.*)$/i.exec(value)
-  return internalLink ? safeDecodeURIComponent(internalLink[2]) : value
+  return localTarget ? <><FilePreview file={localTarget}>{link}</FilePreview>{menu}</> : link
 }
 
 function artifactPathKey(name: string): string {
@@ -1855,19 +1654,20 @@ function InlineFileEntity({ file, conversationId }: { file: ParsedInlineFileRef;
   )
   return (
     <>
-      <button
-        type="button"
-        className="chat-inline-entity"
-        data-entity-kind="file"
-        data-file-mention={file.path}
-        title={file.path}
-        onContextMenu={onContextMenu}
-        onClick={() => openMarkdownInlineFile(file, conversationId, t.chatMsgOpenLinkFailed)}
-      >
-        <FileIcon name={file.name} folder={file.folder} size="1em" className="inline-block" />
-        {'\u2060'}
-        <span>{file.displayName}</span>
-      </button>
+      <FilePreview file={file}>
+        <button
+          type="button"
+          className="chat-inline-entity"
+          data-entity-kind="file"
+          data-file-mention={file.path}
+          onContextMenu={onContextMenu}
+          onClick={() => openMarkdownInlineFile(file, conversationId, t.chatMsgOpenLinkFailed)}
+        >
+          <FileIcon name={file.name} folder={file.folder} size="1em" className="inline-block" />
+          {'\u2060'}
+          <span>{file.displayName}</span>
+        </button>
+      </FilePreview>
       {menu}
     </>
   )
@@ -1945,6 +1745,9 @@ function MarkdownAtInlineCode({
 
 function MarkdownInlineCode(props: AstElementProps<'code'>) {
   const context = useContext(MarkdownReferencesContext)
+  // A backtick-formatted link label must not become a second, nested file action.
+  const insideFileLink = useContext(LocalLinkContext)
+  if (insideFileLink) return <>{props.children}</>
   const raw = codeChildrenToString(props.children)
   if (props.className?.includes('language-') || raw.includes('\n')) {
     return <PlainInlineCode {...props} />
@@ -2003,7 +1806,7 @@ const referencedMarkdownComponents: Components = {
     const cite = /^#kb-cite-(\d{1,3}|kb:[a-f0-9]{32}-[1-9]\d?)$/.exec(url)
     if (cite) {
       const hit = context.citations?.get(citationKey(cite[1]))
-      return hit ? <CitationChip n={hit.n} hit={hit} /> : <>{children}</>
+      return hit ? <CitationChip hit={hit} /> : <>{children}</>
     }
     const link = <LinkAnchor href={url} conversationId={context.conversationId}>{children}</LinkAnchor>
     if (node?.data && 'previewAsImage' in node.data && node.data.previewAsImage === true) {

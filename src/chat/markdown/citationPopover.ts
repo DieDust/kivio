@@ -33,7 +33,9 @@ export function citationPopoverPosition(
 
   const below = anchor.bottom + ANCHOR_GAP
   const above = anchor.top - popover.height - ANCHOR_GAP
-  const preferredTop = below + popover.height <= viewport.height - VIEWPORT_MARGIN ? below : above
+  // Leave the next line of text or the next row of sources available to the pointer.
+  const fitsBelow = below + popover.height <= viewport.height - VIEWPORT_MARGIN
+  const preferredTop = above >= VIEWPORT_MARGIN || !fitsBelow ? above : below
   const maxTop = Math.max(VIEWPORT_MARGIN, viewport.height - popover.height - VIEWPORT_MARGIN)
   const top = Math.min(maxTop, Math.max(VIEWPORT_MARGIN, preferredTop))
 

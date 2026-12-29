@@ -298,6 +298,289 @@
   line-height: inherit;
 }
 
+/* Like a footnote, the number rises above the baseline without increasing line height. */
+sup.kv-citation-marker {
+  position: relative;
+  top: -0.56em;
+  display: inline-block;
+  line-height: 0;
+  font-size: 0.68em;
+  vertical-align: baseline;
+  white-space: nowrap;
+}
+
+.kv-citation-chip {
+  position: relative;
+  min-width: 1.25em;
+  padding: 0.12em 0.18em;
+  border-radius: var(--radius-sm);
+  color: var(--accent);
+  font-size: inherit;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 1;
+  transition: color var(--kv-dur-fast) var(--kv-ease-out), background-color var(--kv-dur-fast) var(--kv-ease-out);
+}
+
+/* Keep a forgiving vertical hit area without moving punctuation or the next marker. */
+.kv-citation-chip::before {
+  content: '';
+  position: absolute;
+  inset: -0.32em 0;
+}
+
+.kv-citation-chip:is(:hover, [aria-expanded="true"], :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+@media (pointer: coarse) {
+  .kv-citation-chip {
+    min-width: 24px;
+  }
+  .kv-citation-chip::before {
+    inset: -6px 0;
+  }
+}
+
+.kv-citation-preview {
+  width: max-content;
+  min-width: min(216px, 100vw - 16px);
+  max-width: min(344px, 100vw - 16px);
+  max-height: min(320px, 100vh - 16px);
+  padding: 12px 14px;
+  color: var(--text);
+  background: var(--surface-elevated);
+  border: 1px solid var(--theme-surface-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--elevation-md);
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .kv-citation-preview { animation: kv-preview-in 120ms var(--kv-ease-out); }
+}
+
+@keyframes kv-preview-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.kv-preview-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: start;
+}
+
+.kv-preview-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+  color: var(--text-muted);
+}
+
+.kv-preview-title {
+  display: block;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.4;
+}
+
+button.kv-preview-heading .kv-preview-title { color: var(--accent); }
+button.kv-preview-heading > svg { color: var(--text-muted); }
+button.kv-preview-heading:is(:hover, :focus-visible) .kv-preview-title {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.kv-preview-meta {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.kv-preview-excerpt,
+.kv-preview-path {
+  display: block;
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid color-mix(in srgb, var(--text) 9%, transparent);
+  color: color-mix(in srgb, var(--text) 80%, var(--text-muted));
+  user-select: text;
+}
+
+.kv-preview-path {
+  color: var(--text-muted);
+  text-align: left;
+}
+
+.kv-preview-excerpt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+
+.kv-citation-preview[data-citation-pinned] .kv-preview-excerpt {
+  display: block;
+  white-space: pre-wrap;
+}
+
+.kv-citation-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 4px 0 0;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 500;
+  transition: color var(--kv-dur-fast) var(--kv-ease-out);
+}
+
+.kv-citation-toggle:hover,
+.kv-citation-toggle[aria-expanded="true"] {
+  color: var(--text);
+}
+
+.kv-source-stack {
+  display: flex;
+  align-items: center;
+  margin-inline-end: 2px;
+}
+
+.kv-source-mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: var(--theme-surface);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 9%, transparent);
+  font: 600 11px/1 var(--font-sans);
+}
+
+.kv-source-mark[data-kind="web"]:not(:has(svg)) {
+  color: color-mix(in srgb, var(--text) 70%, var(--accent));
+  background: color-mix(in srgb, var(--accent) 6%, var(--theme-surface));
+}
+
+.kv-source-mark[data-kind="file"] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 9%, var(--theme-surface));
+}
+
+.kv-source-mark[data-kind="library"] {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 10%, var(--theme-surface));
+}
+
+.kv-source-stack .kv-source-mark {
+  width: 22px;
+  height: 22px;
+  outline: 1.5px solid var(--theme-surface);
+  font-size: 12px;
+}
+
+.kv-source-stack .kv-source-mark + .kv-source-mark {
+  margin-inline-start: -5px;
+}
+
+.kv-sources-chevron {
+  transition: transform var(--kv-dur-normal) var(--kv-ease-standard);
+}
+
+.kv-citation-toggle[aria-expanded="true"] .kv-sources-chevron {
+  transform: rotate(180deg);
+}
+
+.kv-sources-list {
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  transition: opacity var(--kv-dur-fast) var(--kv-ease-out);
+}
+
+.kv-sources [aria-hidden="true"][data-chat-disclosure-body] .kv-sources-list { opacity: 0; }
+
+.kv-citation-row {
+  display: grid;
+  grid-template-columns: 2.6ch 19px minmax(0, 1fr) fit-content(28%) 14px;
+  grid-template-areas: "number icon title detail action";
+  align-items: center;
+  column-gap: 9px;
+  width: 100%;
+  min-height: 34px;
+  padding: 4px 8px 4px 1px;
+  border-radius: var(--kv-sidebar-radius, 8px);
+  text-align: start;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 18px;
+  transition: background-color var(--kv-dur-fast) var(--kv-ease-out);
+}
+
+.kv-source-number {
+  grid-area: number;
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+.kv-citation-row .kv-source-mark { grid-area: icon; }
+.kv-source-detail { grid-area: detail; }
+.kv-source-title {
+  grid-area: title;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text);
+}
+
+button.kv-citation-row .kv-source-title { color: var(--accent); }
+.kv-source-open {
+  grid-area: action;
+  color: var(--accent);
+  opacity: 0;
+  transition: opacity var(--kv-dur-fast) var(--kv-ease-out);
+}
+
+.kv-citation-row:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--text) 5%, transparent);
+}
+
+button.kv-citation-row:is(:hover, :focus-visible) .kv-source-title {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.kv-citation-row:is(:hover, :focus-visible) .kv-source-open { opacity: 1; }
+@media (pointer: coarse) {
+  .kv-citation-row { min-height: 42px; }
+  .kv-source-open { opacity: 1; }
+}
+
+.kv-citation-row:focus-visible,
+.kv-citation-toggle:focus-visible {
+  outline: 2px solid var(--kv-focus-ring);
+  outline-offset: -2px;
+}
+
 /* Markdown 纯图片段落拆掉 <p> 盒，磁贴在正文流里并排换行。 */
 .chat-markdown p:has(> [data-chat-md-image]):not(:has(> :not([data-chat-md-image]):not(br))) {
   display: contents;

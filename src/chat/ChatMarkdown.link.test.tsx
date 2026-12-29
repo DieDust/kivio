@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { unified } from 'unified'
 
@@ -61,7 +61,7 @@ describe('ChatMarkdown 链接点击', () => {
     fireEvent.click(screen.getByRole('button', { name: /(?:Source|来源) 3/ }))
     const source = within(screen.getByRole('dialog'))
     expect(source.getByText('Second excerpt')).toBeTruthy()
-    expect(source.getByText(/p\. 7/)).toBeTruthy()
+    expect(source.getByText(/第 7 页/)).toBeTruthy()
     fireEvent.click(source.getByRole('button', { name: 'B.pdf' }))
     expect(kbOpenSource).toHaveBeenCalledWith('kb_b', 'doc_b')
   })
@@ -72,6 +72,29 @@ describe('ChatMarkdown 链接点击', () => {
     expect(event.defaultPrevented).toBe(true)
     expect(openLocalFile).toHaveBeenCalledWith('file:///tmp/board/index.html', null)
     expect(openExternal).not.toHaveBeenCalled()
+  })
+
+  it('keeps a code-formatted file label a single action and only opens on request', () => {
+    const dockPreview = vi.fn(() => true)
+    const unsubscribe = onDockPreviewRequest(dockPreview)
+    try {
+      render(<ChatMarkdown content="[`loadorder.txt`](C:/Mods/loadorder.txt#L42)" conversationId="example" />)
+      const link = screen.getByRole('link', { name: /loadorder/ })
+      expect(link).not.toHaveAttribute('href')
+      expect(link.querySelector('button,[title]')).toBeNull()
+      act(() => link.focus())
+      const preview = screen.getByRole('dialog')
+      expect(preview).toHaveTextContent('C:/Mods/loadorder.txt')
+      expect(preview).toHaveTextContent('第 42 行')
+      expect(dockPreview).not.toHaveBeenCalled()
+      expect(openLocalFile).not.toHaveBeenCalled()
+      fireEvent.click(within(preview).getByRole('button', { name: 'loadorder.txt' }))
+      expect(dockPreview).toHaveBeenCalledOnce()
+      expect(dockPreview).toHaveBeenCalledWith('C:/Mods/loadorder.txt', { line: 42, conversationId: 'example' })
+      expect(screen.queryByRole('dialog')).toBeNull()
+    } finally {
+      unsubscribe()
+    }
   })
 
   it('裸绝对路径同样不导航（这条才是把窗口点白的那种链接）', () => {
