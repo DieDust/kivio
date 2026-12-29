@@ -349,7 +349,7 @@ const ConversationRow = memo(function ConversationRow({
       >
         <div
           data-reorder-id={!nested ? conv.id : undefined}
-          className={`kv-conv-row group relative flex min-w-0 items-center rounded-lg ${
+          className={`kv-conv-row group relative flex min-w-0 items-center ${
             isDragging ? 'is-dragging ' : ''
           }${rowActive ? 'is-active' : ''}`}
         >
@@ -424,7 +424,7 @@ const ConversationRow = memo(function ConversationRow({
           e.stopPropagation()
           onOpenMenu(conv.id, e.clientX, e.clientY)
         }}
-        className={`kv-conv-row group relative flex min-w-0 items-center rounded-lg ${
+        className={`kv-conv-row group relative flex min-w-0 items-center ${
           isDragging ? 'is-dragging ' : ''
         }${rowActive ? 'is-active' : ''}`}
       >

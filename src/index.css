@@ -246,6 +246,7 @@ html.windows body {
   --radius-lg: 14px;
   --radius-xl: 18px;
   --radius-menu: var(--radius-md);
+  --kv-sidebar-radius: 8px;
   /* 共享基础控件的尺寸（按钮、输入、下拉、分段）。同一行的控件等高，改这里即可全局调密度。 */
   --kv-control-h: 28px;
   --kv-control-h-sm: 24px;
