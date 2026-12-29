@@ -63,8 +63,10 @@ export interface ThinkingLevelOption {
 export interface ThinkingLevelState {
   /** 当前模型没有可调的思考档位：不显示控件。 */
   hidden: boolean
-  /** 能力尚未加载：控件只读，避免用旧档位回写。 */
+  /** 只有当前版本的能力已加载时，才允许回写档位。 */
   loaded: boolean
+  /** 同一模型仍有已验证的刻度，可预览，等最新能力确认后才提交。 */
+  refreshing: boolean
   effective: ThinkingLevel
   effectiveLabel: string
   options: ThinkingLevelOption[]
@@ -97,18 +99,21 @@ export function useThinkingLevel({
   const version = useSyncExternalStore(subscribeSettingsSnapshot, hostVersion)
   const view = environmentView()
   const cacheable = session > 0 || version !== null
-  const capabilityKey = cacheable
-    ? JSON.stringify([session, view.environmentId, version, currentProviderId, currentModel, revision])
-    : JSON.stringify([session, view.revision, version, currentProviderId, currentModel, revision])
-  const [snapshot, setSnapshot] = useState<{ key: string; capabilities: ThinkingCapabilities } | null>(null)
-  // Drop the previous answer even if the intermediate model never replies (A → B → A).
-  if (snapshot && (!enabled || snapshot.key !== capabilityKey)) setSnapshot(null)
-  const warmCapabilities = enabled && cacheable && currentModel ? resolvedCapabilities.get(capabilityKey) : undefined
-  const cachedCapabilities = enabled
-    ? (snapshot?.key === capabilityKey ? snapshot.capabilities : warmCapabilities)
-    : undefined
-  const loaded = cachedCapabilities !== undefined
-  const { levels, offMode } = cachedCapabilities ?? { levels: FALLBACK_LEVELS, offMode: 'unknown' as const }
+  // Mirroring composer defaults advances the settings version even for the
+  // same model. Keep its verified marks on screen, but only the exact version
+  // may authorize a write. Never borrow marks from another model or host.
+  const scope = JSON.stringify([session, view.environmentId, session > 0 ? null : view.revision, currentProviderId, currentModel])
+  const capabilityKey = JSON.stringify([scope, version, revision])
+  const [snapshot, setSnapshot] = useState<{ scope: string; key: string; capabilities: ThinkingCapabilities } | null>(null)
+  const warm = enabled && cacheable && currentModel ? resolvedCapabilities.get(capabilityKey) : undefined
+  if (warm && snapshot?.key !== capabilityKey) {
+    setSnapshot({ scope, key: capabilityKey, capabilities: warm })
+  } else if (snapshot && (!enabled || snapshot.scope !== scope)) {
+    setSnapshot(null)
+  }
+  const local = enabled && snapshot?.scope === scope ? snapshot : null
+  const loaded = !!warm || local?.key === capabilityKey
+  const { levels, offMode } = warm ?? local?.capabilities ?? { levels: FALLBACK_LEVELS, offMode: 'unknown' as const }
 
   useEffect(() => {
     if (!enabled) return
@@ -117,20 +122,21 @@ export function useThinkingLevel({
     void (async () => {
       if (!currentModel) {
         const fallback: ThinkingCapabilities = { levels: FALLBACK_LEVELS, offMode: 'unknown' }
-        setSnapshot({ key: capabilityKey, capabilities: fallback })
+        setSnapshot({ scope, key: capabilityKey, capabilities: fallback })
         return
       }
       try {
         const capabilities = await readCapabilities(capabilityKey, currentModel, currentProviderId, cacheable)
         if (alive && session === environmentReadScope()) {
-          setSnapshot({ key: capabilityKey, capabilities })
+          setSnapshot({ scope, key: capabilityKey, capabilities })
         }
       } catch {
         // Failed/stale capability lookups must never rewrite the saved choice.
+        if (alive && session === environmentReadScope()) setSnapshot(null)
       }
     })()
     return () => { alive = false }
-  }, [enabled, cacheable, capabilityKey, currentProviderId, currentModel, session])
+  }, [enabled, cacheable, scope, capabilityKey, currentProviderId, currentModel, session])
 
   // null（未显式设置）按默认档处理；存的档若不在当前模型的支持列表里（换模型最常见：
   // 在 gpt-5.6 选了 xhigh 再切回 gpt-5）就地收敛，UI 永远高亮一个真实存在的等级。
@@ -175,5 +181,5 @@ export function useThinkingLevel({
     ? (lang === 'zh' ? 'Off 不可用' : 'Off unavailable')
     : options.find(option => option.value === effective)?.label ?? LABELS[effective] ?? effective
 
-  return { hidden, loaded, effective, effectiveLabel, options, notice }
+  return { hidden, loaded, refreshing: !!local && !loaded, effective, effectiveLabel, options, notice }
 }
