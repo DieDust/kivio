@@ -32,7 +32,7 @@ export const ConversationLoadingState = memo(function ConversationLoadingState({
       ? (zh ? '同步中断，可继续编辑草稿' : 'Sync interrupted. You can keep editing your draft.')
       : (zh ? '正在同步对话，可先编辑草稿' : 'Syncing conversation. You can edit your draft.')
     return (
-      <div role="status" className="chat-content-inset flex min-h-9 min-w-0 shrink-0 items-center justify-center gap-2 px-4 py-1 text-xs text-muted-foreground">
+      <div role="status" className="chat-content-inset flex min-h-9 min-w-0 shrink-0 items-center justify-center gap-2 border-t border-[var(--theme-surface-border)] bg-[var(--theme-surface)]/95 px-4 py-1 text-xs text-muted-foreground backdrop-blur-sm">
         <span className="min-w-0 truncate whitespace-nowrap" title={syncText}>{syncText}</span>
         {retry && <span className="shrink-0">{retry}</span>}
       </div>

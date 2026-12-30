@@ -1755,7 +1755,7 @@ export const SettingsShell = forwardRef<SettingsShellHandle, SettingsShellProps>
         <aside className="kv-sidebar">
           <div className="kv-sidebar-brand" onMouseDown={handleSettingsDragMouseDown}>
             <div className="kv-sidebar-brand-mark">
-              <img src="/icon.png" alt="" aria-hidden="true" />
+              <img src="/icon.png" alt="" width={28} height={28} aria-hidden="true" />
             </div>
             <div className="kv-sidebar-brand-name">Kivio Desktop</div>
             <div className="kv-sidebar-brand-ver">v{appVersion}</div>

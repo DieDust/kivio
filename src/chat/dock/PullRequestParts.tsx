@@ -77,6 +77,8 @@ export function Avatar({ login, src, size = 14 }: { login: string; src: string; 
     <img
       src={src}
       alt=""
+      width={size}
+      height={size}
       className="chat-pr-avatar"
       style={style}
       loading="lazy"

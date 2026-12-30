@@ -658,13 +658,22 @@ let mermaidRenderCounter = 0
 // 消除回滚 jank。用外部 Map 而非 useMemo（React 可能在内存压力下丢弃 useMemo 缓存）。
 const mermaidSvgCache = new Map<string, string>()
 const MERMAID_SVG_CACHE_MAX = 80
+const mermaidHeightCache = new Map<string, number>()
 function cacheMermaidSvg(key: string, svg: string) {
   if (mermaidSvgCache.has(key)) mermaidSvgCache.delete(key)
   mermaidSvgCache.set(key, svg)
   if (mermaidSvgCache.size > MERMAID_SVG_CACHE_MAX) {
     const oldest = mermaidSvgCache.keys().next().value
-    if (oldest !== undefined) mermaidSvgCache.delete(oldest)
+    if (oldest !== undefined) {
+      mermaidSvgCache.delete(oldest)
+      mermaidHeightCache.delete(oldest)
+    }
   }
+}
+
+function cacheMermaidHeight(key: string, height: number) {
+  if (height <= 0) return
+  mermaidHeightCache.set(key, Math.ceil(height))
 }
 
 function MermaidDiagramInner({
@@ -796,10 +805,12 @@ function MermaidDiagramInner({
   }
 
   const diagramReady = !loading && paintedKey === themeKey && svg !== ''
+  const cachedHeight = mermaidHeightCache.get(cacheKey)
 
   return (
     <figure
       data-chat-async-pending={diagramReady ? undefined : 'true'}
+      style={cachedHeight && !diagramReady ? { minHeight: cachedHeight } : undefined}
       className="not-prose relative my-3 overflow-hidden rounded-lg border border-[var(--border-input)] bg-[var(--bg-input)] text-neutral-950 shadow-sm"
     >
       <div className="absolute right-1.5 top-1.5 z-10 flex items-center gap-1 rounded-md bg-[var(--bg-input)] pl-2">
@@ -808,6 +819,9 @@ function MermaidDiagramInner({
       </div>
       {diagramReady ? (
         <div
+          ref={(el) => {
+            if (el && el.offsetHeight > 0) cacheMermaidHeight(cacheKey, el.offsetHeight)
+          }}
           className="custom-scrollbar max-w-full overflow-x-auto overflow-y-hidden [contain:content] bg-[var(--theme-surface)] px-4 pb-4 pt-10 [&>svg]:mx-auto [&>svg]:max-w-none"
           dangerouslySetInnerHTML={{ __html: svg }}
         />
@@ -826,18 +840,24 @@ function MermaidBlock({ code }: { code: string }) {
   const themeKey = useThemeKey()
   const cacheKey = `${themeKey}\n${normalizedCode}`
   const hasCached = mermaidSvgCache.has(cacheKey)
+  const cachedHeight = mermaidHeightCache.get(cacheKey)
   const [conversationOpening] = useState(() => getConversationTransitionSnapshot().loading)
 
   // 将 import('mermaid') 与 mermaid.render() 放在 ChatHeavyIsland 内部，
   // 真正把非命中缓存的图表推迟到空闲帧；已缓存图和切会话首屏保持 eager 同步挂载。
+  // 占位复用与加载态相同的 figure 卡片高度，避免「源码 <pre> → spinner → SVG」三段跳动。
   return (
     <ChatHeavyIsland
-      minHeight={112}
+      minHeight={cachedHeight ?? 112}
       eager={conversationOpening || hasCached}
       fallback={
-        <pre className="not-prose my-3 overflow-x-auto rounded-lg border border-[var(--border-input)] bg-[var(--bg-input)] px-4 py-3 font-mono text-[12px] leading-relaxed text-[var(--text-muted)]">
-          {normalizedCode}
-        </pre>
+        <figure
+          style={{ minHeight: cachedHeight ?? 112 }}
+          className="not-prose relative my-3 flex items-center justify-center overflow-hidden rounded-lg border border-[var(--border-input)] bg-[var(--bg-input)] px-4 py-8 text-[13px] text-neutral-400 shadow-sm dark:text-neutral-500"
+        >
+          <span className="absolute right-2 top-2 text-[12px] leading-none text-neutral-400 dark:text-neutral-500">Mermaid</span>
+          <Loader2 size={15} className="animate-spin" aria-hidden="true" />
+        </figure>
       }
     >
       <MermaidDiagramInner

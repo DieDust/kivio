@@ -52,7 +52,7 @@ export function TypewriterText({ text, active = true }: TypewriterTextProps) {
   }, [text, active])
 
   return (
-    <span>
+    <span className="inline-block min-h-[1lh] align-top">
       {displayed}
       {active && !done && (
         <span className="chat-typewriter-cursor" aria-hidden="true">

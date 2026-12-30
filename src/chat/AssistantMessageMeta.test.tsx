@@ -18,7 +18,7 @@ describe('AssistantMessageMeta', () => {
     expect(screen.getByText('平均 0.2 tokens/sec')).toBeVisible()
     view.rerender(<AssistantMessageMeta content="回答" reasoning="思考" timestamp={0} durationMs={2000}
       usage={{ totalTokens: 3000 }} />)
-    expect(screen.getByText('平均 ~2 tokens/sec')).toBeVisible()
+    expect(screen.getByText('平均 ~2.0 tokens/sec')).toBeVisible()
     for (const durationMs of [0, -100, NaN, Infinity, undefined]) {
       view.rerender(<AssistantMessageMeta content="回答" timestamp={0} durationMs={durationMs} />)
       expect(screen.queryByText(/tokens\/s/)).toBeNull()

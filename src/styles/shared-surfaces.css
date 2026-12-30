@@ -355,6 +355,14 @@ html[data-focus-source="pointer"] :focus-visible:not(
   max-height: calc(100vh - 36px);
   overflow-y: auto;
 }
+/* 移动端贴合左右安全边距，与基础规则同包同步加载，避免懒加载 remote-mobile.css 后横移。 */
+@media (max-width: 767px) {
+  .kv-notices {
+    inset-inline: 12px;
+    width: auto;
+    max-width: calc(100vw - 24px);
+  }
+}
 /* 每条提示占一个槽：间距放在槽内，退场时槽高收到 0，下方提示平滑补位而不是跳上来。 */
 .kv-notice-slot {
   display: grid;

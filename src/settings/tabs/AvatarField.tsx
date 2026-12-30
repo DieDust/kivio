@@ -54,9 +54,9 @@ export function AvatarField({
         className="group relative flex h-11 w-11 items-center justify-center overflow-hidden rounded-full bg-[var(--theme-surface-muted)] ring-1 ring-[var(--border)] transition"
       >
         {value ? (
-          <img src={value} alt="" className="h-full w-full object-cover" />
+          <img src={value} alt="" width={44} height={44} className="h-full w-full object-cover" />
         ) : (
-          <img src="/icon.png" alt="" className="h-[82%] w-[82%] object-contain" draggable={false} />
+          <img src="/icon.png" alt="" width={36} height={36} className="h-[82%] w-[82%] object-contain" draggable={false} />
         )}
         <span className="absolute inset-0 hidden items-center justify-center bg-black/45 text-white group-hover:flex">
           <Upload size={14} />

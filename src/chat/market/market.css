@@ -13,7 +13,7 @@ html.macos .kv-market-scroll { padding-top: 22px; }
 /* Category navigation is a segmented control, separate from action buttons.
    Shared by Plugins, Tasks, Assistants, Media Studio, and Notes headers. */
 .kv-plugin-segments { display: inline-flex; align-items: center; flex: none; gap: 2px; padding: 2px; border-radius: 999px; background: var(--theme-surface-muted); }
-.kv-plugin-segment { display: inline-flex; align-items: center; justify-content: center; padding: 2px 11px; border: 0; border-radius: 999px; background: transparent; color: var(--text-muted); font: inherit; font-size: var(--kv-text-sm); font-weight: 450; line-height: 20px; white-space: nowrap; cursor: pointer; transition: background-color var(--kv-dur-fast) var(--kv-ease-out), color var(--kv-dur-fast) var(--kv-ease-out), box-shadow var(--kv-dur-fast) var(--kv-ease-out); }
+.kv-plugin-segment { display: inline-flex; align-items: center; justify-content: center; padding: 2px 11px; border: 0; border-radius: 999px; background: transparent; color: var(--text-muted); font: inherit; font-size: var(--kv-text-sm); font-weight: 500; line-height: 20px; white-space: nowrap; cursor: pointer; transition: background-color var(--kv-dur-fast) var(--kv-ease-out), color var(--kv-dur-fast) var(--kv-ease-out), box-shadow var(--kv-dur-fast) var(--kv-ease-out); }
 .kv-plugin-segment:hover:not([aria-current="page"]):not([aria-selected="true"]):not([aria-pressed="true"]) { background: color-mix(in srgb, var(--text) 5%, transparent); color: var(--text); }
 .kv-plugin-segment:is([aria-current="page"], [aria-selected="true"], [aria-pressed="true"]) { background: var(--theme-surface); color: var(--text); font-weight: 500; box-shadow: var(--elevation-xs); }
 .dark .kv-plugin-segment:is([aria-current="page"], [aria-selected="true"], [aria-pressed="true"]) { background: var(--theme-surface-active); box-shadow: 0 0 0 0.5px var(--theme-surface-border-strong), var(--surface-rim); }
@@ -76,7 +76,7 @@ html.macos .kv-market-scroll { padding-top: 22px; }
 .kv-market-row-info span span { display: -webkit-box; margin-top: 3px; font-size: 12px; line-height: 1.5; color: var(--text-muted); overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .kv-market-row-actions { display: flex; align-items: center; gap: 6px; flex: none; }
 .kv-market-status { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; background: var(--theme-surface-muted); font-size: 11px; font-weight: 500; color: var(--text-muted); white-space: nowrap; }
-.kv-market-skeleton { height: 74px; border-radius: 14px; }
+.kv-market-skeleton { height: 83px; border-radius: 14px; }
 .kv-market-row-info:focus-visible, .kv-market-installed-item:focus-visible, .kv-market-crumbs button:focus-visible { outline: 2px solid var(--kv-focus-ring); outline-offset: 2px; }
 
 /* 慷慨居中空态卡片（与任务 / 扩展中心一致） */

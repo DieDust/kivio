@@ -156,7 +156,7 @@ export const AssistantMessageMeta = memo(function AssistantMessageMeta({
 
       <TokenSpeed rate={speed} lang={lang} estimated={estimated || estimatedDuration} />
 
-      <span className="text-neutral-400 dark:text-neutral-500">{tokenLabel}</span>
+      <span className="tabular-nums text-neutral-400 dark:text-neutral-500">{tokenLabel}</span>
     </div>
   )
 })

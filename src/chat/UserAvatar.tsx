@@ -18,6 +18,8 @@ function AppLogoAvatar({ size, className }: { size: number; className?: string }
       <img
         src={APP_ICON_SRC}
         alt=""
+        width={Math.round(size * 0.82)}
+        height={Math.round(size * 0.82)}
         className="h-[82%] w-[82%] object-contain"
         draggable={false}
       />

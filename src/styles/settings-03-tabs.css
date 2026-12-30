@@ -1632,11 +1632,13 @@ a.kv-btn { text-decoration: none; }
   border-radius: 50%;
   border: 1.5px solid var(--border-strong);
   background: var(--bg-input);
-  transition: border-color var(--kv-dur-fast) var(--kv-ease-out), border-width var(--kv-dur-fast) var(--kv-ease-out);
+  box-shadow: inset 0 0 0 0 var(--accent);
+  transition: border-color var(--kv-dur-fast) var(--kv-ease-out), box-shadow var(--kv-dur-fast) var(--kv-ease-out);
 }
 .kv-cli-radio:hover::before { border-color: var(--text-muted); }
 .kv-cli-radio[aria-checked="true"]::before {
-  border: 4.5px solid var(--accent);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 3px var(--accent);
   background: var(--text-onaccent);
 }
 html[data-focus-source="keyboard"] .kv-cli-radio:focus-visible {

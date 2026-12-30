@@ -59,6 +59,21 @@ const BotGroupRoomView = lazy(() => import('./bots/group/BotGroupRoomView').then
   default: module.BotGroupRoomView,
 })))
 
+function CenterPageFallback() {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col px-6 py-5" aria-busy="true">
+      <div className="mx-auto flex w-full max-w-[960px] flex-col gap-4">
+        <div className="kv-skeleton h-7 w-44 rounded-lg" />
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="kv-skeleton h-[83px] rounded-[14px]" />
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export interface ChatCenterViewportProps {
   chatView: Exclude<ChatView, 'conversation'>
   sidebarCollapsed: boolean
@@ -263,7 +278,7 @@ export const ChatCenterViewport = memo(function ChatCenterViewport({
     return (
       <div key="center" className={centerPageClass}>
         {centerPageTopStrip}
-        <Suspense fallback={null}>
+        <Suspense fallback={<CenterPageFallback />}>
           <MarketPage
             heading={<PluginCenterHeading value="plugins" onChange={onSelectPluginSection} />}
             onUse={onMarketUse}
@@ -278,7 +293,7 @@ export const ChatCenterViewport = memo(function ChatCenterViewport({
     return (
       <div key="center" className={centerPageClass}>
         {centerPageTopStrip}
-        <Suspense fallback={null}>
+        <Suspense fallback={<CenterPageFallback />}>
           <SkillCenter
             heading={<PluginCenterHeading value="skill" onChange={onSelectPluginSection} />}
             onSkillsChanged={onSkillsChanged}
@@ -293,7 +308,7 @@ export const ChatCenterViewport = memo(function ChatCenterViewport({
     return (
       <div key="center" className={centerPageClass}>
         {centerPageTopStrip}
-        <Suspense fallback={null}>
+        <Suspense fallback={<CenterPageFallback />}>
           <McpCenter
             conversationId={currentConversationId}
             heading={<PluginCenterHeading value="mcp" onChange={onSelectPluginSection} />}
@@ -307,7 +322,7 @@ export const ChatCenterViewport = memo(function ChatCenterViewport({
     return (
       <div key="center" className={centerPageClass}>
         {centerPageTopStrip}
-        <Suspense fallback={null}>
+        <Suspense fallback={<CenterPageFallback />}>
           <KnowledgeCenter />
         </Suspense>
       </div>
@@ -318,7 +333,7 @@ export const ChatCenterViewport = memo(function ChatCenterViewport({
     return (
       <div key="center" className={worksPageClass}>
         {centerPageTopStrip}
-        <Suspense fallback={null}>
+        <Suspense fallback={<CenterPageFallback />}>
           <MediaStation onOpenSettings={onOpenChatSettings} />
         </Suspense>
       </div>
@@ -329,7 +344,7 @@ export const ChatCenterViewport = memo(function ChatCenterViewport({
     return (
       <div key="center" className={centerPageClass}>
         {centerPageTopStrip}
-        <Suspense fallback={null}>
+        <Suspense fallback={<CenterPageFallback />}>
           <NotesCenter />
         </Suspense>
       </div>
@@ -339,7 +354,7 @@ export const ChatCenterViewport = memo(function ChatCenterViewport({
   if (chatView === 'groups') {
     return (
       <div key="center" className="chat-motion-view-in chat-center-page relative flex min-h-0 min-w-0 flex-1 flex-row">
-        <Suspense fallback={null}>
+        <Suspense fallback={<CenterPageFallback />}>
           <BotGroupRoomView
             lang={lang}
             sidebarCollapsed={sidebarCollapsed}
@@ -362,7 +377,7 @@ export const ChatCenterViewport = memo(function ChatCenterViewport({
   return (
     <div key="center" className={centerPageClass}>
       {centerPageTopStrip}
-      <Suspense fallback={null}>
+      <Suspense fallback={<CenterPageFallback />}>
         <TasksCenter
           tab={chatView}
           onOpenConversation={onSelectConversation}

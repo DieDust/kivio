@@ -33,6 +33,10 @@ function tileWidthPx(ratio: number): number {
   return Math.max(1, Math.round(Math.min(CHAT_IMAGE_TILE_MAX_PX, CHAT_IMAGE_TILE_MAX_PX * ratio)))
 }
 
+function tileHeightPx(ratio: number): number {
+  return Math.max(1, Math.round(Math.min(CHAT_IMAGE_TILE_MAX_PX, CHAT_IMAGE_TILE_MAX_PX / ratio)))
+}
+
 /**
  * 聊天区内联图片。两条渲染路径（markdown 内嵌图 / 生成图画廊）共用，除了右键菜单，
  * 关键职责是**先占位再解码**：
@@ -77,6 +81,12 @@ function ChatInlineImageSource({
   const { loading: conversationOpening } = useConversationTransition()
   const [menuAnchor, setMenuAnchor] = useState<ChatImageMenuAnchor | null>(null)
   const [ratio, setRatio] = useState<number>(() => ratioCache.get(ratioKey(src)) ?? 1)
+  // 首次解码未知比例时锁定外框初始高度，避免 1:1 占位在解码后收缩导致下方消息与图表跳动；
+  // 缓存命中后（重开或滚动回来）直接按已知比例紧贴排版。
+  const [slotHeight] = useState<number>(() => {
+    const cached = ratioCache.get(ratioKey(src))
+    return cached ? tileHeightPx(cached) : CHAT_IMAGE_TILE_MAX_PX
+  })
   const [failed, setFailed] = useState(false)
   const [retry, setRetry] = useState(0)
 
@@ -92,37 +102,44 @@ function ChatInlineImageSource({
 
   return (
     <>
-      <button
-        type="button"
-        data-chat-inline-image=""
-        className={`inline-block max-w-full min-w-0 overflow-hidden rounded-md p-0 text-left align-top ${failed ? 'cursor-pointer' : 'cursor-zoom-in'} ${className}`}
-        style={{
-          aspectRatio: String(ratio),
-          width: tileWidthPx(ratio),
-          maxWidth: '100%',
-        }}
-        onClick={failed ? () => { setFailed(false); setRetry((value) => value + 1) } : onOpenViewer}
-        onContextMenu={(event) => {
-          event.preventDefault()
-          // 必须掐断冒泡：滚动容器上还挂着消息级右键菜单（MessageList.handleContextMenu），
-          // 图片在消息内 ⇒ 它也会命中并开一个「复制整条消息」菜单，且 portal 挂得更晚、
-          // 盖在图片菜单上面 —— 表现就是右键图片弹出来的是消息菜单。
-          event.stopPropagation()
-          setMenuAnchor({ left: event.clientX, top: event.clientY })
-        }}
-        aria-label={failed ? '重试加载图片' : '预览图片'}
+      <span
+        className={`inline-flex max-w-full min-w-0 items-center justify-center align-top ${className}`}
+        style={{ minHeight: slotHeight }}
       >
-        <img
-          key={retry}
-          src={src}
-          alt={alt}
-          onLoad={handleLoad}
-          onError={() => setFailed(true)}
-          loading={src.startsWith('data:') ? undefined : conversationOpening ? 'eager' : 'lazy'}
-          className={`h-full w-full min-w-0 max-w-full ${IMAGE_CLASS} ${failed ? 'hidden' : ''}`}
-        />
-        {failed ? <span className="flex h-full w-full items-center justify-center text-neutral-500"><ImageOff size={18} aria-hidden="true" /></span> : null}
-      </button>
+        <button
+          type="button"
+          data-chat-inline-image=""
+          className={`inline-block max-w-full min-w-0 overflow-hidden rounded-md p-0 text-left align-top ${failed ? 'cursor-pointer' : 'cursor-zoom-in'}`}
+          style={{
+            aspectRatio: String(ratio),
+            width: tileWidthPx(ratio),
+            maxWidth: '100%',
+          }}
+          onClick={failed ? () => { setFailed(false); setRetry((value) => value + 1) } : onOpenViewer}
+          onContextMenu={(event) => {
+            event.preventDefault()
+            // 必须掐断冒泡：滚动容器上还挂着消息级右键菜单（MessageList.handleContextMenu），
+            // 图片在消息内 ⇒ 它也会命中并开一个「复制整条消息」菜单，且 portal 挂得更晚、
+            // 盖在图片菜单上面 —— 表现就是右键图片弹出来的是消息菜单。
+            event.stopPropagation()
+            setMenuAnchor({ left: event.clientX, top: event.clientY })
+          }}
+          aria-label={failed ? '重试加载图片' : '预览图片'}
+        >
+          <img
+            key={retry}
+            src={src}
+            alt={alt}
+            width={CHAT_IMAGE_TILE_MAX_PX}
+            height={CHAT_IMAGE_TILE_MAX_PX}
+            onLoad={handleLoad}
+            onError={() => setFailed(true)}
+            loading={src.startsWith('data:') ? undefined : conversationOpening ? 'eager' : 'lazy'}
+            className={`h-full w-full min-w-0 max-w-full ${IMAGE_CLASS} ${failed ? 'hidden' : ''}`}
+          />
+          {failed ? <span className="flex h-full w-full items-center justify-center text-neutral-500"><ImageOff size={18} aria-hidden="true" /></span> : null}
+        </button>
+      </span>
       {menuAnchor ? (
         <ChatImageContextMenu
           anchor={menuAnchor}

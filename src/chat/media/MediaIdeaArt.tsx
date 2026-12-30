@@ -24,6 +24,8 @@ export function IdeaArt({ name }: { name: IdeaArtName }) {
     <img
       className="kv-media-idea-img"
       src={`${BASE_URL}media-ideas/${name}.webp`}
+      width={640}
+      height={400}
       alt=""
       aria-hidden="true"
       draggable={false}

@@ -25,7 +25,7 @@ export function AppInfoGroup({
     <SettingsGroup title={lang === 'zh' ? '应用' : 'Application'}>
       <div className="kv-row">
         <div className="h-10 w-10 shrink-0 overflow-hidden rounded-[10px]">
-          <img src="/icon.png" alt="Kivio Desktop" className="h-full w-full object-contain" />
+          <img src="/icon.png" alt="Kivio Desktop" width={40} height={40} className="h-full w-full object-contain" />
         </div>
         <div className="kv-row-text">
           <span className="kv-row-label !font-semibold">Kivio Desktop</span>

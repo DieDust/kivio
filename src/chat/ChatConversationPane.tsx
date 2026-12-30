@@ -351,17 +351,19 @@ export const ChatConversationPane = memo(function ChatConversationPane() {
                 )}
               </div>
               {awaitingConversation && <ConversationLoadingState lang={lang} onRetry={retry} />}
+              {!awaitingConversation && (
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col gap-1.5 [&>*]:pointer-events-auto">
+                  <DelegationPendingQuestionsBanner
+                    conversationId={currentConversationId}
+                    lang={lang}
+                    onOpenConversation={onOpenConversation}
+                  />
+                  {syncStatus}
+                </div>
+              )}
             </div>
 
-            {!awaitingConversation && (
-              <DelegationPendingQuestionsBanner
-                conversationId={currentConversationId}
-                lang={lang}
-                onOpenConversation={onOpenConversation}
-              />
-            )}
             {!awaitingConversation && pendingSlot}
-            {!awaitingConversation && syncStatus}
             {!awaitingConversation ? (
               <ConnectedDockedComposer stopBackgroundWait={stopBackgroundWait} />
             ) : showLoadingInputBar ? (

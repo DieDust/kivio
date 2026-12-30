@@ -223,13 +223,6 @@
     white-space: nowrap;
   }
 
-  /* 通知浮条在手机上贴合左右安全边距，不贴边截断 */
-  .kv-notices {
-    inset-inline: 12px !important;
-    width: auto !important;
-    max-width: calc(100vw - 24px) !important;
-  }
-
   .chat-titlebar-strip-nav,
   .chat-titlebar-strip-nav--reserve {
     width: auto !important;
