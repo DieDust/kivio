@@ -57,34 +57,39 @@ function ProjectChoices({ project, onSelect, onCreate }: {
   const needle = query.trim().toLowerCase()
   const matches = (projects || linked.length ? [...(projects ?? []), ...linked] : undefined)?.filter(p => [p.name, p.root_path ?? p.rootPath].some(value => value?.toLowerCase().includes(needle)))
   return <>
-    <label className="flex h-9 items-center gap-2 border-b border-[var(--theme-surface-border)] px-2.5 text-[var(--text-muted)]">
-      <Search size={14} />
+    <label className="flex h-9 items-center gap-2 px-2.5 text-[var(--text-muted)]">
+      <Search size={14} className="shrink-0" />
       <input value={query} onChange={e => setQuery(e.target.value)} placeholder={t.chatSearchProjects}
         aria-label={t.chatSearchProjects} className="min-w-0 flex-1 bg-transparent text-[13px] text-[var(--text)] outline-none"
         onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && matches?.length === 1) onSelect(matches[0]) }} />
     </label>
-    <div className="custom-scrollbar max-h-44 overflow-y-auto py-1">
+    <div className="kv-menu-sep" />
+    <div className="custom-scrollbar max-h-44 overflow-x-hidden overflow-y-auto py-0.5">
       {matches?.map(p => {
         const path = p.root_path ?? p.rootPath
         const owner = p.environment_id || p.environmentId || editorId
         const selected = project?.id === p.id && owner === editorId
         return <button key={scopedEntityKey(owner, p.id)} type="button" role="menuitemradio" aria-checked={selected}
-          title={path || p.name} onClick={() => onSelect(p)} className={row + (selected ? ' bg-[var(--theme-surface-hover)]' : '')}>
-          <ProjectIcon name={p.name} color={p.color} />
+          title={path || p.name} onClick={() => onSelect(p)} className={`${row} overflow-hidden${selected ? ' bg-[var(--theme-surface-hover)]' : ''}`}>
+          {/* 色点相对项目图标定位，避免在滚动列表右下角脱离行并撑出横向滚动条 */}
+          <span className="relative inline-flex shrink-0 items-center justify-center">
+            <ProjectIcon name={p.name} color={p.color} />
+            <ProjectEnvironmentBadge project={p} />
+          </span>
           <span className="min-w-0 flex-1 truncate">{p.name}</span>
-          {path && <span dir="rtl" className="max-w-[46%] truncate text-left text-[11px] text-[var(--text-muted)]"><bdi dir="ltr">{path}</bdi></span>}
-          {selected && <Check size={14} />}
-          <ProjectEnvironmentBadge project={p} />
+          {path && <span dir="rtl" className="max-w-[44%] min-w-0 truncate text-left text-[11px] text-[var(--text-muted)]"><bdi dir="ltr">{path}</bdi></span>}
+          {selected && <Check size={14} className="shrink-0" />}
         </button>
       })}
       {!matches?.length && <p role="status" className="px-2.5 py-2 text-xs text-[var(--text-muted)]">
         {failed ? t.chatSidebarLoadFailed : !projects ? t.chatLoadingProjects : needle ? t.chatNoMatchingProjects : t.chatNoProjects}
       </p>}
     </div>
-    <div className="border-t border-[var(--theme-surface-border)] pt-1">
-      <button type="button" role="menuitem" className={row} onClick={onCreate}><FolderPlus size={15} />{t.chatNewProject}</button>
+    <div className="kv-menu-sep" />
+    <div>
+      <button type="button" role="menuitem" className={row} onClick={onCreate}><FolderPlus size={15} className="shrink-0" />{t.chatNewProject}</button>
       <button type="button" role="menuitemradio" aria-checked={!project} className={row} onClick={() => onSelect(null)}>
-        <X size={15} /><span className="flex-1">{t.chatWorkWithoutProject}</span>{!project && <Check size={14} />}
+        <X size={15} className="shrink-0" /><span className="flex-1">{t.chatWorkWithoutProject}</span>{!project && <Check size={14} className="shrink-0" />}
       </button>
     </div>
   </>
@@ -127,11 +132,11 @@ export function ComposerWorkspacePicker({ project, repositories, worktree, disab
       onBranchBusy(false)
     }
   }
-  return <div className="ml-1 flex max-w-full items-center rounded-full bg-[var(--theme-surface-muted)] px-1">
+  return <div className="ml-1 flex max-w-full items-center gap-0.5">
     <div ref={projectAnchor} className="min-w-0">
-      <Button size="sm" variant="ghost" disabled={disabled} aria-haspopup="menu" aria-expanded={menu === 'projects'}
+      <Button variant="ghost" shrink disabled={disabled} aria-haspopup="menu" aria-expanded={menu === 'projects'}
         title={project ? (root || project.name) : t.chatChooseProject} onClick={() => setMenu(menu === 'projects' ? null : 'projects')}>
-        <Folder size={14} /><span className="max-w-28 truncate">{project?.name ?? t.chatChooseProject}</span>
+        <Folder size={14} className="shrink-0" /><span className="max-w-28 truncate">{project?.name ?? t.chatChooseProject}</span>
       </Button>
       {menu === 'projects' && !disabled && <WorkspacePickerMenu anchor={projectAnchor} preferredWidth={284} preferAbove onClose={close}>
         <ProjectChoices project={project} onSelect={next => { close(); if (next?.id !== project?.id || (next?.environmentId ?? next?.environment_id) !== (project?.environmentId ?? project?.environment_id)) onSelectProject(next) }}

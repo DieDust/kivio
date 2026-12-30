@@ -186,7 +186,7 @@ export function WorkspacePickerMenu({ anchor, closing = false, preferredWidth, p
       onKeyDown={onKeyDown}
       {...{ [PANEL_SCOPE_ATTR]: '' }}
       data-tauri-drag-region="false"
-      className={`kv-menu custom-scrollbar fixed z-50 overflow-y-auto overscroll-contain ${motionClass(closing)}`}
+      className={`kv-menu custom-scrollbar fixed z-50 overflow-x-hidden overflow-y-auto overscroll-contain ${motionClass(closing)}`}
       style={{
         left: Math.max(8, Math.min(rect.left, window.innerWidth - width - 8)),
         width,

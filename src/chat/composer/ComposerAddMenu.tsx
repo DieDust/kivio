@@ -35,7 +35,6 @@ export function ComposerAddMenu({
   layout = 'footer',
   onBeforeOpen,
   sourcesPanel,
-  sourcesActive,
 }: {
   onAddAttachment: () => void | Promise<void>
   directories?: AdditionalDirectory[]
@@ -46,7 +45,6 @@ export function ComposerAddMenu({
   layout?: 'footer' | 'inline'
   onBeforeOpen?: () => void
   sourcesPanel?: ReactNode
-  sourcesActive?: boolean
 }) {
   const t = useT()
   const [openMenu, setOpenMenu] = useState(false)
@@ -142,7 +140,6 @@ export function ComposerAddMenu({
   const placement = layout === 'inline' ? 'top-full mt-1.5' : 'bottom-full mb-1.5'
   const origin = layout === 'inline' ? 'top left' : 'bottom left'
   const maxH = usePopoverMaxHeight(openMenu, popoverRef, layout === 'inline' ? 'down' : 'up', 360)
-  const active = directories.length > 0 || Boolean(sourcesActive)
 
   return (
     <ComposerAddMenuCloseContext.Provider value={closeMenu}>
@@ -150,7 +147,6 @@ export function ComposerAddMenu({
         <IconButton
           size="sm"
           shape="circle"
-          active={active}
           label={t.chatComposerAdd}
           title={canPickDirs || sourcesPanel
             ? t.chatComposerAdd + '\n' + [

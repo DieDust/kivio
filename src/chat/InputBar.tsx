@@ -2333,7 +2333,6 @@ export const InputBar = memo(function InputBar({
                   />
                 ) : undefined
               }
-              sourcesActive={effectiveKnowledgeBaseIds.length > 0 || webSearchMode !== 'off'}
             />
             {showAssistantEntry && onOpenAssistantCenter && (
               <AssistantPicker
