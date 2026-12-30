@@ -204,15 +204,24 @@ html[data-focus-source="keyboard"] .kv-select:focus-visible,
   background: color-mix(in srgb, var(--text) 6%, transparent);
 }
 
+.kv-select-menu.search-results {
+  border-radius: calc(var(--kv-sidebar-radius, 8px) + 4px);
+  border-color: color-mix(in srgb, var(--text) 8%, transparent);
+  background: color-mix(in srgb, var(--surface-elevated, var(--theme-surface)) 90%, transparent);
+  -webkit-backdrop-filter: saturate(140%) blur(18px);
+  backdrop-filter: saturate(140%) blur(18px);
+}
+
 .kv-select-menu.search-results .kv-select-option {
   height: 32px;
-  gap: 8px;
+  padding: 0 10px 0 10.5px;
+  gap: 12.5px;
   font-size: var(--kv-text-body);
   border-radius: var(--kv-sidebar-radius, 8px);
 }
 
 .kv-select-menu.search-results .kv-select-option[aria-selected="true"] {
-  background: var(--theme-surface-active);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
 }
 
 .kv-select-menu.sm .kv-select-option {
@@ -350,6 +359,47 @@ input[type="search"]::-webkit-search-decoration {
   color: var(--text);
 }
 .kv-search-clear svg { width: 12px; height: 12px; }
+
+/* 侧栏等弱容器内的搜索变体：无描边柔底，贴合半透明材质与导航圆角；聚焦时显现清晰输入态。 */
+.kv-search.is-subtle .kv-input {
+  background: color-mix(in srgb, var(--text) 4.5%, transparent);
+  border-color: transparent;
+  border-radius: var(--kv-sidebar-radius);
+  box-shadow: none;
+}
+.kv-search.is-subtle .kv-input::placeholder {
+  color: var(--text-faint);
+}
+.kv-search.is-subtle .kv-input:hover:not(:disabled, :focus) {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+  border-color: transparent;
+}
+.kv-search.is-subtle .kv-input:focus {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  border-color: transparent;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 16%, transparent);
+}
+.kv-search.is-subtle .kv-search-icon {
+  color: var(--text-muted);
+}
+.kv-search.is-subtle:focus-within .kv-search-icon {
+  color: var(--text);
+}
+/* 内嵌设置侧栏与 SidebarNavItem（padding 6px 12px / 20px 图标位 / gap 10px / 高 32px）对齐垂直中轴。 */
+.settings-embedded-nav .kv-search.is-subtle .kv-search-icon {
+  left: 14.5px;
+  width: 15px;
+  height: 15px;
+}
+.settings-embedded-nav .kv-search.is-subtle .kv-input {
+  height: 32px;
+  padding-left: 42px;
+  padding-right: 28px;
+  font-size: 13px;
+}
+.settings-embedded-nav .kv-search.is-subtle .kv-search-clear {
+  right: 6px;
+}
 
 /* 复选框：直接绘制在原生 input 上，语义、键盘操作与表单行为不变。
    <Checkbox> 自带标签；列表行里已有 label 的场景给 input 加 kv-checkbox 类即可。

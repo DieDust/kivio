@@ -417,14 +417,16 @@ export const SearchInput = forwardRef<HTMLInputElement, {
   onChange: (v: string) => void
   /** 清除按钮的可访问名称与提示。 */
   clearLabel: string
+  /** subtle 用于侧栏等弱背景容器：无描边柔底，聚焦时再显现清晰输入态。 */
+  variant?: 'default' | 'subtle'
   className?: string
 } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'className'>>(function SearchInput(
-  { value, onChange, clearLabel, className = '', type = 'text', disabled, ...props },
+  { value, onChange, clearLabel, variant = 'default', className = '', type = 'text', disabled, ...props },
   ref,
 ) {
   const inputRef = useRef<HTMLInputElement | null>(null)
   return (
-    <div className={`kv-search ${className}`.trim()}>
+    <div className={`kv-search${variant === 'subtle' ? ' is-subtle' : ''} ${className}`.trim()}>
       <Search className="kv-search-icon" aria-hidden="true" />
       <input
         ref={(node) => {

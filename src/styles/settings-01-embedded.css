@@ -42,6 +42,8 @@
   z-index: 10;
   width: min(304px, 100% - 16px);
   background: var(--theme-surface);
+  border-radius: var(--kv-sidebar-radius);
+  box-shadow: var(--elevation-md);
 }
 
 .settings-embedded--traffic-safe .settings-search-field.is-expanded {

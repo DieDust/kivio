@@ -98,6 +98,7 @@ export function SettingsSearch({ tabs, t, lang, scope, onPick }: {
       >
         <SearchInput
           ref={input}
+          variant="subtle"
           role="combobox"
           aria-label={label}
           placeholder={label}
