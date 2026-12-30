@@ -1116,7 +1116,7 @@ export const SettingsShell = forwardRef<SettingsShellHandle, SettingsShellProps>
         imageArchive: Boolean(settings.imageArchiveEnabled),
         screenshot: settings.screenshotTranslation.enabled,
         systemOcr: hasSystemOcr,
-        advisor: Boolean(settings.defaultModels.advisor.providerId),
+        advisor: Boolean(settings.defaultModels?.advisor?.providerId),
       }}
       onPick={hit => {
         setSearchHit(hit)

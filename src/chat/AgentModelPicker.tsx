@@ -1017,7 +1017,7 @@ function EffortSlider({
               ref={(node) => { dotRefs.current[index] = node }}
               type="button"
               role="menuitemradio"
-              aria-checked={index === shownIndex}
+              aria-checked={index === valueIndex}
               aria-label={step.label}
               title={step.title ?? step.label}
               disabled={disabled || step.disabled}

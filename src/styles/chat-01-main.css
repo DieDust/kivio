@@ -10,7 +10,8 @@
   /* Windows / Linux：第一行是全宽标题栏带，第二行才是侧栏 + 主区（见 .chat-titlebar-strip）。
      macOS 用系统 Overlay 标题栏、不渲染那条带，此时只有内容一行，column 与 row 等价。 */
   flex-direction: column;
-  overflow: hidden;
+  /* clip 禁止浏览器因聚焦或点击离屏折叠抽屉而产生整窗横向 scrollLeft（hidden 仍可被滚动）。 */
+  overflow: clip;
   border-radius: 14px;
   border: 1px solid var(--theme-surface-border);
   background: var(--theme-surface);

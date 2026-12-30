@@ -139,27 +139,28 @@ test('keeps the effort fill and knob on the previewed step while dragging in eit
   const track = page.locator('.kv-effort__track')
   const step = name => track.getByRole('menuitemradio', { name, exact: true })
   await expect(step('High')).toBeChecked()
-  // Hit-test the painted fill, including its clipping, at either side of the knob center.
-  await page.addStyleTag({ content: '.kv-effort__fill { pointer-events: auto; }' })
+  // Hit-test the painted liquid fill rect (inside its clipPath) against the knob center.
   await step('High').hover()
   await page.mouse.down()
   for (const name of ['Low', 'Max', 'Medium']) {
     const box = await step(name).boundingBox()
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
     await expect(page.locator('.kv-effort__value-text')).toHaveText(name)
-    const { knobOffset, filledBefore, filledAfter } = await step(name).evaluate(dot => {
+    const { knobOffset, fillDelta } = await step(name).evaluate(dot => {
       const track = dot.parentElement
       const knob = track.querySelector('.kv-effort__knob').getBoundingClientRect()
-      const fill = track.querySelector('.kv-effort__fill')
+      const fill = track.querySelector('svg g[clip-path] rect').getBoundingClientRect()
       const bounds = dot.getBoundingClientRect()
       const x = bounds.left + bounds.width / 2
-      const y = bounds.top + bounds.height / 2
-      const filled = point => document.elementsFromPoint(point, y).includes(fill)
-      return { knobOffset: Math.abs(knob.left + knob.width / 2 - x), filledBefore: filled(x - 2), filledAfter: filled(x + 2) }
+      // Liquid capsule extends 16 SVG viewBox units (half of the 30-unit height + 1) past knob center.
+      const capRadius = (16 / 30) * fill.height
+      return {
+        knobOffset: Math.abs(knob.left + knob.width / 2 - x),
+        fillDelta: Math.abs((fill.right - capRadius) - (knob.left + knob.width / 2)),
+      }
     })
     expect(knobOffset).toBeLessThan(1)
-    expect(filledBefore).toBe(true)
-    expect(filledAfter).toBe(false)
+    expect(fillDelta).toBeLessThanOrEqual(2)
     await expect(step('High')).toBeChecked()
   }
   await page.mouse.up()

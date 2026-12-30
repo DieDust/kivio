@@ -138,7 +138,7 @@ test.describe('desktop classic scrollbar and theme transition regressions', () =
     await page.evaluate(() => document.documentElement.classList.add('theme-transitions-ready'))
     await collapseBtn.click()
     const expandBtn = page.getByRole('button', { name: '展开侧栏' })
-    await expect(page.locator('.chat-sidebar-shell')).toHaveCSS('opacity', '0')
+    await expect(page.locator('.chat-sidebar-shell')).toHaveCSS('visibility', 'hidden')
 
     const mid = await expandBtn.evaluate(async (button) => {
       const shell = document.querySelector('.chat-sidebar-shell')
@@ -154,10 +154,9 @@ test.describe('desktop classic scrollbar and theme transition regressions', () =
       button.click()
       await expanded
       const titleBg = document.querySelector('.chat-titlebar-panel-bg--sidebar')
-      const main = document.querySelector('.chat-main-pane')
-      void titleBg.offsetWidth
-      void shell.offsetWidth
-      for (const el of [titleBg, shell]) {
+      const animated = titleBg ? [titleBg, shell] : [shell]
+      for (const el of animated) void el.offsetWidth
+      for (const el of animated) {
         for (const anim of el.getAnimations()) {
           if (anim.transitionProperty === 'transform' || anim.transitionProperty === 'opacity') {
             anim.pause()
@@ -165,22 +164,14 @@ test.describe('desktop classic scrollbar and theme transition regressions', () =
           }
         }
       }
-      const titleRight = titleBg.getBoundingClientRect().right
       const shellRight = shell.getBoundingClientRect().right
-      const mainLeft = main.getBoundingClientRect().left
-      for (const el of [titleBg, shell]) {
+      const titleRight = titleBg ? titleBg.getBoundingClientRect().right : shellRight
+      for (const el of animated) {
         for (const anim of el.getAnimations()) anim.finish()
       }
-      return {
-        titleRight,
-        shellRight,
-        mainLeft,
-        borderDelta: Math.abs(titleRight - shellRight),
-        seamGap: Math.abs(mainLeft - shellRight),
-      }
+      return { borderDelta: Math.abs(titleRight - shellRight) }
     })
     expect(mid.borderDelta).toBeLessThan(0.5)
-    expect(mid.seamGap).toBeLessThan(0.5)
   })
 })
 

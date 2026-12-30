@@ -127,6 +127,10 @@ test('dims the conversation and closes image preview from the surrounding area',
   await expect(zoom).toHaveText('125%')
   await zoom.click()
 
+  await expect.poll(async () => {
+    const box = await preview.boundingBox()
+    return box ? box.x : -1
+  }).toBeGreaterThanOrEqual(0)
   const bounds = await preview.boundingBox()
   await page.mouse.click(bounds.x + 8, bounds.y + bounds.height / 2)
   await expect(preview).toBeHidden()
@@ -469,13 +473,13 @@ test('the workspace button has breathing room beside the open dock divider', asy
   expect((await divider.boundingBox()).x - (button.x + button.width)).toBe(8)
 })
 
-test('sidebar and dock backgrounds fade closed at their open widths, and settings covers the sidebar immediately', async ({ page }) => {
+test('sidebar and dock backgrounds slide closed at their open widths, and settings covers the sidebar immediately', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await page.goto('/scripts/fixtures/chat-titlebar.html')
   for (const [side, label] of [['sidebar', '收起侧栏'], ['dock', '面板']]) {
     const layer = page.locator(`.chat-titlebar-panel-bg--${side}`)
     const toggle = page.getByRole('button', { name: label })
-    await expect(layer).toHaveCSS('opacity', '1')
+    await expect(layer).toHaveCSS('visibility', 'visible')
     const initial = await layer.boundingBox()
     if (side === 'dock') expect(initial.width).toBe(420)
     else expect(initial.width).toBeGreaterThan(0)
@@ -485,38 +489,40 @@ test('sidebar and dock backgrounds fade closed at their open widths, and setting
       button.click()
       await Promise.resolve()
       const layer = document.querySelector(`.chat-titlebar-panel-bg--${side}`)
-      const opacity = layer.getAnimations().find(animation => animation.transitionProperty === 'opacity')
-      if (opacity) {
-        opacity.pause()
-        opacity.currentTime = opacity.effect.getTiming().duration / 2
+      const slide = layer.getAnimations().find(animation => animation.transitionProperty === 'transform')
+      if (slide) {
+        slide.pause()
+        slide.currentTime = slide.effect.getTiming().duration / 2
       }
-      const result = { opacity: Number(getComputedStyle(layer).opacity), width: layer.getBoundingClientRect().width }
-      opacity?.finish()
+      const result = {
+        transform: getComputedStyle(layer).transform,
+        width: layer.getBoundingClientRect().width,
+      }
+      slide?.finish()
       return result
     }, side)
-    expect(during.opacity).toBeGreaterThan(0)
-    expect(during.opacity).toBeLessThan(1)
+    expect(during.transform).not.toBe('none')
     expect(during.width).toBe(initial.width)
-    await expect(layer).toHaveCSS('opacity', '0')
+    await expect(layer).toHaveCSS('visibility', 'hidden')
   }
 
   const sidebar = page.locator('.chat-titlebar-panel-bg--sidebar')
   await page.getByRole('button', { name: '展开侧栏' }).click()
-  await expect(sidebar).toHaveCSS('opacity', '1')
+  await expect(sidebar).toHaveCSS('visibility', 'visible')
   const covered = await page.getByRole('button', { name: '设置' }).evaluate(async button => {
     button.click()
     await Promise.resolve()
-    return getComputedStyle(document.querySelector('.chat-titlebar-panel-bg--sidebar')).opacity
+    return getComputedStyle(document.querySelector('.chat-titlebar-panel-bg--sidebar')).visibility
   })
-  expect(covered).toBe('0')
+  expect(covered).toBe('hidden')
 
   const uncovered = await page.getByRole('button', { name: '设置' }).evaluate(async button => {
     button.click()
     await Promise.resolve()
     const style = getComputedStyle(document.querySelector('.chat-titlebar-panel-bg--sidebar'))
-    return { opacity: style.opacity, transform: style.transform }
+    return { visibility: style.visibility, transform: style.transform }
   })
-  expect(uncovered).toEqual({ opacity: '1', transform: 'none' })
+  expect(uncovered).toEqual({ visibility: 'visible', transform: 'none' })
 })
 
 test('opens an offscreen heading in a saved CLI reply without mounting the whole reply', async ({ page }) => {
