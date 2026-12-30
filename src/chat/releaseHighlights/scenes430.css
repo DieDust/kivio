@@ -1,0 +1,495 @@
+/* 480 × 400 composed release spotlight illustrations for v4.3.0, matching scenes420 scale rhythm. */
+.rh430 {
+  --wash: #d5e2ff;
+  container-type: size;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  color: #1e293b;
+  background:
+    radial-gradient(#314b7412 0.8px, transparent 1px) center / 16px 16px,
+    radial-gradient(ellipse at 64% 22%, #ffffffd4, transparent 74%),
+    linear-gradient(155deg, #fafbff, var(--wash));
+}
+
+.rh430-frame {
+  position: relative;
+  font-size: min(3.125cqw, 3.75cqh);
+  width: 32em;
+  height: 26.6667em;
+  line-height: 1.45;
+}
+
+.rh430-frame svg.lucide {
+  width: 1.15em;
+  height: 1.15em;
+  flex: none;
+  stroke-width: 1.85;
+}
+
+.rh430-paper {
+  position: absolute;
+  border-radius: 1.2em;
+  border: 1px solid #22345112;
+  background: #ffffff;
+  box-shadow:
+    0 1em 2.4em #23375518,
+    0 0.2em 0.5em #2337550c;
+}
+
+.rh430-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+}
+
+.rh430-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6em;
+  margin-bottom: 0.72em;
+}
+
+.rh430-frame strong {
+  font-weight: 650;
+}
+
+.rh430-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3em;
+  padding: 0.2em 0.62em;
+  border-radius: 2em;
+  font-size: 0.76em;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+/* ── 1. Code Mode Sandbox & On-Demand Tools ── */
+.rh430-codemode {
+  --wash: #d2dcff;
+}
+
+.rh430-code-card {
+  top: 1.5em;
+  left: 1.7em;
+  width: 26.6em;
+  padding: 1.02em 1.2em 1.18em;
+}
+
+.rh430-indigo-pill {
+  background: #ebefff;
+  color: #364fc7;
+}
+
+.rh430-sandbox {
+  border-radius: 0.78em;
+  background: #f5f7fd;
+  border: 1px solid #364fc714;
+  padding: 0.66em 0.8em;
+  font: 550 0.78em/1.55 ui-monospace, monospace;
+  color: #1e293b;
+}
+
+.rh430-kw {
+  color: #4f46e5;
+  font-weight: 650;
+}
+
+.rh430-fn {
+  color: #0f766e;
+}
+
+.rh430-dim {
+  color: #64748b;
+}
+
+.rh430-mcp-card {
+  top: 15.8em;
+  right: 1.7em;
+  width: 23.6em;
+  padding: 0.94em 1.16em;
+  box-shadow:
+    0 1.25em 2.7em #21306d22,
+    0 0.25em 0.65em #21306d10;
+}
+
+.rh430-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em;
+  margin-top: 0.5em;
+}
+
+.rh430-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28em;
+  padding: 0.2em 0.56em;
+  border-radius: 0.52em;
+  background: #f1f5ff;
+  border: 1px solid #c7d2fe;
+  color: #3730a3;
+  font: 600 0.76em/1.3 ui-monospace, monospace;
+}
+
+/* ── 2. Bot Group Collaboration & Multi-Platform Import ── */
+.rh430-bots {
+  --wash: #cdeee4;
+}
+
+.rh430-room-card {
+  top: 1.5em;
+  left: 1.7em;
+  width: 26.2em;
+  padding: 1.02em 1.2em 1.16em;
+}
+
+.rh430-teal-pill {
+  background: #e6fcf5;
+  color: #0b6e53;
+}
+
+.rh430-msg-stack {
+  display: grid;
+  gap: 0.52em;
+}
+
+.rh430-msg {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  padding: 0.5em 0.68em;
+  border-radius: 0.76em;
+  background: #f4fbf8;
+  border: 1px solid #0f766e14;
+  font-size: 0.8em;
+}
+
+.rh430-msg.is-lead {
+  background: #e7f8f2;
+  border-color: #0f766e28;
+}
+
+.rh430-avatar {
+  width: 1.9em;
+  height: 1.9em;
+  border-radius: 0.58em;
+  display: grid;
+  place-items: center;
+  color: #ffffff;
+  font-size: 0.82em;
+  font-weight: 700;
+  flex: none;
+}
+
+.rh430-av-a { background: #0f766e; }
+.rh430-av-b { background: #2563eb; }
+
+.rh430-msg-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.rh430-msg-body strong {
+  display: block;
+  font-size: 0.94em;
+  color: #0f172a;
+}
+
+.rh430-msg-body span {
+  display: block;
+  color: #475569;
+  font-size: 0.88em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rh430-import-card {
+  top: 16.2em;
+  right: 1.7em;
+  width: 24.4em;
+  padding: 0.92em 1.15em;
+  transform: rotate(1.3deg);
+}
+
+.rh430-import-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.42em;
+  margin-top: 0.5em;
+}
+
+.rh430-import-chip {
+  padding: 0.2em 0.62em;
+  border-radius: 0.52em;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #065f46;
+  font-size: 0.78em;
+  font-weight: 650;
+}
+
+/* ── 3. Cross-Device Link & Self-Hosted Pairing ── */
+.rh430-link {
+  --wash: #cde5ff;
+}
+
+.rh430-pair-card {
+  top: 1.6em;
+  left: 1.8em;
+  width: 25.8em;
+  padding: 1.05em 1.24em 1.2em;
+}
+
+.rh430-blue-pill {
+  background: #eff6ff;
+  color: #1d4ed8;
+}
+
+.rh430-route {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5em;
+  padding: 0.62em 0.76em;
+  border-radius: 0.82em;
+  background: #f5f9ff;
+  border: 1px solid #1d4ed814;
+}
+
+.rh430-node {
+  display: flex;
+  align-items: center;
+  gap: 0.42em;
+  font-size: 0.82em;
+  font-weight: 650;
+  color: #1e3a8a;
+}
+
+.rh430-dash {
+  flex: 1;
+  height: 0;
+  border-top: 2px dashed #60a5fa;
+}
+
+.rh430-code-badge {
+  margin-top: 0.68em;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.46em 0.72em;
+  border-radius: 0.66em;
+  background: #eef4ff;
+  font: 650 0.82em/1.3 ui-monospace, monospace;
+  color: #1e40af;
+}
+
+.rh430-handoff-card {
+  top: 15.8em;
+  right: 1.8em;
+  width: 23.6em;
+  padding: 0.96em 1.16em;
+  box-shadow:
+    0 1.2em 2.6em #1d3c7822,
+    0 0.25em 0.65em #1d3c7810;
+}
+
+.rh430-dpop-line {
+  display: flex;
+  align-items: center;
+  gap: 0.42em;
+  margin-top: 0.48em;
+  padding: 0.42em 0.66em;
+  border-radius: 0.62em;
+  background: #f0f9ff;
+  color: #0369a1;
+  font-size: 0.8em;
+  font-weight: 600;
+}
+
+/* ── 4. Unified Previews, Search & Sidebar Drag ── */
+.rh430-preview {
+  --wash: #ffe3c2;
+}
+
+.rh430-source-card {
+  top: 1.6em;
+  left: 1.7em;
+  width: 25.4em;
+  padding: 1.02em 1.2em 1.14em;
+  transform: rotate(-1.3deg);
+}
+
+.rh430-amber-pill {
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  color: #9a3412;
+}
+
+.rh430-src-list {
+  display: grid;
+  gap: 0.4em;
+}
+
+.rh430-src-row {
+  display: flex;
+  align-items: center;
+  gap: 0.52em;
+  padding: 0.42em 0.64em;
+  border-radius: 0.62em;
+  background: #fff9f2;
+  border: 1px solid #ea580c18;
+  font-size: 0.8em;
+  color: #7c2d12;
+}
+
+.rh430-src-idx {
+  width: 1.4em;
+  height: 1.4em;
+  border-radius: 0.38em;
+  display: grid;
+  place-items: center;
+  background: #fed7aa;
+  color: #9a3412;
+  font: 700 0.78em/1 ui-monospace, monospace;
+  flex: none;
+}
+
+.rh430-speed-card {
+  top: 15.8em;
+  right: 1.7em;
+  width: 24em;
+  padding: 0.96em 1.18em;
+  transform: rotate(1.4deg);
+  box-shadow:
+    0 1.25em 2.8em #7c3a0d22,
+    0 0.25em 0.7em #7c3a0d10;
+}
+
+.rh430-meta-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4em;
+  margin-top: 0.52em;
+  padding: 0.46em 0.68em;
+  border-radius: 0.64em;
+  background: #fff7ed;
+  font: 600 0.78em/1.3 ui-monospace, monospace;
+  color: #9a3412;
+}
+
+/* ── 5. Refined Workbench, CLI Master-Detail & Stability ── */
+.rh430-polish {
+  --wash: #e0d6ff;
+}
+
+.rh430-cli-card {
+  top: 1.5em;
+  left: 1.7em;
+  width: 26.2em;
+  padding: 1.02em 1.2em 1.18em;
+}
+
+.rh430-violet-pill {
+  background: #f3f0ff;
+  color: #5b21b6;
+}
+
+.rh430-split {
+  display: grid;
+  grid-template-columns: 8.8em 1fr;
+  gap: 0.6em;
+}
+
+.rh430-split-nav {
+  display: grid;
+  gap: 0.3em;
+  padding-right: 0.5em;
+  border-right: 1px solid #4c1d9518;
+}
+
+.rh430-split-item {
+  display: flex;
+  align-items: center;
+  gap: 0.36em;
+  padding: 0.3em 0.5em;
+  border-radius: 0.48em;
+  font-size: 0.78em;
+  font-weight: 600;
+  color: #475569;
+}
+
+.rh430-split-item.is-active {
+  background: #f3f0ff;
+  color: #4c1d95;
+}
+
+.rh430-dot-ok {
+  width: 0.48em;
+  height: 0.48em;
+  border-radius: 50%;
+  background: #10b981;
+  flex: none;
+}
+
+.rh430-split-detail {
+  display: grid;
+  align-content: start;
+  gap: 0.36em;
+  padding: 0.48em 0.64em;
+  border-radius: 0.68em;
+  background: #faf9ff;
+  border: 1px solid #4c1d9514;
+  font-size: 0.78em;
+}
+
+.rh430-meter-card {
+  top: 15.8em;
+  right: 1.7em;
+  width: 24.4em;
+  padding: 0.96em 1.18em;
+}
+
+.rh430-dot-bar {
+  display: grid;
+  grid-template-columns: repeat(22, 1fr);
+  gap: 0.2em;
+  margin: 0.58em 0 0.52em;
+}
+
+.rh430-dot-bar i {
+  display: block;
+  height: 0.5em;
+  border-radius: 0.14em;
+  background: #6d28d924;
+}
+
+.rh430-dot-bar i.is-lit {
+  background: #6d28d9;
+}
+
+.rh430-dot-bar i.is-mid {
+  background: #8b5cf6;
+}
+
+.rh430-stat-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em;
+}
+
+.rh430-stat-chip {
+  padding: 0.2em 0.58em;
+  border-radius: 0.52em;
+  background: #f3f0ff;
+  border: 1px solid #d8ccff;
+  color: #4328a8;
+  font-size: 0.76em;
+  font-weight: 650;
+}

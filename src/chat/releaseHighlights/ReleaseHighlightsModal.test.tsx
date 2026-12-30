@@ -21,6 +21,7 @@ import { whatsNew408 } from './WhatsNew408'
 import { whatsNew409 } from './WhatsNew409'
 import { whatsNew410 } from './WhatsNew410'
 import { whatsNew420 } from './WhatsNew420'
+import { whatsNew430 } from './WhatsNew430'
 import { ReleaseHighlightsModal } from './ReleaseHighlightsModal'
 
 describe('ReleaseHighlights catalog & modal', () => {
@@ -79,6 +80,13 @@ describe('ReleaseHighlights catalog & modal', () => {
     expect(findPendingReleaseHighlight('v4.2.0', seen)).toBe(whatsNew420)
     expect(whatsNew420.slides).toHaveLength(5)
     expect(findPendingReleaseHighlight('4.2.0', [...seen, whatsNew420.id])).toBeNull()
+  })
+
+  it('shows the five-page 4.3.0 tour once after upgrading from 4.2.0', () => {
+    const seen = ['release-post-4.0.6-flagship', whatsNew408.id, whatsNew409.id, whatsNew410.id, whatsNew420.id]
+    expect(findPendingReleaseHighlight('v4.3.0', seen)).toBe(whatsNew430)
+    expect(whatsNew430.slides).toHaveLength(5)
+    expect(findPendingReleaseHighlight('4.3.0', [...seen, whatsNew430.id])).toBeNull()
   })
 
   it('navigates the tour and opens remote access on the final page', async () => {
