@@ -3249,6 +3249,7 @@ function MessageBubbleComponent({
               {showAnswer && hasAnswerContent && (
                 <ChatMarkdown
                   content={plainSources?.text ?? bodyText}
+                  citations={plainSources?.citations}
                   artifacts={renderArtifacts}
                   conversationId={conversationId}
                   onImageClick={handleChatImageClick}

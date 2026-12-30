@@ -199,7 +199,7 @@ function MessageNavigatorBase({
       </aside>
       {preview && createPortal(
         <div
-          className="chat-message-navigator-preview"
+          className="chat-message-navigator-preview kv-hover-card"
           style={{ top: preview.top, left: preview.left }}
           role="tooltip"
         >

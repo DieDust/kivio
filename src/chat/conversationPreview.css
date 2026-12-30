@@ -8,18 +8,10 @@
   font-size: var(--kv-text-sm);
   line-height: 18px;
   color: color-mix(in srgb, var(--text-muted) 88%, var(--text));
-  background: var(--surface-elevated);
-  border: 1px solid color-mix(in srgb, var(--theme-surface-border) 80%, var(--surface-elevated));
-  border-radius: calc((var(--radius-md) + var(--radius-lg)) / 2);
-  box-shadow: var(--elevation-md);
 }
 
 .dark .kv-thread-preview {
-  --preview-surface: color-mix(in srgb, var(--theme-surface-soft) 94%, var(--info));
   color: color-mix(in srgb, var(--text-faint) 84%, var(--text-muted));
-  background: var(--preview-surface);
-  border-color: color-mix(in srgb, var(--text) 4%, var(--preview-surface));
-  box-shadow: var(--elevation-sm);
 }
 
 .kv-thread-preview-body {
@@ -126,15 +118,4 @@
 
 .dark .kv-thread-preview .is-remote {
   color: var(--color-cyan-400, var(--info));
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .kv-thread-preview {
-    animation: kv-thread-reveal var(--kv-dur-fast) var(--kv-ease-out);
-  }
-}
-
-@keyframes kv-thread-reveal {
-  from { opacity: 0; }
-  to { opacity: 1; }
 }

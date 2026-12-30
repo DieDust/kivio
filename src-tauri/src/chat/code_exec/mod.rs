@@ -1366,6 +1366,11 @@ pub(crate) async fn execute(
         body.push_str("\n\n");
     }
     body.push_str(&ledger);
+    // Code Mode returns structured search results without the regular search prompt.
+    if !is_error && !citations.web_citations.is_empty() {
+        body.push_str("\n\n");
+        body.push_str(crate::web_search::WEB_CITATION_GUIDANCE);
+    }
     let redacted_body = redact_vault_secrets(&body, &redactions);
 
     let structured_content =

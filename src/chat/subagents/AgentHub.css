@@ -156,21 +156,13 @@
   width: max-content;
   max-width: min(250px, calc(100% - 38px));
   padding: 8px 10px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-menu, 6px);
-  background: var(--theme-surface);
-  box-shadow: var(--shadow-md, var(--shadow-sm));
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--kv-text-sm);
   overflow-wrap: anywhere;
   pointer-events: none;
-  animation: kv-subagent-hover-in 120ms 250ms both;
+  --kv-hover-delay: 250ms;
 }
 .kv-subagent-hover > strong { color: var(--text); font-weight: 600; }
-@keyframes kv-subagent-hover-in { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) {
-  .kv-subagent-hover { animation-duration: 0ms; }
-}
 @media (hover: hover) and (pointer: fine) {
   .kv-subagent-row:not(:hover):not(:focus-within) .kv-subagent-details { opacity: 0; }
 }

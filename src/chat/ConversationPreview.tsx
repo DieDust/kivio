@@ -141,7 +141,7 @@ export function ConversationPreview({ anchor, ...data }: Preview & {
   }, [close, node])
 
   return createPortal(
-    <div ref={ref} role="tooltip" id={id} className="kv-thread-preview">
+    <div ref={ref} role="tooltip" id={id} className="kv-thread-preview kv-hover-card">
       <div className="kv-thread-preview-body">
         <div className="kv-thread-preview-heading">
           <strong dir="auto">{title}</strong>

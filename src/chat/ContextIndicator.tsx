@@ -228,6 +228,13 @@ export function ContextIndicator({
     ? messageCountLabel(messageCount, compressedMessageCount, t)
     : null
   const footerMeta = compressMeta ?? autoHint ?? messagesSummary
+  const usageSummary = reportedTokens == null
+    ? (messagesSummary ? t.contextUsagePending : t.contextEmptyHint)
+    : shortSourceLabel
+  const triggerTitle = [
+    [t.contextPanelTitle, reportedTokens != null ? displayMetric : contextWindowTokens ? windowPart : ''].filter(Boolean).join(' · '),
+    [usageSummary, messagesSummary].filter(Boolean).join(' · '),
+  ].join('\n')
 
   // 锚定在圆环正上方、右缘对齐：不压进输入框，宽度不够时向左收进视口；
   // 上方空间不足 140px 且下方更宽裕时自动下翻。
@@ -489,13 +496,7 @@ export function ContextIndicator({
         type="button"
         className="kv-context-trigger"
         aria-label={t.contextTriggerAria}
-        title={loading
-          ? t.contextTriggerLoading
-          : [
-            displayMetric,
-            sourceLabel,
-            messagesSummary ?? '',
-          ].filter(Boolean).join(' · ')}
+        title={loading ? t.contextTriggerLoading : triggerTitle}
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen((value) => !value)}

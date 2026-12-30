@@ -21,6 +21,13 @@ vi.mock('../api/settingsCache', () => ({
 }))
 
 describe('selected model context capacity', () => {
+  it('explains missing usage in a new conversation and after a message', () => {
+    const { rerender } = render(<ContextIndicator lang="zh" />)
+    expect(screen.getByRole('button', { name: '上下文' })).toHaveAttribute('title', '上下文容量\n发送消息后显示用量')
+    rerender(<ContextIndicator lang="en" messageCount={1} />)
+    expect(screen.getByRole('button', { name: 'Context' }).title).toContain('Usage data isn’t available yet')
+  })
+
   it('shows capacity before usage exists and follows model and provider changes', () => {
     const { rerender } = render(<ContextIndicator model="context-small" providerId="first" lang="en" />)
     fireEvent.click(screen.getByRole('button', { name: 'Context' }))
@@ -38,6 +45,7 @@ describe('selected model context capacity', () => {
   it('keeps reported runtime capacity ahead of selected model metadata', () => {
     render(<ContextIndicator model="context-small" providerId="first" lang="en"
       contextState={{ reported_context_tokens: 32_000, context_window_tokens: 64_000, token_count_source: 'provider_context_reported' }} />)
+    expect(screen.getByRole('button', { name: 'Context' }).title).toContain('32.0k/64.0k · 50%')
     fireEvent.click(screen.getByRole('button', { name: 'Context' }))
     expect(screen.getByText('32.0k/64.0k · 50%')).toBeVisible()
   })

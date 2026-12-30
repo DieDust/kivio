@@ -498,12 +498,7 @@
   z-index: 10;
   width: 204px;
   padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--theme-surface-border-strong);
-  background: color-mix(in srgb, var(--theme-surface) 96%, transparent);
-  backdrop-filter: blur(8px);
-  box-shadow: var(--shadow-md);
-  font-size: 11px;
+  font-size: var(--kv-text-sm);
   pointer-events: none;
 }
 

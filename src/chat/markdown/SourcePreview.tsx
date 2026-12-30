@@ -3,13 +3,34 @@ import {
   useCallback, useEffect, useId, useLayoutEffect, useRef, useState,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowUpRight } from 'lucide-react'
+import { ArrowUpRight, ChevronDown } from 'lucide-react'
+import { pathTrail } from '../../components/pathTrail'
 import { FileIcon } from '../../components/FileIcon'
 import { useT } from '../../components/i18n'
 import { citationPopoverPosition, type CitationPopoverPosition } from './citationPopover'
 
+function PreviewPath({ path, title }: { path: string; title: string }) {
+  const t = useT()
+  const [expanded, setExpanded] = useState(false)
+  const location = pathTrail(path)
+  if (!location) return <span className="kv-preview-path" dir="ltr">{path}</span>
+  const parts = location.name === title ? location.parents : [...location.parents, location.name]
+  return (
+    <span className="kv-preview-path" dir="ltr">
+      <button type="button" className="kv-preview-directory" aria-label={t.chatMdFullPath}
+        aria-expanded={expanded} onClick={() => setExpanded(value => !value)}>
+        <span className="kv-tooltip-trail">
+          {parts.map((part, i) => <bdi key={i}>{part}</bdi>)}
+        </span>
+        <ChevronDown size={13} aria-hidden />
+      </button>
+      {expanded && <span className="kv-preview-full-path" tabIndex={-1}>{path}</span>}
+    </span>
+  )
+}
+
 type PreviewProps = {
-  children: ReactElement<HTMLAttributes<HTMLElement> & RefAttributes<HTMLElement>>
+  children: ReactElement<HTMLAttributes<HTMLElement> & RefAttributes<HTMLElement> & { 'data-kv-preview'?: string }>
   icon: ReactNode
   title: string
   meta: string
@@ -98,6 +119,7 @@ export function SourcePreview({ children, icon, title, meta, excerpt, path, mark
 
   const anchor = cloneElement(children, {
     ref: trigger,
+    'data-kv-preview': '',
     onPointerEnter: event => {
       if (event.pointerType !== 'mouse') return
       clearTimer()
@@ -149,7 +171,7 @@ export function SourcePreview({ children, icon, title, meta, excerpt, path, mark
           onPointerEnter={clearTimer}
           onPointerLeave={leave}
           onBlur={blur}
-          className="kv-citation-preview custom-scrollbar fixed z-[200] block overflow-auto text-left outline-none"
+          className="kv-citation-preview kv-hover-card custom-scrollbar fixed z-[200] block overflow-auto text-left outline-none"
           style={{ left: position?.left, top: position?.top, visibility: position ? 'visible' : 'hidden' }}
           data-tauri-drag-region="false"
         >
@@ -165,7 +187,7 @@ export function SourcePreview({ children, icon, title, meta, excerpt, path, mark
             </button>
           ) : <span className="kv-preview-heading">{heading}</span>}
           {excerpt && <span className="kv-preview-excerpt" dir="auto">{excerpt}</span>}
-          {path && <span className="kv-preview-path" dir="ltr">{path}</span>}
+          {path && <PreviewPath path={path} title={title} />}
         </span>,
         document.body,
       )}

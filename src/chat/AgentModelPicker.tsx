@@ -311,14 +311,14 @@ function AgentModelPickerBase({
       ? `${t.chatFastMode} · ${serviceTierLabel ?? formatServiceTierLabel(serviceTierId)}`
       : t.chatFastMode
     : null
-  const summary = [
-    deviceLabel,
-    agentLabel,
-    providerName ? `${providerName}：${modelLabel}` : modelLabel,
-    effortLabel ? t.chatThinkingLevel.replace('{level}', effortLabel) : null,
-    speedSummary,
-    locked ? t.chatRuntimeBoundHint : null,
-  ].filter(Boolean).join(' · ')
+  const modelSummary = [providerName, modelLabel].filter(Boolean).join(' · ')
+  const runtimeSummary = [deviceLabel, agentLabel].filter(Boolean).join(' · ')
+  const optionsSummary = [effortLabel ? t.chatThinkingLevel.replace('{level}', effortLabel) : null, speedSummary]
+    .filter(Boolean).join(' · ')
+  const boundHint = locked ? t.chatRuntimeBoundHint : null
+  const summary = [runtimeSummary, modelSummary, optionsSummary, boundHint].filter(Boolean).join(' · ')
+  const tooltip = [modelSummary, [runtimeSummary, optionsSummary].filter(Boolean).join(' · '), boundHint]
+    .filter(Boolean).join('\n')
 
   const selectionRequest = useRef<symbol | null>(null)
   const [pendingAgent, setPendingAgent] = useState<string | null>(null)
@@ -399,7 +399,7 @@ function AgentModelPickerBase({
         aria-expanded={open}
         aria-label={summary}
         disabled={readOnly}
-        title={summary}
+        title={tooltip}
         className={`${chatTitlebarPillButtonClass} max-w-full min-w-0`}
       >
         {/* 胶囊像面包屑：代理图标 / 模型图标 模型名 强度 速度图标。代理图标直接按 externalAgentId 取，不等检测结果；

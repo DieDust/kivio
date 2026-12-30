@@ -115,7 +115,10 @@ function MultiModelSelectorBase({ value, onChange, placement = 'up' }: MultiMode
           onClick={() => setOpen((v) => !v)}
           aria-expanded={open}
           aria-haspopup="menu"
-          label={t.chatMultiModelLabel.replace('{max}', String(MAX_REPLY_MODELS))}
+          label={t.chatMultiModelLabel}
+          title={t.chatMultiModelLabel + '\n' + (value.length ? t.chatMultiModelSelected : t.chatMultiModelLimit)
+            .replace('{n}', String(value.length))
+            .replace('{max}', String(MAX_REPLY_MODELS))}
         >
           <Layers size={18} strokeWidth={1.75} className="shrink-0" />
         </IconButton>

@@ -377,23 +377,10 @@ sup.kv-citation-marker {
   max-height: min(320px, 100vh - 16px);
   padding: 12px 14px;
   color: var(--text);
-  background: var(--surface-elevated);
-  border: 1px solid var(--theme-surface-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--elevation-md);
   overflow-wrap: anywhere;
   overscroll-behavior: contain;
   font-size: 12px;
   line-height: 1.55;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .kv-citation-preview { animation: kv-preview-in 120ms var(--kv-ease-out); }
-}
-
-@keyframes kv-preview-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
 }
 
 .kv-preview-heading {
@@ -450,6 +437,32 @@ button.kv-preview-heading:is(:hover, :focus-visible) .kv-preview-title {
 .kv-preview-path {
   color: var(--text-muted);
   text-align: left;
+}
+
+.kv-preview-directory {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  color: inherit;
+}
+
+.kv-preview-directory .kv-tooltip-trail {
+  min-width: 0;
+  margin: 0;
+  color: inherit;
+}
+
+.kv-preview-directory:is(:hover, :focus-visible) { color: var(--text); }
+.kv-preview-directory > svg { flex: none; }
+.kv-preview-directory[aria-expanded="true"] > svg { transform: rotate(180deg); }
+
+.kv-preview-full-path {
+  display: block;
+  margin-top: 6px;
+  user-select: all;
+  cursor: text;
 }
 
 .kv-preview-excerpt {
@@ -1287,8 +1300,6 @@ button.chat-composer-status-item:hover {
   --outline-text: var(--text);
   --outline-sub: var(--text-muted);
   --outline-hover: color-mix(in srgb, var(--text) 8%, transparent);
-  --outline-panel: var(--theme-surface-soft);
-  --outline-edge: var(--theme-surface-border);
   position: absolute;
   z-index: 13;
   top: 16px;
@@ -1314,7 +1325,6 @@ button.chat-composer-status-item:hover {
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  border-radius: 14px;
   padding: 6px;
   pointer-events: auto;
 }
@@ -1329,8 +1339,7 @@ button.chat-composer-status-item:hover {
   width: max-content;
   min-width: 180px;
   max-width: 100%;
-  background: var(--outline-panel);
-  box-shadow: 0 0 0 1px var(--outline-edge), 0 14px 38px rgb(0 0 0 / 0.12);
+  padding: 5px;
 }
 
 .chat-heading-navigator-item {
@@ -1504,13 +1513,8 @@ button.chat-composer-status-item:hover {
   z-index: 1000;
   width: min(320px, calc(100vw - 32px));
   transform: translateY(-50%);
-  border: 1px solid var(--theme-surface-border-strong);
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--theme-surface) 96%, transparent);
-  padding: 14px 16px;
+  padding: 12px 14px;
   color: var(--text);
-  box-shadow: 0 14px 38px rgb(0 0 0 / 0.12);
-  backdrop-filter: blur(18px);
   pointer-events: none;
 }
 
@@ -1546,12 +1550,6 @@ button.chat-composer-status-item:hover {
   color: var(--text-faint);
   font-size: 12px;
 }
-
-
-.dark .chat-message-navigator-preview {
-  box-shadow: 0 16px 42px rgb(0 0 0 / 0.4);
-}
-
 
 @container chat-reading (width < 720px) {
   .chat-message-navigator {
@@ -2635,47 +2633,6 @@ button.chat-composer-status-item:hover {
 }
 .kv-device-trigger:hover {
   background: var(--theme-surface-hover);
-}
-
-/* 设备图标悬停气泡：通过 Portal 挂载到 body，永不被弹层 overflow 裁切，零系统延迟。 */
-.kv-device-tooltip {
-  position: fixed;
-  z-index: 1100;
-  pointer-events: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 220px;
-  padding: 4px 9px;
-  border-radius: 7px;
-  border: 1px solid var(--theme-surface-border-strong);
-  background: var(--theme-surface);
-  color: var(--text);
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 1.35;
-  white-space: nowrap;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
-  animation: kv-device-tip-in 110ms var(--kv-ease-out) both;
-}
-.dark .kv-device-tooltip {
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.42);
-}
-.kv-device-tooltip--bottom {
-  transform: translateX(-50%);
-}
-.kv-device-tooltip--right {
-  transform: translateY(-50%);
-}
-.kv-device-tooltip__dot {
-  width: 6px;
-  height: 6px;
-  flex-shrink: 0;
-  border-radius: 9999px;
-}
-@keyframes kv-device-tip-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
 }
 
 /* ===== 上下文容量弹层与触发圆环 ===== */
