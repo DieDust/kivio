@@ -1295,7 +1295,7 @@ function isEmptyFootnoteItem(item: ReactNode): boolean {
 const markdownComponents = {
   [renderedBlockTag]: RenderedMarkdownBlock,
   pre: MarkdownPre,
-  code: markdownTag('code', 'rounded bg-muted px-1.5 py-0.5 font-mono text-sm', 'inline-code'),
+  code: markdownTag('code', 'font-mono', 'inline-code'),
   p: (props: AstElementProps<'p'>) => {
     const { children, ...rest } = stripAstNode(props)
     const items = (Array.isArray(children) ? children : [children]).filter(item => item != null && item !== '')

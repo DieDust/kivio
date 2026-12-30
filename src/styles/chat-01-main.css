@@ -282,20 +282,46 @@
   font-style: normal;
 }
 
+/* 行内代码：去掉生硬描边，改用跟随主题与半透明材质的柔底；inline + clone 让长片段自然换行不拆块，
+   覆盖正文、标题、链接、用户气泡、亮/暗色与窄栏等所有 Markdown 容器。 */
 .chat-markdown [data-streamdown='inline-code'] {
-  display: inline-block;
-  max-inline-size: 100%;
-  padding: 0 0.3em;
-  border: 1px solid color-mix(in srgb, var(--text) 10%, transparent);
+  display: inline;
+  padding: 0.1em 0.35em;
+  border: 0;
   border-radius: 0.35em;
   background-color: color-mix(in srgb, var(--text) 6%, transparent);
-  overflow-wrap: anywhere;
-  text-decoration: inherit;
-}
-
-.chat-message-list .chat-markdown-flow [data-streamdown='inline-code'] {
+  color: inherit;
   font-size: 0.875em;
   line-height: inherit;
+  overflow-wrap: anywhere;
+  text-decoration: inherit;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.dark .chat-markdown [data-streamdown='inline-code'] {
+  background-color: color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+.chat-markdown :is(h1, h2, h3, h4, h5, h6) [data-streamdown='inline-code'] {
+  font-size: 0.85em;
+  font-weight: 600;
+}
+
+.chat-markdown :is(a, button) [data-streamdown='inline-code'] {
+  background-color: color-mix(in srgb, currentColor 9%, transparent);
+}
+
+.chat-markdown :is(a, button):hover [data-streamdown='inline-code'] {
+  background-color: color-mix(in srgb, currentColor 14%, transparent);
+}
+
+.chat-user-bubble [data-streamdown='inline-code'] {
+  background-color: color-mix(in srgb, currentColor 9%, transparent);
+}
+
+.dark .chat-user-bubble [data-streamdown='inline-code'] {
+  background-color: color-mix(in srgb, currentColor 13%, transparent);
 }
 
 /* Like a footnote, the number rises above the baseline without increasing line height. */
