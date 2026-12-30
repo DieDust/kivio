@@ -2072,6 +2072,11 @@ fn parse_grok_response(value: &serde_json::Value) -> (String, Vec<String>) {
     parse_hosted_web_search_response(value)
 }
 
+/// Applies both to numbered search results and to web results returned through Code Mode.
+pub const WEB_CITATION_GUIDANCE: &str = "Kivio displays cited sources automatically. \
+    Cite each source next to the claim it supports. Do not repeat sources or numbered links at the end, \
+    with or without a heading, unless the user explicitly requests a bibliography.";
+
 /// Render web search results into the textual context block injected into the
 /// model conversation: a two-line header, then per result a `[N] Title` line, a
 /// `URL: …` line, and optional `Published:` / `Score:` / `Snippet:` lines.
@@ -2082,10 +2087,10 @@ pub fn format_web_context(results: &[WebSearchResult]) -> String {
 
     let mut lines = Vec::with_capacity(results.len() * 5 + 4);
     lines.push("Web search context:".to_string());
-    lines.push(
-        "Use only these sources for current web facts. Cite sources inline with [1], [2], etc. immediately after each supported claim. Do not append a separate reference list unless the user asks for one. If the sources are insufficient, say so."
-            .to_string(),
-    );
+    lines.push(format!(
+        "Use only these sources for current web facts. Cite sources inline with [1], [2], etc. \
+         {WEB_CITATION_GUIDANCE} If the sources are insufficient, say so."
+    ));
 
     for (idx, result) in results.iter().enumerate() {
         let title = if result.title.is_empty() {
@@ -2197,7 +2202,9 @@ mod tests {
         }]);
         assert!(context.contains("Web search context:"));
         assert!(context.contains("Cite sources inline with [1], [2]"));
-        assert!(context.contains("Do not append a separate reference list unless the user asks for one"));
+        assert!(context.contains("Kivio displays cited sources automatically"));
+        assert!(context.contains("numbered links at the end"));
+        assert!(context.contains("unless the user explicitly requests a bibliography"));
         assert!(context.contains("[1] Docs"));
         assert!(context.contains("URL: https://docs.example.com"));
         assert!(context.contains("Published: 2026-03-03"));

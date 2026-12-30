@@ -65,6 +65,72 @@ describe('answer sources', () => {
     expect(display.text).toBe('Text.')
     expect(display.rows).toHaveLength(2)
   })
+
+  it.each([
+    ['**参考来源**  \n', '  \n'],
+    ['### References\n\n', '\n\n'],
+    ['## 参考来源\n- ', '\n- '],
+    ['Sources: ', ' · '],
+    ['', ' '],
+    ['', '\n'],
+  ])('treats the numbers in a closing link list as labels, not search slots (%j, %j)', (heading, separator) => {
+    const citations = new Map<number, CitationView>([1, 2, 3, 4, 5].map(n => [n, { kind: 'web', n,
+      host: 'example.org', url: 'https://example.org/' + n, title: 'Search ' + n }]))
+    const pages = [8, 9, 2, 10, 11, 12]
+    const links = pages.map((page, i) => '[' + (i + 1) + '] [Doc ' + page + '](https://example.org/' + page + ')')
+    const text = 'See [3] and [1].\n\n' + heading + links.join(separator)
+    const display = answerSources({ text, toolCalls: [], citations })
+    expect(display.text).toBe('See [3] and [1].')
+    expect(display.rows.map(row => row.key)).toEqual([2, 8, 9, 10, 11, 12].map(n => 'https://example.org/' + n))
+    expect(display.citations.get(3)).toMatchObject({ n: 1, url: 'https://example.org/2' })
+    expect(display.citations.get(1)).toMatchObject({ n: 2, url: 'https://example.org/8' })
+    expect(citations.get(1)).toMatchObject({ url: 'https://example.org/1' })
+  })
+
+  it('keeps code, commentary, unsafe destinations and regular unnumbered links visible', () => {
+    const entry = '[1] [One](https://example.org/1)'
+    for (const ending of [
+      entry + ' is the best option.', entry + ' [2] Missing',
+      entry + ' [2] [Unsafe](javascript:bad)', '> ' + entry, '~~~md\n' + entry + '\n~~~',
+      entry + '[plain](https://example.org/2)', entry + ' [2] [file](file:///C:/notes.txt)',
+      entry + ' [1] [Conflicting entry](https://example.org/2)',
+      '[One](https://example.org/1) [Two](https://example.org/2)', entry + '\n\nAfterword.',
+    ]) {
+      const text = 'Body.\n\n' + ending
+      expect(answerSources({ text, toolCalls: [] }).text).toBe(text)
+    }
+  })
+
+  it('resolves links across saved text segments without changing the supplied timeline', () => {
+    const items = ['See [2] and [1].', '[1] [One](https://example.org/1)\n[2] [Two](https://example.org/2)']
+      .map((text, order) => ({ type: 'text' as const, segment: {
+        id: String(order), kind: 'text' as const, phase: 'tool_loop' as const, order, text,
+      } }))
+    const display = answerSources({ items, toolCalls: [] })
+    expect(display.items).toEqual(items.slice(0, 1))
+    expect(display.citations.get(2)).toMatchObject({ n: 1, title: 'Two' })
+    expect(display.citations.get(1)).toMatchObject({ n: 2, title: 'One' })
+    expect(items).toHaveLength(2)
+  })
+  it('keeps an explanation following a linked citation even when the search number resolves', () => {
+    const citations = new Map<number, CitationView>([[1, { kind: 'web', n: 1, host: 'example.org',
+      title: 'Page', url: 'https://example.org/old' }]])
+    const text = 'Answer.\n\n## References\n[1] [Guide](https://example.org/guide) Only for Windows.'
+    expect(answerSources({ text, citations, toolCalls: [] }).text).toBe(text)
+  })
+
+  it('deduplicates explicit URLs and leaves file and knowledge sources in the same list', () => {
+    const url = 'https://example.org/doc'
+    const kb = 'kb:' + 'a'.repeat(32) + '-1'
+    const citations = new Map<string, CitationView>([[kb, { n: 1, docName: 'Notes', text: 'Excerpt', score: 1 }]])
+    const text = 'Claim [2] [' + kb + '] [1].\n\n[1] [Guide](' + url + ') [2] [Same](' + url + ')'
+    const display = answerSources({ text, citations, toolCalls: [tool('notes.txt')] })
+    expect(display.rows).toHaveLength(3)
+    expect(display.citations.get(2)).toMatchObject({ n: 1, url })
+    expect(display.citations.get(1)).toBe(display.citations.get(2))
+    expect(display.citations.get(kb)).toMatchObject({ n: 2, docName: 'Notes' })
+    expect(display.rows[2]).toMatchObject({ kind: 'file', read: true })
+  })
   it.each([
     '参考：[2] Guide、[99] Unknown',
     '参考：[2] 用法见附录。请检查本地版本。',

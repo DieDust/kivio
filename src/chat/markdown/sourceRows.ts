@@ -40,19 +40,75 @@ function fileKey(path: string) {
 
 const sourceHeading = /^(?:参考(?:资料|来源|文献|链接)?|引用(?:来源)?|来源|references?|sources?)\s*[:：]?$/i
 
+function isSourceHeading(node: Root['children'][number] | undefined) {
+  return (node?.type === 'heading' || node?.type === 'paragraph')
+    && sourceHeading.test(toString(node).trim()) && node.children.every(n => n.type === 'text' || n.type === 'strong')
+}
+
+// In a trailing "[1] [Title](url)" list the number names the adjacent URL,
+// not the first hit of the last search. Read those pairs before remark turns
+// the numbers into chips. Only consume complete, link-only Markdown blocks.
+function numberedLinks(block: Paragraph) {
+  const pairs: [number, string][] = []
+  let prefix = ''
+  let labelled = false
+  for (const node of block.children) {
+    if (node.type === 'text' || node.type === 'break'
+      || (node.type === 'strong' && node.children.every(child => child.type === 'text'))) {
+      prefix += node.type === 'break' ? '\n' : toString(node)
+      continue
+    }
+    if (node.type !== 'link' || node.children.some(child => child.type === 'image')) return
+    const match = /\[([1-9]\d{0,2})\]\s*$/.exec(prefix)
+    const key = webKey(decodeKivioInternalUrl(node.url))
+    if (!match || !key) return
+    const before = prefix.slice(0, match.index).trim()
+    if (!pairs.length && sourceHeading.test(before)) labelled = true
+    else if (!/^[,，、;；·|]*$/.test(before)) return
+    pairs.push([Number(match[1]), key])
+    prefix = ''
+  }
+  if (pairs.length && /^[.。]?$/.test(prefix.trim())) return { pairs, labelled }
+}
+
+function numberedFooter(tree: Root) {
+  const targets = new Map<number, string>()
+  let start = tree.children.length
+  while (start > 0) {
+    const block = tree.children[start - 1]
+    const lines = block.type === 'list'
+      ? block.children.map(item => item.children.length === 1 ? item.children[0] : null)
+      : [block]
+    const groups = lines.map(line => line?.type === 'paragraph' ? numberedLinks(line) : undefined)
+    if (!groups.every(group => group !== undefined)) break
+    for (const group of groups) {
+      for (const [number, key] of group.pairs) {
+        if (targets.has(number) && targets.get(number) !== key) return
+        targets.set(number, key)
+      }
+    }
+    start--
+    if (block.type === 'list' || groups[0].labelled) break
+  }
+  if (!targets.size) return
+  if (isSourceHeading(tree.children[start - 1])) start--
+  const offset = tree.children[start].position?.start.offset
+  if (offset != null) return { start, offset, targets }
+}
+
 // Examine only the last Markdown block, after collecting its original links.
 // A code example, unknown marker or another sentence must stay in the answer.
-function sourceFooterOffset(tree: Root, citations: SourceInput['citations'], used: Set<CitationView>) {
+function sourceFooterOffset(tree: Root, citations: SourceInput['citations'], used: Set<CitationKey>) {
   const last = tree.children.at(-1)
   const heading = tree.children.at(-2)
   if (!last || !heading || (last.type !== 'paragraph' && last.type !== 'list')) return
-  const headed = (heading.type === 'heading' || heading.type === 'paragraph')
-    && sourceHeading.test(toString(heading).trim()) && heading.children.every(n => n.type === 'text' || n.type === 'strong')
+  const headed = isSourceHeading(heading)
 
   function isSourceLine(p: Paragraph, needsLabel: boolean) {
     // First part is the label, followed by the text after each link.
     const parts = ['']
     let singleTitle: string | undefined
+    let hasWebLink = false
     for (const node of p.children) {
       if (node.type === 'text' || (node.type === 'strong' && parts.length === 1 && !parts[0])) {
         parts[parts.length - 1] += toString(node)
@@ -62,14 +118,18 @@ function sourceFooterOffset(tree: Root, citations: SourceInput['citations'], use
       if (node.url.startsWith('#kb-cite-')) {
         const key = citationKey(node.url.slice('#kb-cite-'.length))
         const hit = citations?.get(key)
-        if (!hit || !used.has(hit) || (isWebCitation(hit) && !webKey(hit.url))) return false
+        if (!hit || !used.has(key) || (isWebCitation(hit) && !webKey(hit.url))) return false
         singleTitle = isWebCitation(hit) ? hit.title : hit.docName
-      } else if (!webKey(node.url)) return false
+      } else {
+        if (!webKey(node.url)) return false
+        hasWebLink = true
+      }
       parts.push('')
     }
     const label = parts.shift()?.trim() ?? ''
     if (!parts.length || (needsLabel ? !sourceHeading.test(label) || !/[:：]$/.test(label) : label !== '')) return false
     parts[parts.length - 1] = parts[parts.length - 1].trim().replace(/[。.]$/, '')
+    if (hasWebLink) return parts.every(part => /^[\s,，、;；·|]*$/.test(part))
     if (parts.length === 1) return !parts[0] || parts[0] === singleTitle
     return parts.every(title => title.length <= 180 && !/[\u005b\u005d。！？!?\n]|\.\s+\p{L}/u.test(title.trim()))
   }
@@ -83,16 +143,12 @@ function sourceFooterOffset(tree: Root, citations: SourceInput['citations'], use
 
 // The visible timeline can be virtualized. Work from this turn's answer segments only.
 // A successful read is evidence of access. A link alone is only a reference.
-function collectSources({ citations, items, text, toolCalls }: SourceInput) {
+export function answerSources({ citations, items, text, toolCalls }: SourceInput) {
   const files = new Map<string, FileRow>()
   const links = new Map<string, WebCitationRef>()
-  const used = new Set<CitationView>()
-  const valid = new Set<number>()
-  for (const key of citations?.keys() ?? []) if (typeof key === 'number') valid.add(key)
-  const collectMarkers = remarkCitations(valid, key => {
-    const hit = citations?.get(key)
-    if (hit) used.add(hit)
-  })()
+  const used = new Set<CitationKey>()
+  const collectMarkers = remarkCitations(undefined, key => used.add(key))()
+  let targets: Map<number, string> | undefined
 
   function addFile(href: string, read: boolean, rawPath = false) {
     const target = localLinkTarget(href, rawPath ? { rawPath: true } : undefined)
@@ -119,7 +175,7 @@ function collectSources({ citations, items, text, toolCalls }: SourceInput) {
     }
   }
 
-  function collect(markdown: string, final: boolean) {
+  function collect(markdown: string, final: boolean, hasEarlierText = false) {
     if (!/[\u005b\u0060<]/.test(markdown)) return markdown
     const tree = parser.parse(markdown)
     const definitions = new Map<string, string>()
@@ -137,17 +193,28 @@ function collectSources({ citations, items, text, toolCalls }: SourceInput) {
       } else if ('children' in node) node.children.forEach(visit)
     }
     visit(tree)
-    if (citations?.size) collectMarkers(tree)
+    const footer = final && links.size && numberedFooter(tree)
+    if (footer && (footer.start > 0 || hasEarlierText)) {
+      targets = footer.targets
+      tree.children.length = footer.start
+      collectMarkers(tree)
+      return markdown.slice(0, footer.offset).trimEnd()
+    }
+    collectMarkers(tree)
     const offset = final && sourceFooterOffset(tree, citations, used)
     return offset ? markdown.slice(0, offset).trimEnd() : markdown
   }
   if (text) text = collect(text, true)
-  const last = items?.at(-1)
-  for (const item of items ?? []) {
+  const last = items?.reduce((last, item, i) => item.type === 'text' && item.segment.text?.trim() ? i : last, -1)
+  let hasEarlierText = false
+  for (const [index, item] of (items ?? []).entries()) {
     if (item.type !== 'text' || !item.segment.text) continue
-    const body = collect(item.segment.text, item === last)
+    const body = collect(item.segment.text, index === last, hasEarlierText)
+    if (body.trim()) hasEarlierText = true
     if (items && body !== item.segment.text) {
-      items = [...items.slice(0, -1), { ...item, segment: { ...item.segment, text: body } }]
+      items = items.slice()
+      if (body) items[index] = { ...item, segment: { ...item.segment, text: body } }
+      else items.splice(index, 1)
     }
   }
   for (const call of toolCalls) {
@@ -156,35 +223,30 @@ function collectSources({ citations, items, text, toolCalls }: SourceInput) {
   }
 
   const indexed = new Map<string, DocumentRow>()
-  for (const hit of used) {
+  const display = new Map<CitationKey, CitationView>()
+  for (const marker of used) {
+    const toolHit = citations?.get(marker)
+    const target = typeof marker === 'number' && targets?.get(marker)
+    const hit = target && (!toolHit || (isWebCitation(toolHit) && webKey(toolHit.url) !== target))
+      ? links.get(target) : toolHit
+    if (!hit) continue
     const key = isWebCitation(hit) ? webKey(hit.url) : JSON.stringify([hit.kbId, hit.docId, hit.docName, hit.page, hit.headingPath, hit.text])
     if (!key) continue
-    const row = indexed.get(key)
-    if (row) row.numbers.push(hit.n)
-    else indexed.set(key, { kind: 'citation', key, hit, numbers: [hit.n] })
+    let row = indexed.get(key)
+    if (!row) {
+      const n = indexed.size + 1
+      row = { kind: 'citation', key, hit: hit.n === n ? hit : { ...hit, n }, numbers: [] }
+      indexed.set(key, row)
+    }
+    row.numbers.push(typeof marker === 'number' ? marker : hit.n)
+    display.set(marker, row.hit)
   }
   for (const [key, hit] of links) {
     if (!indexed.has(key)) indexed.set(key, { kind: 'citation', key, hit, numbers: [] })
   }
-  return { rows: [...indexed.values(), ...files.values()], items, text }
+  return { rows: [...indexed.values(), ...files.values()], citations: display, items, text }
 }
 
 export function sourceRows(input: SourceInput) {
-  return collectSources(input).rows
-}
-
-// Keep the original map keys for Markdown lookup. Only the visible numbers change.
-// Duplicate URLs resolve to the same row, in order of first citation in the reply.
-export function answerSources(input: SourceInput) {
-  const { rows, items, text } = collectSources(input)
-  const ordinals = new Map<number, number>()
-  rows.forEach((row, index) => {
-    if (row.kind === 'citation') for (const n of row.numbers) ordinals.set(n, index + 1)
-  })
-  const citations = new Map<CitationKey, CitationView>()
-  for (const [key, hit] of input.citations ?? []) {
-    const n = ordinals.get(hit.n)
-    if (n != null) citations.set(key, n === hit.n ? hit : { ...hit, n })
-  }
-  return { rows, citations, items, text }
+  return answerSources(input).rows
 }

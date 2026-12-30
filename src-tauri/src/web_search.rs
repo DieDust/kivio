@@ -10,7 +10,7 @@ use crate::state::AppState;
 
 pub use kivio_providers::web_search::{
     format_web_context, format_web_fetch, provider_label, provider_supports_fetch,
-    resolved_fetch_provider, WebFetchPage, WebSearchResult,
+    resolved_fetch_provider, WebFetchPage, WebSearchResult, WEB_CITATION_GUIDANCE,
 };
 
 struct AppWebSearchHost<'a> {
