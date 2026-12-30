@@ -130,7 +130,46 @@ describe('ConversationList hover preview', () => {
     expect(tip).toHaveTextContent('有新回复')
     expect(tip).toHaveTextContent('最近一条消息')
     expect(tip).toHaveTextContent('model')
+    expect(tip.querySelector('.lucide-box')).toBeInTheDocument()
     expect(tip.querySelector('.kv-thread-preview-activity')).toBeNull()
+  })
+
+  it('shows the matching model or agent icon in the hover preview details', async () => {
+    const modelConv: ConversationListItem = {
+      ...conversation, id: 'qwen-conv', title: '识别网站基于哪个开源项目', model: 'qwen4-35b-a3b',
+    }
+    const agentConv: ConversationListItem = {
+      ...conversation, id: 'agent-conv', title: '用户问候', agent_runtime: { kind: 'external', externalAgentId: 'antigravity' },
+    }
+    const host = {
+      environmentId: 'other', label: 'Studio', route: 'Ssh' as const, online: true, ready: true, snapshot: null,
+      pending: [], tasks: [], loading: false, partial: false,
+    }
+    const { rerender } = render(<ConversationList {...listProps} conversations={[modelConv, agentConv]} />)
+
+    fireEvent.pointerEnter(screen.getByRole('button', { name: modelConv.title }))
+    const modelTip = await screen.findByRole('tooltip')
+    expect(modelTip).toHaveTextContent('qwen4-35b-a3b')
+    expect(modelTip.querySelector('.kv-thread-preview-icon svg')).toBeInTheDocument()
+    expect(modelTip.querySelector('.lucide-box')).toBeNull()
+    fireEvent.pointerLeave(screen.getByRole('button', { name: modelConv.title }))
+
+    fireEvent.pointerEnter(screen.getByRole('button', { name: agentConv.title }))
+    const agentTip = await screen.findByRole('tooltip')
+    expect(agentTip).toHaveTextContent('Antigravity')
+    expect(agentTip.querySelector('img.kv-thread-preview-icon[src="/agent-icons/antigravity.svg"]')).toBeInTheDocument()
+    expect(agentTip.querySelector('.lucide-box')).toBeNull()
+    fireEvent.pointerLeave(screen.getByRole('button', { name: agentConv.title }))
+
+    rerender(<DeviceThreadLink lang="en" navigate={vi.fn()} row={{
+      host, id: 'remote-codex', key: 'other/remote-codex', pinned: false, updated_at: 2,
+      thread: { id: 'remote-codex', title: 'Remote codex', status: 'idle', externalAgentId: 'codex', createdAt: 1, updatedAt: 2 },
+    }} />)
+    fireEvent.pointerEnter(screen.getByRole('button', { name: /Remote codex/ }))
+    const remoteTip = await screen.findByRole('tooltip')
+    expect(remoteTip).toHaveTextContent('codex')
+    expect(remoteTip.querySelector('img.kv-thread-preview-icon[src="/agent-icons/codex.svg"]')).toBeInTheDocument()
+    expect(remoteTip.querySelector('.lucide-box')).toBeNull()
   })
 
   it('distinguishes a Git branch from the parent conversation on keyboard focus', async () => {

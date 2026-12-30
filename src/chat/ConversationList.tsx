@@ -543,6 +543,7 @@ const ConversationRow = memo(function ConversationRow({
         updatedAt={conv.updated_at} summary={conv.preview} device={activeDevice}
         project={setId ? folderLabel : project?.name || conv.folder} workdir={projectWorkdir}
         branch={worktreeBranch} fork={origin?.title}
+        agentId={externalAgentId ?? undefined}
         model={externalAgentLabel || conv.model} running={isGenerating}
         conversationId={ownGenerating ? conv.id : undefined} preparing={isTitleGenerating && !isGenerating && !waitingKind}
         waiting={waitingKind} failed={runMark === 'failed'} unread={runMark === 'unread'}

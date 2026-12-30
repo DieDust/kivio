@@ -107,11 +107,17 @@
 }
 
 .kv-thread-preview-momo,
+.kv-thread-preview-icon,
 .kv-thread-preview .lucide {
   width: 16px;
   height: 16px;
   flex: none;
   stroke-width: 1.55;
+}
+
+.kv-thread-preview-icon {
+  align-items: center;
+  justify-content: center;
 }
 
 .kv-thread-preview .is-remote {

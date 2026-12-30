@@ -103,6 +103,7 @@ export function DeviceThreadLink({ row, navigate, lang, nested, cardLayout, acti
         {hover.anchor && <ConversationPreview anchor={hover.anchor} lang={lang}
           title={thread.title || i18n[lang].chatLibUntitled} updatedAt={row.updated_at}
           summary={thread.preview} device={host} backgroundDevice project={set?.name || project?.name}
+          agentId={thread.externalAgentId ?? undefined}
           model={thread.externalAgentId || thread.model} waiting={thread.waitKind ?? undefined}
           running={isRunning} failed={thread.status === 'failed'} preparing={thread.status === 'preparing'}
           unread={thread.unread && !active}

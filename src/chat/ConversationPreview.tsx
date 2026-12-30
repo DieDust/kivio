@@ -2,6 +2,8 @@ import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Box, Clock3, Folder, FolderGit2, GitFork, Laptop, PauseCircle, TriangleAlert } from 'lucide-react'
 import { environmentView } from '../api/environmentView'
+import { AgentIcon } from '../components/AgentIcon'
+import { hasModelIcon, ModelIcon } from '../components/ModelIcon'
 import { i18n, type Lang } from '../components/i18n'
 import { PreviewRunContext, type useConversationPreview } from './useConversationPreview'
 import type { DeviceDirectory } from './devices/DeviceWorkbenchData'
@@ -23,6 +25,7 @@ type Preview = {
   workdir?: string | null
   branch?: string
   fork?: string
+  agentId?: string
   model?: string
   detail?: string
   running?: boolean
@@ -173,7 +176,14 @@ export function ConversationPreview({ anchor, ...data }: Preview & {
         </div>
         {branch && <div><FolderGit2 aria-hidden /><span><span className="sr-only">{t.branch} · </span>{branch}</span></div>}
         {data.fork && <div><GitFork aria-hidden /><span>{t.fork} · {data.fork}</span></div>}
-        {!project && !branch && data.model && <div><Box aria-hidden /><span>{data.model}</span></div>}
+        {!project && !branch && data.model && <div>
+          {data.agentId
+            ? <AgentIcon id={data.agentId} size={16} className="kv-thread-preview-icon" />
+            : hasModelIcon(data.model)
+              ? <ModelIcon model={data.model} size={16} className="kv-thread-preview-icon" />
+              : <Box aria-hidden />}
+          <span>{data.model}</span>
+        </div>}
         {data.detail && <div><Clock3 aria-hidden /><span>{data.detail}</span></div>}
       </div>
     </div>, document.body,
