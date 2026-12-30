@@ -1,5 +1,3 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { Cloud, Laptop, Monitor, Server } from 'lucide-react'
 
 export interface DeviceVisual {
@@ -163,31 +161,6 @@ export function DeviceEmblem({
   const visual = resolveDeviceVisual(environmentId, allIds)
   const glyphSize = Math.max(10, Math.round(size * 0.6))
   const radius = Math.max(5, Math.round(size * 0.3))
-  const hostRef = useRef<HTMLSpanElement>(null)
-  const [tipPos, setTipPos] = useState<{ left: number; top: number } | null>(null)
-
-  const openTip = useCallback(() => {
-    if (!showTooltip || !label || !hostRef.current) return
-    const rect = hostRef.current.getBoundingClientRect()
-    if (tooltipSide === 'right') {
-      setTipPos({ left: rect.right + 8, top: rect.top + rect.height / 2 })
-    } else {
-      setTipPos({ left: rect.left + rect.width / 2, top: rect.bottom + 6 })
-    }
-  }, [label, showTooltip, tooltipSide])
-
-  const closeTip = useCallback(() => setTipPos(null), [])
-
-  useEffect(() => {
-    if (!tipPos) return
-    const hide = () => setTipPos(null)
-    window.addEventListener('scroll', hide, true)
-    window.addEventListener('resize', hide)
-    return () => {
-      window.removeEventListener('scroll', hide, true)
-      window.removeEventListener('resize', hide)
-    }
-  }, [tipPos])
 
   const badge = (
     <span
@@ -206,46 +179,22 @@ export function DeviceEmblem({
   )
 
   return (
-    <>
-      <span
-        ref={hostRef}
-        data-testid={testId}
-        data-device-id={environmentId}
-        data-device-color={visual.color}
-        role={label ? 'img' : undefined}
-        aria-label={label}
-        aria-hidden={label ? undefined : true}
-        title={showTooltip ? undefined : label}
-        tabIndex={showTooltip && label && focusable ? 0 : undefined}
-        onMouseEnter={openTip}
-        onMouseLeave={closeTip}
-        onFocus={openTip}
-        onBlur={closeTip}
-        className={`inline-flex shrink-0 items-center justify-center select-none outline-none ${hitSize ? 'kv-device-trigger' : ''} ${className}`}
-        style={hitSize ? { width: hitSize, height: hitSize } : undefined}
-      >
-        {badge}
-      </span>
-      {showTooltip && label && tipPos && typeof document !== 'undefined' && createPortal(
-        <span
-          role="tooltip"
-          className={`kv-device-tooltip kv-device-tooltip--${tooltipSide}`}
-          style={{ left: tipPos.left, top: tipPos.top }}
-        >
-          <span
-            className="kv-device-tooltip__dot"
-            style={
-              online
-                ? { backgroundColor: visual.color }
-                : { border: `1.5px solid ${visual.color}`, backgroundColor: 'transparent' }
-            }
-            aria-hidden="true"
-          />
-          <span className="truncate">{label}</span>
-        </span>,
-        document.body,
-      )}
-    </>
+    <span
+      data-testid={testId}
+      data-device-id={environmentId}
+      data-device-color={visual.color}
+      data-device-offline={online ? undefined : ''}
+      data-kv-tooltip-side={showTooltip && label ? tooltipSide : undefined}
+      role={label ? 'img' : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
+      title={showTooltip && label ? '' : label}
+      tabIndex={showTooltip && label && focusable ? 0 : undefined}
+      className={`inline-flex shrink-0 items-center justify-center select-none outline-none ${hitSize ? 'kv-device-trigger' : ''} ${className}`}
+      style={hitSize ? { width: hitSize, height: hitSize } : undefined}
+    >
+      {badge}
+    </span>
   )
 }
 

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { FileChip, FileKindIcon } from './fileChip'
 
@@ -36,6 +36,22 @@ describe('Pierre file icons', () => {
   it('keeps type colors separate from link colors in both themes', () => {
     const { container } = render(<FileKindIcon name="main.rs" />)
     expect(container.querySelector('svg')).toHaveClass('text-orange-600', 'dark:text-orange-400')
+  })
+
+  it('shows a short parent trail and reveals the exact path without opening the file', () => {
+    const path = 'D:/Design/Kivio/resources/settings/appearance/typography/tokens.json'
+    const open = vi.fn()
+    render(<FileChip name="tokens.json" path={path} onClick={open} />)
+    act(() => screen.getByRole('button', { name: 'tokens.json' }).focus())
+    const card = screen.getByRole('dialog')
+    const toggle = screen.getByRole('button', { name: '完整路径' })
+    expect(toggle).toHaveTextContent('typography')
+    expect(card).not.toHaveTextContent(path)
+    fireEvent.click(toggle)
+    expect(card).toHaveTextContent(path)
+    fireEvent.click(toggle)
+    expect(card).not.toHaveTextContent(path)
+    expect(open).not.toHaveBeenCalled()
   })
 
   it('keeps folder icons distinct from files', () => {

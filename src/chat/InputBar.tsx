@@ -1904,6 +1904,9 @@ export const InputBar = memo(function InputBar({
         : t.chatRunningPlaceholderQueueOnly
     )
     : (usesChatRuntime ? t.chatComposerChatPlaceholder : t.chatComposerPlaceholder)
+  const optimizeHint = !optimizing && !canUndoOptimize && !canOptimizeComposerText(input)
+    ? (input.trim() ? t.chatOptimizePromptSlash : t.chatOptimizePromptEmpty)
+    : null
   const sendButtonTitle = sendDisabledReason || (
     canSend
       ? (
@@ -1914,7 +1917,7 @@ export const InputBar = memo(function InputBar({
                 .replaceAll('{mod}', submitModifierLabel)
               : t.chatSendRunningQueueOnlyHint
           )
-          : t.chatSend
+          : `${t.chatSend} (Enter)`
       )
       : t.chatSendHintEmpty
   )
@@ -2357,17 +2360,8 @@ export const InputBar = memo(function InputBar({
                 shape="circle"
                 variant="ghost"
                 tone={canUndoOptimize ? 'success' : 'default'}
-                label={
-                  optimizing
-                    ? t.chatOptimizePrompt
-                    : canUndoOptimize
-                      ? t.chatOptimizePromptUndo
-                      : !input.trim()
-                        ? t.chatOptimizePromptEmpty
-                        : input.trim().startsWith('/')
-                          ? t.chatOptimizePromptSlash
-                          : t.chatOptimizePrompt
-                }
+                label={optimizeHint ?? (canUndoOptimize ? t.chatOptimizePromptUndo : t.chatOptimizePrompt)}
+                title={optimizeHint ? t.chatOptimizePrompt + '\n' + optimizeHint : undefined}
                 onClick={() => void handleOptimizePrompt()}
                 disabled={composerLocked || optimizeBusy || (!canUndoOptimize && !canOptimizeComposerText(input))}
               >

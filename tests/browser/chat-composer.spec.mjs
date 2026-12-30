@@ -100,7 +100,16 @@ test('selects an advertised Antigravity command and opens the subagent roster fr
   const editor = page.locator('[contenteditable="true"][role="textbox"]').first()
   await editor.fill('/swa')
   await page.getByRole('option', { name: /swarm/i }).click()
-  await expect(editor.getByTitle('/swarm — Parallel workers')).toHaveText('swarm')
+  const chip = editor.locator('[data-command]').filter({ hasText: 'swarm' })
+  await expect(chip).toHaveText('swarm')
+  await chip.hover()
+  const hint = page.getByRole('tooltip')
+  await expect(hint).toBeVisible()
+  await expect(hint).toHaveText('/swarm\nParallel workers', { useInnerText: true })
+  await expect(hint.locator('.kv-tooltip-detail')).toHaveText('Parallel workers')
+  await expect(chip).toHaveAttribute('title', '')
+  await page.keyboard.press('Escape')
+  await expect(hint).toHaveCount(0)
 })
 
 test('keeps the effort fill and knob on the previewed step while dragging in either direction', async ({ page }) => {
