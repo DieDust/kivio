@@ -454,7 +454,7 @@ function ConversationTitlebarControlsBody({
               label={i18n[uiLang].dockToggle}
               size="sm"
               variant="ghost"
-              className="kv-panel-toggle"
+              panelToggle
               onClick={onToggleDock}
               aria-expanded={dockOpen}
             >

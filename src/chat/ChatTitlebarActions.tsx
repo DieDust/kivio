@@ -26,7 +26,7 @@ export function ChatTitlebarActions({
         label={toggleLabel}
         variant="ghost"
         size="sm"
-        className="kv-panel-toggle"
+        panelToggle
         onClick={onToggleSidebar}
         aria-expanded={sidebarExpanded}
       >

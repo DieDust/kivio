@@ -1914,7 +1914,7 @@ export const Sidebar = memo(function Sidebar({
             <IconButton
               size="md"
               variant="ghost"
-              className="kv-panel-toggle"
+              panelToggle
               label={t.chatSearch}
               aria-expanded={searchOpen}
               onClick={() => onSearchOpenChange(true)}

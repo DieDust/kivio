@@ -481,7 +481,7 @@ function WorkspaceDock({
               label={t.dockClose}
               size="sm"
               variant="ghost"
-              className="kv-panel-toggle"
+              panelToggle
               aria-expanded={open}
               onClick={onClose}
             >
@@ -533,7 +533,7 @@ function WorkspaceDock({
           )
         })}
         </div>
-        {!toolbarInTitlebar && <IconButton label={t.dockClose} size="sm" variant="ghost" className="kv-panel-toggle" aria-expanded={open} onClick={onClose}>
+        {!toolbarInTitlebar && <IconButton label={t.dockClose} size="sm" variant="ghost" panelToggle aria-expanded={open} onClick={onClose}>
           <SidebarToggleIcon side="right" open={open} />
         </IconButton>}
       </div>

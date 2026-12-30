@@ -63,6 +63,8 @@ type IconButtonProps = {
   tone?: IconButtonTone
   /** 非切换型触发器（如已挂载附加源的菜单按钮）需要轻底激活提示时使用，不污染 aria-pressed 语义。 */
   active?: boolean
+  /** 抽屉或面板展开开关：aria-expanded 仅表示面板已打开，不常驻选中底色。 */
+  panelToggle?: boolean
   /** xs=22（裸基类，设置域既有用法）/ sm=28 / md=32 / lg=36（外框尺寸由 `.kv-icon-btn.<size>` 控制）。 */
   size?: IconButtonSize
   shape?: IconButtonShape
@@ -76,6 +78,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
     variant = 'default',
     tone = 'default',
     active = false,
+    panelToggle = false,
     size = 'sm',
     shape = 'square',
     label,
@@ -94,6 +97,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
     variant !== 'default' && variant,
     tone !== 'default' && `tone-${tone}`,
     active && 'is-active',
+    panelToggle && 'kv-panel-toggle',
     className,
   ]
     .filter(Boolean)
