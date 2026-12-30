@@ -1,4 +1,5 @@
 import { Button, IconButton } from '../components/Button'
+import { DotMatrixMeter } from '../components/DotMatrixMeter'
 import { Archive, Eraser, RefreshCw, Square, Zap } from 'lucide-react'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -355,24 +356,15 @@ export function ContextIndicator({
             aria-valuemax={100}
             aria-valuetext={displayMetric}
           >
-            {usageRatio != null && (
-              <div
-                className="kv-context-meter-fill"
-                style={{
-                  width: `${ringRatio * 100}%`,
-                  minWidth: ringRatio > 0 ? 4 : 0,
-                  backgroundColor: showSegments ? undefined : toneColor,
-                }}
-              >
-                {showSegments && segments.map((segment) => (
-                  <span
-                    key={segment.id}
-                    className="h-full"
-                    style={{ width: `${segment.percent * 100}%`, backgroundColor: segment.color }}
-                  />
-                ))}
-              </div>
-            )}
+            <DotMatrixMeter
+              value={usageRatio == null ? null : ringRatio}
+              color={toneColor}
+              segments={showSegments ? segments : undefined}
+              cols={40}
+              rows={3}
+              cellSize={3.8}
+              gap={1.3}
+            />
             {showAutoThreshold && (
               <span
                 className="kv-context-meter-threshold"

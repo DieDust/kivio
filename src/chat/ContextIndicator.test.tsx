@@ -294,8 +294,8 @@ it('uses matching semantic tone for ring and progress bar and marks the auto-com
   expect(ringArcs[1]?.getAttribute('stroke')).toBe('var(--danger)')
   fireEvent.click(trigger)
   const bar = screen.getByRole('progressbar', { name: 'Context capacity' })
-  const fill = bar.querySelector('.kv-context-meter-fill') as HTMLElement | null
-  expect(fill?.style.backgroundColor).toBe('var(--danger)')
+  const litDot = bar.querySelector('rect[data-lit="true"]')
+  expect(litDot?.getAttribute('fill')).toBe('var(--danger)')
   expect(screen.getByText('12 msgs')).toBeVisible()
 })
 

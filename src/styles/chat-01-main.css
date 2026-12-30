@@ -2716,11 +2716,8 @@ html[data-focus-source="keyboard"] .kv-context-trigger:focus-visible {
 
 .kv-context-meter-track {
   position: relative;
-  height: 6px;
   flex-shrink: 0;
-  overflow: hidden;
-  border-radius: 9999px;
-  background: color-mix(in srgb, var(--text) 8%, transparent);
+  padding-block: 1px;
 }
 
 .kv-context-meter-fill {
@@ -2735,11 +2732,12 @@ html[data-focus-source="keyboard"] .kv-context-trigger:focus-visible {
 
 .kv-context-meter-threshold {
   position: absolute;
-  top: 0;
-  bottom: 0;
+  top: -1px;
+  bottom: -1px;
   width: 1.5px;
+  border-radius: 1px;
   transform: translateX(-50%);
-  background: color-mix(in srgb, var(--text) 34%, transparent);
+  background: color-mix(in srgb, var(--text) 48%, transparent);
   pointer-events: none;
 }
 
