@@ -44,7 +44,7 @@ pub fn builtin_slash_commands() -> Vec<ExternalCliSlashCommand> {
         .collect()
 }
 
-/// Advisory API-key catalog shipped in DSH 0.2.2-rc.5. Explicit profile catalogs take precedence.
+/// Fallback API-key model catalog. Explicit profile catalogs take precedence.
 pub const DEFAULT_MODEL: &str = "deepseek-flash";
 pub const OFFICIAL_MODELS: &[(&str, &str)] = &[
     (DEFAULT_MODEL, "DeepSeek-V4.1-Flash"),

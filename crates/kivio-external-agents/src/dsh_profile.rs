@@ -59,8 +59,6 @@ const HOST_PLANE_TOOL_IDS: &[&str] = &[
     "tool-subagent-control",
     "tool-subagent",
     "tool-subagent-fork",
-    "workflow-ptc",
-    "tool-workflow",
     "agent-instructions",
     "tool-todo",
     "tool-web",
@@ -211,6 +209,9 @@ struct ProfilePatchCompat {
     insert_preset_registry: bool,
     /// DSH < 0.3.0 split host inspect providers into `@deepseek-ai/dsh-tool-cordis/host`.
     insert_cordis_inspect_providers: bool,
+    /// DSH < 0.4.0 declared host-plane `workflow-ptc` / `tool-workflow`.
+    disable_workflow_ptc: bool,
+    disable_tool_workflow: bool,
 }
 
 fn detect_profile_patch_compat(profile: &Path) -> ProfilePatchCompat {
@@ -223,6 +224,8 @@ fn detect_profile_patch_compat(profile: &Path) -> ProfilePatchCompat {
     ProfilePatchCompat {
         insert_preset_registry: web_patch.contains("@deepseek-ai/dsh-agent-preset-registry"),
         insert_cordis_inspect_providers: web_patch.contains("@deepseek-ai/dsh-tool-cordis/host"),
+        disable_workflow_ptc: web_patch.contains("id: workflow-ptc"),
+        disable_tool_workflow: web_patch.contains("id: tool-workflow"),
     }
 }
 
@@ -237,6 +240,12 @@ fn render_patch_with_compat(compat: ProfilePatchCompat) -> String {
         String::from("- id: hmr\n  disabled: true\n- id: session-title-llm\n  disabled: true\n");
     for id in HOST_PLANE_TOOL_IDS {
         out.push_str(&format!("- id: {id}\n  disabled: true\n"));
+    }
+    if compat.disable_workflow_ptc {
+        out.push_str("- id: workflow-ptc\n  disabled: true\n");
+    }
+    if compat.disable_tool_workflow {
+        out.push_str("- id: tool-workflow\n  disabled: true\n");
     }
     if !compat.insert_preset_registry {
         out.push_str(
@@ -1017,11 +1026,24 @@ fn build_install_packages_command(
     command
 }
 
-async fn install_packages(bin: &Path, core_version: &str, home: &Path) -> Result<(), String> {
+enum InstallAttempt {
+    Success,
+    Failed {
+        status_code: Option<i32>,
+        stdout: String,
+        stderr: String,
+    },
+}
+
+async fn run_install_packages_once(
+    bin: &Path,
+    core_version: &str,
+    home: &Path,
+    providers: &[ExternalCliProvider],
+) -> Result<InstallAttempt, String> {
     use tokio::io::AsyncReadExt;
 
-    let config = crate::overrides::agent_config("dsh").unwrap_or_default();
-    let mut command = build_install_packages_command(bin, core_version, home, &config.providers);
+    let mut command = build_install_packages_command(bin, core_version, home, providers);
 
     let mut child = crate::spawn::AgentChild::spawn(&mut command)
         .map_err(|e| format!("无法执行 dsh plugin：{e}"))?;
@@ -1060,26 +1082,99 @@ async fn install_packages(bin: &Path, core_version: &str, home: &Path) -> Result
             return Err("安装 dsh 插件超时（180s）".to_string());
         }
     };
-    let _stdout = stdout_task.await.unwrap_or_default();
+    let stdout = stdout_task.await.unwrap_or_default();
     let stderr = stderr_task.await.unwrap_or_default();
 
     if status.success() {
-        return Ok(());
+        return Ok(InstallAttempt::Success);
     }
 
-    let stderr = String::from_utf8_lossy(&stderr);
-    let tail = stderr.trim();
-    if pnpm_missing_in_output(status.code(), tail) {
-        return Err(
-            "dsh 需要 pnpm 来安装 profile 插件，但 PATH 上没有找到 pnpm。\
-             请到设置 → 本地 CLI Agent → DeepSeek Harness 点一次安装，或先运行 npm install -g pnpm 后重试。"
-                .to_string(),
-        );
+    Ok(InstallAttempt::Failed {
+        status_code: status.code(),
+        stdout: String::from_utf8_lossy(&stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&stderr).into_owned(),
+    })
+}
+
+fn remove_profile_node_modules(profile_dir: &Path) -> Result<bool, String> {
+    let node_modules = profile_dir.join("node_modules");
+    match std::fs::symlink_metadata(&node_modules) {
+        Ok(meta) if meta.file_type().is_symlink() || meta.is_file() => {
+            std::fs::remove_file(&node_modules)
+                .map_err(|e| format!("清理旧 dsh profile node_modules 失败：{e}"))?;
+            Ok(true)
+        }
+        Ok(_) => {
+            std::fs::remove_dir_all(&node_modules)
+                .map_err(|e| format!("清理旧 dsh profile node_modules 失败：{e}"))?;
+            Ok(true)
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(err) => Err(format!("读取旧 dsh profile node_modules 失败：{err}")),
     }
-    Err(crate::spawn::fold_stderr(
-        "安装 dsh 插件失败".to_string(),
-        tail,
-    ))
+}
+
+async fn install_packages(bin: &Path, core_version: &str, home: &Path) -> Result<(), String> {
+    let config = crate::overrides::agent_config("dsh").unwrap_or_default();
+    let mut attempt =
+        run_install_packages_once(bin, core_version, home, &config.providers).await?;
+
+    // Upgrading DSH across pnpm major versions (e.g. v10 -> v11 in 0.4.0) leaves
+    // profile/node_modules linked to the old store; clear it and retry once.
+    if let InstallAttempt::Failed { stdout, stderr, .. } = &attempt {
+        if pnpm_store_mismatch_in_output(stdout, stderr)
+            && remove_profile_node_modules(&home.join("profiles").join(KIVIO_PROFILE))?
+        {
+            attempt = run_install_packages_once(bin, core_version, home, &config.providers).await?;
+        }
+    }
+
+    match attempt {
+        InstallAttempt::Success => Ok(()),
+        InstallAttempt::Failed {
+            status_code,
+            stdout,
+            stderr,
+        } => Err(format_install_failure(status_code, &stdout, &stderr)),
+    }
+}
+
+fn pnpm_store_mismatch_in_output(stdout: &str, stderr: &str) -> bool {
+    stdout.contains("ERR_PNPM_UNEXPECTED_STORE") || stderr.contains("ERR_PNPM_UNEXPECTED_STORE")
+}
+
+fn tail_chars(text: &str, max_chars: usize) -> &str {
+    let trimmed = text.trim();
+    match trimmed
+        .char_indices()
+        .rev()
+        .nth(max_chars.saturating_sub(1))
+    {
+        Some((idx, _)) => &trimmed[idx..],
+        None => trimmed,
+    }
+}
+
+fn format_install_failure(status_code: Option<i32>, stdout: &str, stderr: &str) -> String {
+    let stderr_tail = stderr.trim();
+    if pnpm_missing_in_output(status_code, stderr_tail) {
+        return "dsh 需要 pnpm 来安装 profile 插件，但 PATH 上没有找到 pnpm。\
+             请到设置 → 本地 CLI Agent → DeepSeek Harness 点一次安装，或先运行 npm install -g pnpm 后重试。"
+            .to_string();
+    }
+    let stdout_tail = tail_chars(stdout, 1600);
+    let detail = if stdout_tail.contains("ERR_PNPM_") {
+        if stderr_tail.is_empty() {
+            stdout_tail.to_string()
+        } else {
+            format!("{stdout_tail}\n{stderr_tail}")
+        }
+    } else if !stderr_tail.is_empty() {
+        stderr_tail.to_string()
+    } else {
+        stdout_tail.to_string()
+    };
+    crate::spawn::fold_stderr("安装 dsh 插件失败".to_string(), &detail)
 }
 
 fn pnpm_missing_in_output(status_code: Option<i32>, tail: &str) -> bool {
@@ -1135,7 +1230,8 @@ mod tests {
         assert!(yml.contains("name: '@deepseek-ai/dsh-tool-subagent/model-selection-settings'"));
         assert!(yml.contains("name: '@deepseek-ai/dsh-workspace'"));
         assert!(yml.contains("- id: tool-bash\n  disabled: true"));
-        assert!(yml.contains("- id: workflow-ptc\n  disabled: true"));
+        assert!(!yml.contains("- id: workflow-ptc\n  disabled: true"));
+        assert!(!yml.contains("- id: tool-workflow\n  disabled: true"));
     }
 
     #[test]
@@ -1144,31 +1240,54 @@ mod tests {
         let web_app = package_dir(dir.path(), "@deepseek-ai/dsh-web-app").unwrap();
         std::fs::create_dir_all(&web_app).unwrap();
 
-        // DSH 0.3.0+ web-app enables base's agent-preset-registry and drops dsh-tool-cordis/host.
+        // DSH 0.4.0+ web-app drops workflow-ptc/tool-workflow and uses base's agent-preset-registry.
         std::fs::write(
             web_app.join(PATCH_FILE),
             "- id: agent-preset-registry\n  disabled: false\n  config:\n    default: standard\n",
         )
         .unwrap();
-        let modern = detect_profile_patch_compat(dir.path());
-        assert!(!modern.insert_preset_registry);
-        assert!(!modern.insert_cordis_inspect_providers);
-        let modern_yml = render_patch_with_compat(modern);
-        assert!(modern_yml.contains("- id: agent-preset-registry\n  disabled: false"));
-        assert!(!modern_yml.contains("@deepseek-ai/dsh-tool-cordis/host"));
+        let v04 = detect_profile_patch_compat(dir.path());
+        assert!(!v04.insert_preset_registry);
+        assert!(!v04.insert_cordis_inspect_providers);
+        assert!(!v04.disable_workflow_ptc);
+        assert!(!v04.disable_tool_workflow);
+        let v04_yml = render_patch_with_compat(v04);
+        assert!(v04_yml.contains("- id: agent-preset-registry\n  disabled: false"));
+        assert!(!v04_yml.contains("@deepseek-ai/dsh-tool-cordis/host"));
+        assert!(!v04_yml.contains("- id: workflow-ptc\n  disabled: true"));
+        assert!(!v04_yml.contains("- id: tool-workflow\n  disabled: true"));
+
+        // DSH 0.3.0 web-app still disabled workflow-ptc and tool-workflow.
+        std::fs::write(
+            web_app.join(PATCH_FILE),
+            "- id: workflow-ptc\n  disabled: true\n- id: tool-workflow\n  disabled: true\n- id: agent-preset-registry\n  disabled: false\n  config:\n    default: standard\n",
+        )
+        .unwrap();
+        let v03 = detect_profile_patch_compat(dir.path());
+        assert!(!v03.insert_preset_registry);
+        assert!(!v03.insert_cordis_inspect_providers);
+        assert!(v03.disable_workflow_ptc);
+        assert!(v03.disable_tool_workflow);
+        let v03_yml = render_patch_with_compat(v03);
+        assert!(v03_yml.contains("- id: workflow-ptc\n  disabled: true"));
+        assert!(v03_yml.contains("- id: tool-workflow\n  disabled: true"));
 
         // DSH 0.2.2 web-app inserted both agent-preset-registry and cordis-inspect-providers.
         std::fs::write(
             web_app.join(PATCH_FILE),
-            "- insert:\n    - id: cordis-inspect-providers\n      name: '@deepseek-ai/dsh-tool-cordis/host'\n    - id: agent-preset-registry\n      name: '@deepseek-ai/dsh-agent-preset-registry'\n",
+            "- id: workflow-ptc\n  disabled: true\n- id: tool-workflow\n  disabled: true\n- insert:\n    - id: cordis-inspect-providers\n      name: '@deepseek-ai/dsh-tool-cordis/host'\n    - id: agent-preset-registry\n      name: '@deepseek-ai/dsh-agent-preset-registry'\n",
         )
         .unwrap();
         let legacy = detect_profile_patch_compat(dir.path());
         assert!(legacy.insert_preset_registry);
         assert!(legacy.insert_cordis_inspect_providers);
+        assert!(legacy.disable_workflow_ptc);
+        assert!(legacy.disable_tool_workflow);
         let legacy_yml = render_patch_with_compat(legacy);
         assert!(legacy_yml.contains("name: '@deepseek-ai/dsh-agent-preset-registry'"));
         assert!(legacy_yml.contains("name: '@deepseek-ai/dsh-tool-cordis/host'"));
+        assert!(legacy_yml.contains("- id: workflow-ptc\n  disabled: true"));
+        assert!(legacy_yml.contains("- id: tool-workflow\n  disabled: true"));
     }
 
     #[test]
@@ -1785,5 +1904,86 @@ mod tests {
             !envs.contains_key("PATH"),
             "WSL install must not clobber Linux PATH with Windows node_install_path"
         );
+    }
+
+    #[test]
+    fn pnpm_store_mismatch_detection_checks_both_streams() {
+        assert!(pnpm_store_mismatch_in_output(
+            "[ERR_PNPM_UNEXPECTED_STORE] Unexpected store location",
+            "Command failed with exit code 1",
+        ));
+        assert!(pnpm_store_mismatch_in_output(
+            "",
+            "ERR_PNPM_UNEXPECTED_STORE: store/v10 vs store/v11",
+        ));
+        assert!(!pnpm_store_mismatch_in_output(
+            "Progress: resolved 10",
+            "network timeout contacting registry",
+        ));
+    }
+
+    #[test]
+    fn install_failure_surfaces_pnpm_stdout_without_false_pnpm_missing() {
+        let stdout = "[WARN] Run \"pnpm peers check\"\n\
+                      [ERR_PNPM_UNEXPECTED_STORE] Unexpected store location\n\
+                      pnpm now wants to use /store/v11";
+        let stderr = "Command failed with exit code 1: pnpm add pkg";
+        let err = format_install_failure(Some(1), stdout, stderr);
+        assert!(err.contains("ERR_PNPM_UNEXPECTED_STORE"), "{err}");
+        assert!(err.contains("Command failed with exit code 1"), "{err}");
+        assert!(!err.contains("PATH 上没有找到 pnpm"), "{err}");
+    }
+
+    #[test]
+    fn remove_profile_node_modules_clears_stale_dir_and_handles_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let pkg = dir.path().join("package.json");
+        let node_modules = dir.path().join("node_modules");
+        std::fs::write(&pkg, "{}\n").unwrap();
+        std::fs::create_dir_all(node_modules.join("@deepseek-ai")).unwrap();
+        std::fs::write(node_modules.join(".modules.yaml"), "storeDir: /old/v10\n").unwrap();
+
+        assert!(remove_profile_node_modules(dir.path()).unwrap());
+        assert!(!node_modules.exists());
+        assert!(pkg.is_file());
+        assert!(!remove_profile_node_modules(dir.path()).unwrap());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn install_packages_clears_stale_node_modules_and_retries_once() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let home = tempfile::tempdir().unwrap();
+        let profile = home.path().join("profiles").join(KIVIO_PROFILE);
+        let node_modules = profile.join("node_modules");
+        std::fs::create_dir_all(&node_modules).unwrap();
+        std::fs::write(node_modules.join(".modules.yaml"), "storeDir: /old/v10\n").unwrap();
+
+        let fake_dsh = home.path().join("fake-dsh");
+        let calls_log = home.path().join("calls.log");
+        let script = format!(
+            "#!/bin/sh\n\
+             echo \"$@\" >> \"{}\"\n\
+             if [ -d \"$DSH_HOME/profiles/{KIVIO_PROFILE}/node_modules\" ]; then\n\
+               echo \"[ERR_PNPM_UNEXPECTED_STORE] Unexpected store location\"\n\
+               echo \"Command failed with exit code 1\" >&2\n\
+               exit 1\n\
+             fi\n\
+             mkdir -p \"$DSH_HOME/profiles/{KIVIO_PROFILE}/node_modules\"\n\
+             exit 0\n",
+            calls_log.display()
+        );
+        std::fs::write(&fake_dsh, script).unwrap();
+        let mut perms = std::fs::metadata(&fake_dsh).unwrap().permissions();
+        perms.set_mode(0o755);
+        std::fs::set_permissions(&fake_dsh, perms).unwrap();
+
+        install_packages(&fake_dsh, "0.4.0-rc.1", home.path())
+            .await
+            .expect("should recover from ERR_PNPM_UNEXPECTED_STORE by clearing node_modules");
+        let calls = std::fs::read_to_string(&calls_log).unwrap();
+        assert_eq!(calls.lines().count(), 2, "expected exactly one retry:\n{calls}");
+        assert!(node_modules.is_dir(), "retry should recreate node_modules");
     }
 }
