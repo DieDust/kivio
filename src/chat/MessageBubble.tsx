@@ -1155,12 +1155,6 @@ const TimelineGroupBlock = memo(function TimelineGroupBlock({
     <section aria-label={segments.length ? t.chatMsgWorkGroups : undefined} className="not-prose"
       data-chat-process-group={segments.length > 0 || undefined}>
       {summary && <TimelineWorkHeader generating={generating} open={renderDetails} title={workTitle} onToggle={allProcessSegments.length ? onToggle : undefined}>
-          {summary.diffStats && (
-            <span className="shrink-0 font-mono text-[13px] tabular-nums">
-              <span className="text-success">+{summary.diffStats.additions}</span>
-              <span className="ml-1 text-danger/85">-{summary.diffStats.removals}</span>
-            </span>
-          )}
           {!renderDetails && summary.stoppedCount > 0 && (
             <span className="shrink-0 text-[var(--text-muted)]">{t.chatMsgStoppedOrSkipped.replace('{n}', String(summary.stoppedCount))}</span>
           )}
