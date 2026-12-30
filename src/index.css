@@ -275,12 +275,12 @@ html.windows body {
   --kv-focus-ring: color-mix(in srgb, var(--text) 42%, transparent);
   --kv-focus-border: color-mix(in srgb, var(--text) 38%, var(--theme-surface-border-strong));
   --kv-focus-halo: color-mix(in srgb, var(--text) 14%, transparent);
-  --surface-elevated: color-mix(in srgb, var(--text) 2.5%, var(--theme-surface));
-  --surface-rim: inset 0 0.5px 0 rgba(255, 255, 255, 0.065);
-  --elevation-xs: inset 0 0.5px 0 rgba(255, 255, 255, 0.04), 0 1px 2px rgba(0, 0, 0, 0.28);
-  --elevation-sm: inset 0 0.5px 0 rgba(255, 255, 255, 0.055), 0 2px 8px -2px rgba(0, 0, 0, 0.42), 0 10px 24px -10px rgba(0, 0, 0, 0.52);
-  --elevation-md: inset 0 0.5px 0 rgba(255, 255, 255, 0.065), 0 0 0 0.5px rgba(0, 0, 0, 0.45), 0 8px 20px -4px rgba(0, 0, 0, 0.52), 0 18px 38px -12px rgba(0, 0, 0, 0.65);
-  --elevation-lg: inset 0 0.5px 0 rgba(255, 255, 255, 0.075), 0 0 0 0.5px rgba(0, 0, 0, 0.55), 0 16px 36px -8px rgba(0, 0, 0, 0.62), 0 28px 64px -16px rgba(0, 0, 0, 0.76);
+  --surface-elevated: color-mix(in srgb, var(--text) 3.2%, var(--theme-surface));
+  --surface-rim: inset 0 0.5px 0 rgba(255, 255, 255, 0.085);
+  --elevation-xs: inset 0 0.5px 0 rgba(255, 255, 255, 0.055), 0 1px 2px rgba(0, 0, 0, 0.3);
+  --elevation-sm: inset 0 0.5px 0 rgba(255, 255, 255, 0.07), 0 2px 10px -2px rgba(0, 0, 0, 0.44), 0 10px 24px -10px rgba(0, 0, 0, 0.54);
+  --elevation-md: inset 0 0.5px 0 rgba(255, 255, 255, 0.085), 0 0 0 0.5px rgba(0, 0, 0, 0.48), 0 10px 24px -4px rgba(0, 0, 0, 0.56), 0 22px 44px -12px rgba(0, 0, 0, 0.68);
+  --elevation-lg: inset 0 0.5px 0 rgba(255, 255, 255, 0.095), 0 0 0 0.5px rgba(0, 0, 0, 0.58), 0 18px 40px -8px rgba(0, 0, 0, 0.64), 0 32px 68px -16px rgba(0, 0, 0, 0.78);
   --shadow-sm: var(--elevation-xs);
   --shadow-md: var(--elevation-md);
 }
