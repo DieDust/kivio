@@ -90,9 +90,9 @@ export function ModelsSection({
   return (
     <Section
       title={t.externalAgentsModelsSection}
-      desc={t.externalAgentsModelsSummary
+      desc={`${t.externalAgentsModelsSummary
         .replace('{probed}', String(builtIn.length))
-        .replace('{custom}', String(custom.length))}
+        .replace('{custom}', String(custom.length))} · ${t.externalAgentsModelCustomHint}`}
       actions={
         total > FILTER_THRESHOLD && (
           <SearchInput
@@ -112,27 +112,31 @@ export function ModelsSection({
             {shownBuiltIn.map((model) => (
               <li key={model.id} className="kv-cli-model">
                 <code className="kv-cli-model-id">{model.id}</code>
-                {model.label && model.label !== model.id && (
-                  <span className="kv-cli-model-label">{model.label}</span>
-                )}
-                {contextLabel(model) && <span className="kv-tag">{contextLabel(model)}</span>}
+                <span className="kv-cli-model-label">
+                  {model.label && model.label !== model.id ? model.label : ''}
+                </span>
+                <span className="kv-cli-model-meta">
+                  {contextLabel(model) && <span className="kv-tag">{contextLabel(model)}</span>}
+                </span>
               </li>
             ))}
             {shownCustom.map((model) => (
               <li key={`custom-${model.id}`} className="kv-cli-model">
                 <code className="kv-cli-model-id">{model.id}</code>
-                {model.label && model.label !== model.id && (
-                  <span className="kv-cli-model-label">{model.label}</span>
-                )}
-                <span className="kv-tag accent">{t.externalAgentsModelsCustom}</span>
-                <IconButton
-                  size="xs"
-                  variant="ghost"
-                  label={`${t.externalAgentsRemove} ${model.id}`}
-                  onClick={() => onChange(custom.filter((item) => item.id !== model.id))}
-                >
-                  <X size={13} />
-                </IconButton>
+                <span className="kv-cli-model-label">
+                  {model.label && model.label !== model.id ? model.label : ''}
+                </span>
+                <span className="kv-cli-model-meta">
+                  <span className="kv-tag accent">{t.externalAgentsModelsCustom}</span>
+                  <IconButton
+                    size="xs"
+                    variant="ghost"
+                    label={`${t.externalAgentsRemove} ${model.id}`}
+                    onClick={() => onChange(custom.filter((item) => item.id !== model.id))}
+                  >
+                    <X size={13} />
+                  </IconButton>
+                </span>
               </li>
             ))}
             {shownBuiltIn.length + shownCustom.length === 0 && (
@@ -165,9 +169,7 @@ export function ModelsSection({
             {t.externalAgentsModelAdd}
           </Button>
         </div>
-        <p className="kv-row-desc">
-          {duplicate ? t.externalAgentsModelDuplicate : t.externalAgentsModelCustomHint}
-        </p>
+        {duplicate && <p className="kv-row-desc text-danger">{t.externalAgentsModelDuplicate}</p>}
       </div>
     </Section>
   )

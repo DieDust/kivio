@@ -171,7 +171,7 @@ describe('ExternalAgentsSettings', () => {
 
     // 左栏第二行：装了的说登录态，没装的说未安装。没装的没有启用开关。
     expect(screen.getAllByText('已登录').length).toBeGreaterThan(0)
-    expect(screen.getByText('未安装')).toBeInTheDocument()
+    expect(screen.getAllByText('未安装').length).toBeGreaterThan(0)
     expect(screen.getByRole('switch', { name: 'Claude Code 启用' })).toHaveAttribute('aria-checked', 'true')
     expect(screen.queryByRole('switch', { name: 'Codex 启用' })).not.toBeInTheDocument()
     // 首个可用的进详情面板：运行环境这一区只在选中项上渲染。
@@ -236,7 +236,7 @@ describe('ExternalAgentsSettings', () => {
 
     expect(await screen.findByText('sonnet')).toBeInTheDocument()
     expect(screen.getAllByText('mine')).toHaveLength(1)
-    expect(screen.getByText('探测到 1 个 · 自定义 1 个')).toBeInTheDocument()
+    expect(screen.getByText(/探测到 1 个 · 自定义 1 个/)).toBeInTheDocument()
 
     const add = screen.getByRole('button', { name: '添加模型' })
     expect(add).toBeDisabled()
@@ -824,7 +824,7 @@ describe('ExternalAgentsSettings', () => {
     render(<Panel />)
 
     const list = within(screen.getByRole('navigation', { name: '本地 CLI 管理' }))
-    const toggle = await list.findByRole('switch', { name: 'Claude Code 启用' })
+    const toggle = await screen.findByRole('switch', { name: 'Claude Code 启用' })
     const claude = list.getByRole('button', { name: /^Claude Code/ })
     const pi = list.getByRole('button', { name: /^Pi\b/ })
     const codex = list.getByRole('button', { name: /^Codex/ })

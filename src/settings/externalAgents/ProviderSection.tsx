@@ -126,6 +126,7 @@ function ProviderRow({
   badge,
   subtitle,
   muted,
+  selected,
   children,
 }: {
   lead: React.ReactNode
@@ -133,10 +134,11 @@ function ProviderRow({
   badge?: { label: string; tone?: 'ok' } | null
   subtitle?: string
   muted?: boolean
+  selected?: boolean
   children?: React.ReactNode
 }) {
   return (
-    <div className={`kv-row kv-cli-provider ${muted ? 'is-off' : ''}`}>
+    <div className={`kv-row kv-cli-provider ${muted ? 'is-off' : ''} ${selected ? 'is-selected' : ''}`}>
       {lead}
       <div className="kv-row-text">
         <div className="kv-row-label kv-cli-provider-name">
@@ -481,6 +483,7 @@ export function ProviderSection({
         }
         subtitle={providerSubtitle(provider)}
         muted={traits.coexist && off}
+        selected={!traits.coexist && isCurrent}
       >
         {traits.coexist && !off && !isCurrent && (
           <Button
@@ -564,6 +567,7 @@ export function ProviderSection({
                   : null
               }
               subtitle={t.externalAgentsProviderNoneDesc}
+              selected={!traits.coexist && usingCliConfig}
             >
               {traits.coexist && !usingCliConfig && (
                 <Button size="sm" variant="ghost" onClick={() => onPatch({ currentProvider: '' })}>

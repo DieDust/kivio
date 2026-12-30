@@ -65,3 +65,14 @@ export function isCliVersionOutdated(localVersion: string, latestVersion: string
   if (core !== 0) return core < 0
   return comparePrerelease(local.pre, latest.pre) < 0
 }
+
+/**
+ * 提取适合界面展示的简洁版本号，去掉 CLI 名称等冗余前缀/后缀
+ * （如 `2.1.357 (Claude Code)` → `2.1.357`、`codex-cli 0.14.0` → `0.14.0`）。
+ */
+export function formatCliVersion(value: string | null | undefined): string | null {
+  const trimmed = value?.trim()
+  if (!trimmed) return null
+  const match = trimmed.match(/v?(\d+(?:\.\d+){1,}(?:-[0-9A-Za-z.-]+)?)/)
+  return match ? match[1] : trimmed
+}

@@ -10,7 +10,7 @@ import {
   runCliInstall,
   type CliInstallInfoEntry,
 } from './cliMaintenance'
-import { isCliVersionOutdated } from './cliVersions'
+import { formatCliVersion, isCliVersionOutdated } from './cliVersions'
 
 vi.mock('../../api/externalCliSettings', () => ({
   externalCliSettingsApi: {
@@ -59,6 +59,18 @@ describe('isCliVersionOutdated', () => {
     expect(isCliVersionOutdated('0.1.0', '0.1.0-rc.7')).toBe(false)
     expect(isCliVersionOutdated('codex-cli 0.167.0', '0.169.0')).toBe(true)
     expect(isCliVersionOutdated('nightly', '1.0.0')).toBeNull()
+  })
+})
+
+describe('formatCliVersion', () => {
+  it('strips redundant CLI names and leading v prefixes', () => {
+    expect(formatCliVersion('2.1.357 (Claude Code)')).toBe('2.1.357')
+    expect(formatCliVersion('codex-cli 0.167.0')).toBe('0.167.0')
+    expect(formatCliVersion('opencode v1.2.3')).toBe('1.2.3')
+    expect(formatCliVersion('Hermes Agent 2.0.1-beta.2')).toBe('2.0.1-beta.2')
+    expect(formatCliVersion('nightly')).toBe('nightly')
+    expect(formatCliVersion('')).toBeNull()
+    expect(formatCliVersion(null)).toBeNull()
   })
 })
 

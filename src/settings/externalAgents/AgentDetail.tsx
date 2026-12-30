@@ -4,7 +4,9 @@ import type { DetectedExternalAgent } from '../../api/externalCliSettings'
 import type { ExternalCliAgentConfig } from '../../api/tauri'
 import { i18n, type Lang } from '../../components/i18n'
 import { DshPluginsSettings } from '../DshPluginsSettings'
+import { Toggle } from '../components'
 import { deriveCliMaintenance, useCliInstallInfo } from './cliMaintenance'
+import { formatCliVersion } from './cliVersions'
 import { MaintenanceCard, type QuotaControl } from './MaintenanceCard'
 import { ModelsSection } from './ModelsSection'
 import { ProviderSection } from './ProviderSection'
@@ -55,6 +57,8 @@ function SubpageEntry({
 export function AgentDetail({
   agent,
   lang,
+  enabled = true,
+  onToggleEnabled,
   config,
   quotaControl,
   onPatch,
@@ -64,6 +68,8 @@ export function AgentDetail({
 }: {
   agent: DetectedExternalAgent
   lang: Lang
+  enabled?: boolean
+  onToggleEnabled?: (enabled: boolean) => void
   config: ExternalCliAgentConfig
   quotaControl?: QuotaControl
   onPatch: (patch: Partial<ExternalCliAgentConfig>) => void
@@ -74,6 +80,7 @@ export function AgentDetail({
   const t = i18n[lang]
   const entry = useCliInstallInfo(agent.id)
   const { localVersion } = deriveCliMaintenance(agent, entry)
+  const displayVersion = formatCliVersion(localVersion)
   const [showPlugins, setShowPlugins] = useState(false)
 
   if (showPlugins && agent.id === 'dsh') {
@@ -86,20 +93,38 @@ export function AgentDetail({
         <IconBox id={agent.id} size={40} />
         <div className="kv-cli-head-main">
           <h2 className="kv-cli-head-title">{agent.name}</h2>
-          {localVersion && <span className="kv-cli-version">{localVersion}</span>}
+          {displayVersion && (
+            <span className="kv-cli-version" title={localVersion ?? undefined}>
+              {displayVersion}
+            </span>
+          )}
         </div>
-        {entry.info && (
-          <a
-            className="kv-cli-link"
-            href={entry.info.docsUrl}
-            target="_blank"
-            rel="noreferrer"
-            data-tauri-drag-region="false"
-          >
-            <ExternalLink size={12} />
-            {t.externalAgentsDocs}
-          </a>
-        )}
+        <div className="kv-cli-head-actions">
+          {entry.info && (
+            <a
+              className="kv-cli-link"
+              href={entry.info.docsUrl}
+              target="_blank"
+              rel="noreferrer"
+              data-tauri-drag-region="false"
+            >
+              <ExternalLink size={12} />
+              {t.externalAgentsDocs}
+            </a>
+          )}
+          {agent.available && onToggleEnabled && (
+            <span className="kv-cli-head-toggle" title={t.externalAgentsEnableDesc}>
+              <span className="kv-cli-head-toggle-label">
+                {enabled ? (lang === 'zh' ? '已启用' : 'Enabled') : (lang === 'zh' ? '已停用' : 'Disabled')}
+              </span>
+              <Toggle
+                checked={enabled}
+                onChange={onToggleEnabled}
+                ariaLabel={`${agent.name} ${t.externalAgentsEnable}`}
+              />
+            </span>
+          )}
+        </div>
       </header>
 
       <MaintenanceCard agent={agent} lang={lang} reloadAgents={reloadAgents} quotaControl={quotaControl} />

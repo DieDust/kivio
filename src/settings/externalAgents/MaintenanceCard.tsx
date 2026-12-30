@@ -194,15 +194,17 @@ export function MaintenanceCard({
             {t.externalAgentsDocs}
           </a>
         )}
-        <IconButton
+        <Button
           size="sm"
           variant="ghost"
-          label={checkLabel}
+          aria-label={checkLabel}
+          title={checkLabel}
           onClick={() => void checkCliInstallInfo(agent.id, true)}
           disabled={checking || running}
         >
-          <RefreshCw size={13} className={checking ? 'animate-spin' : ''} />
-        </IconButton>
+          <RefreshCw size={12} className={checking ? 'animate-spin' : ''} />
+          {lang === 'zh' ? '检查更新' : 'Check'}
+        </Button>
       </Row>
 
       {command && !running && (
@@ -250,7 +252,7 @@ export function MaintenanceCard({
 
       {agent.available &&
         (agent.capabilities.account === 'native' ? (
-          (!quotaControl || quotaControl.enabled) && <AccountRow agentId={agent.id} t={t} />
+          (!quotaControl || quotaControl.enabled) && <AccountRow agentId={agent.id} lang={lang} t={t} />
         ) : (
           authStatus && (
             <Row
@@ -278,10 +280,20 @@ export function MaintenanceCard({
   )
 }
 
-function AccountRow({ agentId, t }: { agentId: string; t: Strings }) {
+function formatAccountType(type: string | null | undefined, lang: Lang): string | null {
+  const raw = type?.trim()
+  if (!raw) return null
+  const normalized = raw.replace(/_/g, '').toLowerCase()
+  if (normalized === 'firstparty') return lang === 'zh' ? '官方账号' : 'Official account'
+  if (normalized === 'apikey') return 'API Key'
+  if (normalized === 'oauth') return 'OAuth'
+  return raw
+}
+
+function AccountRow({ agentId, lang, t }: { agentId: string; lang: Lang; t: Strings }) {
   const { account, loading, error, refresh } = useCliAccount(agentId)
   const identity = [account?.account?.email, account?.account?.plan].filter(Boolean).join(' · ')
-  const status = identity || account?.account?.type || account?.unavailable ||
+  const status = identity || formatAccountType(account?.account?.type, lang) || account?.unavailable ||
     (loading && !account ? t.externalAgentsAccountLoading : t.externalAgentsAccountUnknown)
   const desc = error ? (account?.windows.length ? `${status} · ${t.cliLimitsStale}` : error) : status
   return (
@@ -294,15 +306,16 @@ function AccountRow({ agentId, t }: { agentId: string; t: Strings }) {
       label={t.externalAgentsAccount}
       desc={desc}
     >
-      <IconButton
+      <Button
         size="sm"
         variant="ghost"
-        label={t.externalAgentsAccountRefresh}
+        aria-label={t.externalAgentsAccountRefresh}
         onClick={() => void refresh()}
         disabled={loading}
       >
-        <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-      </IconButton>
+        <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+        {lang === 'zh' ? '刷新账号' : 'Refresh'}
+      </Button>
     </Row>
   )
 }

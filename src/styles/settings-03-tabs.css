@@ -912,6 +912,198 @@ html[data-focus-source="keyboard"] .kv-provider-card:focus-visible {
   min-height: 100%;
 }
 
+/* ---- 统一主从卡片（本地 CLI 管理页） ----
+   单个外框容器内部分栏：宽屏 240px 列表 + 右侧独立滚动详情，窄屏自动折成顶部横向滚动条。 */
+.kv-cli-page {
+  container: cli-shell / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  width: 100%;
+  max-width: 980px;
+}
+.kv-cli-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+}
+.kv-cli-toolbar-meta {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.kv-cli-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.kv-cli-shell {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg);
+  overflow: hidden;
+}
+.kv-cli-shell-nav {
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-bottom: 1px solid var(--border);
+}
+.kv-cli-shell-list {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 2px;
+  width: max-content;
+  padding: 6px;
+}
+.kv-cli-shell-group {
+  display: flex;
+  align-items: center;
+  padding: 0 8px 0 12px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-faint);
+  white-space: nowrap;
+  user-select: none;
+}
+.kv-cli-shell-row {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 9px;
+  width: 196px;
+  padding: 7px 9px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  font-family: inherit;
+  color: var(--text);
+  text-align: left;
+  cursor: default;
+  transition: background-color var(--kv-dur-fast) var(--kv-ease-out);
+}
+.kv-cli-shell-row:hover {
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+.kv-cli-shell-row.active {
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.kv-cli-shell-row.is-off:not(.active):not(:hover) .kv-cli-shell-icon {
+  opacity: 0.5;
+}
+.kv-cli-shell-row.is-off:not(.active):not(:hover) .kv-cli-shell-name {
+  color: var(--text-muted);
+}
+html[data-focus-source="keyboard"] .kv-cli-shell-row:focus-visible {
+  outline: 2px solid var(--kv-focus-ring);
+  outline-offset: -2px;
+}
+.kv-cli-shell-icon {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+}
+.kv-cli-shell-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.kv-cli-shell-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.kv-cli-shell-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--text);
+}
+.kv-cli-shell-version {
+  flex-shrink: 0;
+  max-width: 66px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-faint);
+}
+.kv-cli-shell-subline {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.kv-cli-dot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+}
+.kv-cli-dot.is-ok {
+  background: var(--success);
+}
+.kv-cli-dot.is-warn {
+  background: var(--warn);
+}
+.kv-cli-dot.is-off {
+  background: color-mix(in srgb, var(--text-muted) 45%, transparent);
+}
+.kv-cli-shell-detail {
+  min-width: 0;
+  padding: 18px 20px 22px;
+}
+@container cli-shell (min-width: 660px) {
+  .kv-cli-shell {
+    display: grid;
+    grid-template-columns: 236px minmax(0, 1fr);
+    height: min(46rem, calc(100dvh - 12rem));
+    min-height: 440px;
+  }
+  .kv-cli-shell-nav {
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    border-bottom: 0;
+    border-right: 1px solid var(--border);
+  }
+  .kv-cli-shell-list {
+    flex-direction: column;
+    width: 100%;
+    padding: 8px;
+  }
+  .kv-cli-shell-group {
+    padding: 12px 10px 4px;
+  }
+  .kv-cli-shell-row {
+    width: 100%;
+  }
+  .kv-cli-shell-detail {
+    min-height: 0;
+    overflow-y: auto;
+  }
+}
+
 /* ---- 左栏 ---- */
 .kv-cli-nav {
   position: sticky;
@@ -1054,6 +1246,13 @@ html[data-focus-source="keyboard"] .kv-cli-nav-select:focus-visible {
   padding-left: 22px;
   border-left: 1px solid var(--divider);
 }
+.kv-cli-detail--full {
+  flex: none;
+  width: 100%;
+  max-width: none;
+  padding-left: 0;
+  border-left: 0;
+}
 @container settings-shell (max-width: 720px) {
   .kv-cli { flex-direction: column; }
   .kv-cli-nav {
@@ -1130,13 +1329,30 @@ html[data-focus-source="keyboard"] .kv-cli-nav-select:focus-visible {
   transition: color var(--kv-dur-fast) var(--kv-ease-out);
 }
 .kv-cli-link:hover { color: var(--text); }
+.kv-cli-head-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+.kv-cli-head-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.kv-cli-head-toggle-label {
+  font-size: 12px;
+  color: var(--text-muted);
+}
 
 .kv-cli-card {
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--bg);
-  padding: 2px 14px;
+  padding: 0 14px;
   margin-bottom: 12px;
+  overflow: hidden;
 }
 /* 卡片里的行自己画分隔线，卡片不再重复 .kv-group 的上边框 */
 .kv-cli-card .kv-row:first-child,
@@ -1358,6 +1574,12 @@ a.kv-btn { text-decoration: none; }
 
 /* ---- 供应商 ---- */
 .kv-cli-provider { gap: 10px; }
+.kv-cli-provider.is-selected {
+  margin: 0 -14px;
+  padding-left: 14px;
+  padding-right: 14px;
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
 .kv-cli-provider .kv-row-text { min-width: 0; }
 .kv-cli-provider.is-off .kv-row-text,
 .kv-cli-provider.is-off .kv-cli-monogram {
@@ -1382,7 +1604,7 @@ a.kv-btn { text-decoration: none; }
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  opacity: 0.45;
+  opacity: 0.65;
   transition: opacity var(--kv-dur-fast) var(--kv-ease-out);
 }
 .kv-row:hover .kv-cli-row-actions,
@@ -1434,21 +1656,25 @@ html[data-focus-source="keyboard"] .kv-cli-radio:focus-visible {
   list-style: none;
   margin: 0 -6px;
   padding: 0;
-  max-height: 232px;
+  max-height: 264px;
   overflow-y: auto;
 }
 .kv-cli-model {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(180px, 280px) minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
-  min-height: 29px;
-  padding: 2px 6px;
+  gap: 12px;
+  min-height: 34px;
+  padding: 4px 8px;
   border-radius: 6px;
+  border-bottom: 1px solid color-mix(in srgb, var(--divider) 70%, transparent);
+}
+.kv-cli-model:last-child {
+  border-bottom: none;
 }
 .kv-cli-model:hover { background: var(--bg-hover); }
 .kv-cli-model-id {
-  flex-shrink: 0;
-  max-width: 60%;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1457,7 +1683,6 @@ html[data-focus-source="keyboard"] .kv-cli-radio:focus-visible {
   color: var(--text);
 }
 .kv-cli-model-label {
-  flex: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1465,8 +1690,13 @@ html[data-focus-source="keyboard"] .kv-cli-radio:focus-visible {
   font-size: 12px;
   color: var(--text-muted);
 }
-.kv-cli-model > .kv-tag:first-of-type { margin-left: auto; }
-.kv-cli-model-label + .kv-tag:first-of-type { margin-left: 0; }
+.kv-cli-model-meta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  white-space: nowrap;
+}
 .kv-cli-model-empty {
   padding: 14px 6px;
   font-size: 12px;

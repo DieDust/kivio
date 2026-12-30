@@ -8,6 +8,8 @@ import type { ExternalCliAgentConfig, Settings as SettingsData } from '../api/ta
 import { i18n, type Lang } from '../components/i18n'
 import { AgentDetail } from './externalAgents/AgentDetail'
 import { AgentSidebar, type AgentRow } from './externalAgents/AgentSidebar'
+import { RefreshCw } from 'lucide-react'
+import { Button } from '../components/Button'
 import {
   checkCliInstallInfoBatch,
   deriveCliMaintenance,
@@ -170,43 +172,72 @@ export function ExternalAgentsSettings({ lang, settings, updateChat }: ExternalA
   }
 
   const selected = agents.find((agent) => agent.id === selectedId) ?? null
+  const installedCount = rows.filter((row) => row.agent.available).length
 
   return (
     <div className="kv-providers-root">
-      <div className="kv-cli">
-        <AgentSidebar
-          lang={lang}
-          rows={rows}
-          selectedId={selectedId}
-          onSelect={setSelectedId}
-          onToggle={(id, enabled) => patchOverride(id, { disabled: !enabled })}
-          scanning={scanning}
-          scanFailed={scanFailed}
-          onRescan={() => void rescan()}
-          updatableIds={updatableIds}
-          onUpdateAll={() => void updateAll()}
-        />
-        <div className="kv-cli-detail">
-          {selected ? (
-            <AgentDetail
-              key={selected.id}
-              agent={selected}
-              lang={lang}
-              config={overrides[selected.id] ?? EMPTY_CONFIG}
-              quotaControl={selected.id === 'antigravity' ? {
-                enabled: settings.chat?.antigravityQuotaEnabled !== false,
-                onChange: (antigravityQuotaEnabled) => updateChat({ antigravityQuotaEnabled }),
-              } : undefined}
-              onPatch={(patch) => patchOverride(selected.id, patch)}
-              reloadAgents={reloadAgents}
-              onOpenPiExtensions={() => setSubpage('pi-extensions')}
-              onOpenPiSkills={() => setSubpage('pi-skills')}
-            />
-          ) : (
-            <p className="kv-cli-nav-empty">
-              {scanning ? t.externalAgentsRescanning : t.externalAgentsSelectHint}
-            </p>
-          )}
+      <div className="kv-cli-page">
+        <div className="kv-cli-toolbar">
+          <span className="kv-cli-toolbar-meta">
+            {installedCount > 0
+              ? (lang === 'zh' ? `已安装 ${installedCount} 个 CLI` : `${installedCount} CLIs installed`)
+              : t.tabExternalAgents}
+          </span>
+          <div className="kv-cli-toolbar-actions">
+            {updatableIds.length > 1 && (
+              <div className="kv-cli-nav-updates">
+                <span>{t.externalAgentsUpdatesCount.replace('{count}', String(updatableIds.length))}</span>
+                <Button size="sm" variant="ghost" onClick={() => void updateAll()}>
+                  {t.externalAgentsUpdateAll}
+                </Button>
+              </div>
+            )}
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => void rescan()}
+              disabled={scanning}
+              aria-label={t.externalAgentsRescan}
+            >
+              <RefreshCw size={12} className={scanning ? 'animate-spin' : ''} />
+              {t.externalAgentsRescan}
+            </Button>
+          </div>
+        </div>
+
+        <div className="kv-cli-shell">
+          <AgentSidebar
+            lang={lang}
+            rows={rows}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            scanning={scanning}
+            scanFailed={scanFailed}
+          />
+          <div className="kv-cli-shell-detail custom-scrollbar">
+            {selected ? (
+              <AgentDetail
+                key={selected.id}
+                agent={selected}
+                lang={lang}
+                enabled={!isDisabled(selected)}
+                onToggleEnabled={(enabled) => patchOverride(selected.id, { disabled: !enabled })}
+                config={overrides[selected.id] ?? EMPTY_CONFIG}
+                quotaControl={selected.id === 'antigravity' ? {
+                  enabled: settings.chat?.antigravityQuotaEnabled !== false,
+                  onChange: (antigravityQuotaEnabled) => updateChat({ antigravityQuotaEnabled }),
+                } : undefined}
+                onPatch={(patch) => patchOverride(selected.id, patch)}
+                reloadAgents={reloadAgents}
+                onOpenPiExtensions={() => setSubpage('pi-extensions')}
+                onOpenPiSkills={() => setSubpage('pi-skills')}
+              />
+            ) : (
+              <p className="kv-cli-nav-empty">
+                {scanning ? t.externalAgentsRescanning : t.externalAgentsSelectHint}
+              </p>
+            )}
+          </div>
         </div>
       </div>
     </div>
