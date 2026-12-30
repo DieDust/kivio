@@ -11,8 +11,8 @@ import { notifyError } from '../../components/appNoticeStore'
 import { scheduleIdleTask } from '../idleTask'
 import { FileTreePanel, type DirectoryStatus } from './FileTreePanel'
 import { GitPanel } from './GitPanel'
-import { ProjectToolbar } from './ProjectToolbar'
-import { useProjectDevelopment } from '../projectDevelopment'
+import { ProjectDevelopmentButton, ProjectToolbar } from './ProjectToolbar'
+import { actionKinds, useProjectDevelopment } from '../projectDevelopment'
 import { repositoryLabel, type ProjectRepositories } from './useProjectRepositories'
 import { PullRequestsPanel } from './PullRequestsPanel'
 import { BackgroundTasksPanel } from './BackgroundTasksPanel'
@@ -370,6 +370,11 @@ function WorkspaceDock({
   const pullsActive = open && shown === 'pulls'
   const terminalActive = open && shown === 'terminal' && openTabs.includes('terminal')
   const sideAskActive = open && shown === 'side_ask' && openTabs.includes('side_ask')
+  const projectChrome = Boolean(projectId && workdir && (filesActive || gitActive || pullsActive || terminalActive))
+  const projectHasCommands = Boolean(prefs && actionKinds.some((kind) => prefs.actions[kind]))
+  const projectHasRepos = Boolean(repositories && repositories.repositories.length > 1)
+  // 只有一颗设置按钮时，文件页把它放进搜索栏，避免上面空出一整行。
+  const settingsInFileRow = projectChrome && filesActive && !projectHasCommands && !projectHasRepos
   const selectedSubagent = open && shown === 'tasks' && subagent?.conversationId === conversationId ? subagent : null
   // 将当前真实可见面板回传给 useRightDock，避免关页签/启动页与持久化 tab 撕裂。
   useLayoutEffect(() => {
@@ -476,6 +481,7 @@ function WorkspaceDock({
               label={t.dockClose}
               size="sm"
               variant="ghost"
+              className="kv-panel-toggle"
               aria-expanded={open}
               onClick={onClose}
             >
@@ -527,7 +533,7 @@ function WorkspaceDock({
           )
         })}
         </div>
-        {!toolbarInTitlebar && <IconButton label={t.dockClose} size="sm" variant="ghost" aria-expanded={open} onClick={onClose}>
+        {!toolbarInTitlebar && <IconButton label={t.dockClose} size="sm" variant="ghost" className="kv-panel-toggle" aria-expanded={open} onClick={onClose}>
           <SidebarToggleIcon side="right" open={open} />
         </IconButton>}
       </div>
@@ -585,7 +591,7 @@ function WorkspaceDock({
         </Suspense>
       )}
 
-      {projectId && workdir && (filesActive || gitActive || pullsActive || terminalActive) &&
+      {projectChrome && !settingsInFileRow && projectId && workdir &&
         <ProjectToolbar key={scope} files={filesActive} projectId={projectId} root={workdir} repositories={repositories}
           prefs={prefs} pending={Boolean(action)} zh={lang === 'zh'} onRun={(name, command) => {
             setAction({ scope, originRevision, id: crypto.randomUUID(), name, command, workdir: repository })
@@ -607,6 +613,9 @@ function WorkspaceDock({
           revealNonce={revealRequest?.nonce ?? 0}
           previewRequest={previewRequest}
           onInsertMention={onInsertMention}
+          toolbarEnd={settingsInFileRow && projectId && workdir
+            ? <ProjectDevelopmentButton projectId={projectId} root={workdir} zh={lang === 'zh'} />
+            : undefined}
         />
       </div>
       <div className="flex min-h-0 flex-1 flex-col" hidden={shown !== 'git'}>

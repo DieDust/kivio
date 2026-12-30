@@ -1,7 +1,7 @@
 import { isEmbeddedDock, useDockCapabilities } from './useDockCapabilities'
 import { FolderIcon as Folder, FolderIcon as FolderOpen } from '../../components/FileIcon'
 // 文件树面板：懒加载树（@tanstack/react-virtual 虚拟化）+ 搜索 + 内联新建/重命名 + 右键菜单 + 删除确认。
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { environmentReadScope, subscribeReadScope, environmentView, subscribeEnvironmentView } from '../../api/environmentView'
 import { FixedVirtualList, type FixedVirtualListHandle } from './FixedVirtualList'
 import { FILE_TREE_DENSITY_PRESETS } from '@pierre/trees'
@@ -67,6 +67,8 @@ type FileTreePanelProps = {
   /** 工具卡片点文件名 → 查看器预览（workdir 可以不同于文件树）。 */
   previewRequest?: DockPreviewRequest
   onInsertMention?: (path: string) => void
+  /** 没有仓库切换和开发命令时，项目设置跟搜索栏同一行，不再单独占一行。 */
+  toolbarEnd?: ReactNode
 }
 
 export function FileTreePanel({
@@ -83,6 +85,7 @@ export function FileTreePanel({
   revealNonce = 0,
   previewRequest = null,
   onInsertMention,
+  toolbarEnd,
 }: FileTreePanelProps) {
   const t = i18n[lang]
   const { fileWrite: writable, loading: checkingAccess } = useDockCapabilities(workdir)
@@ -756,6 +759,7 @@ export function FileTreePanel({
         >
           {showHidden ? <Eye size={13} /> : <EyeOff size={13} />}
         </IconButton>
+        {toolbarEnd}
       </div>
 
       {/* 树 / 搜索结果 */}

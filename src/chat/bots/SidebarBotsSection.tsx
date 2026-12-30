@@ -1201,6 +1201,7 @@ export const SidebarBotsSection = memo(function SidebarBotsSection({
           <div className="flex shrink-0 items-center">
             <IconButton
               size="sm"
+              className="kv-panel-toggle"
               label={
                 sectionCollapsed
                   ? overflowCount > 0

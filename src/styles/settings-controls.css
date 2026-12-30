@@ -569,6 +569,19 @@ input[type="search"]::-webkit-search-decoration {
   background: color-mix(in srgb, var(--text) 8%, transparent);
   color: var(--text);
 }
+/* 左右抽屉开关的 aria-expanded 表示面板开着，不是按钮被按下。不要一直留着选中底。 */
+.kv-icon-btn.kv-panel-toggle:is([aria-pressed="true"], [aria-expanded="true"], .is-active):not(:disabled) {
+  background: transparent;
+  color: var(--text-muted);
+}
+.kv-icon-btn.kv-panel-toggle:is([aria-pressed="true"], [aria-expanded="true"], .is-active):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  color: var(--text);
+}
+.kv-icon-btn.kv-panel-toggle:is([aria-pressed="true"], [aria-expanded="true"], .is-active):active:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  color: var(--text);
+}
 .kv-icon-btn:is([aria-pressed="true"], [aria-expanded="true"], .is-active):hover:not(:disabled) {
   background: color-mix(in srgb, var(--text) 12%, transparent);
   color: var(--text);

@@ -10,6 +10,23 @@ import { useGitBadge } from './useGitBadge'
 
 const icons = { setup: Wrench, start: Play, verify: FlaskConical }
 
+export function ProjectDevelopmentButton({ projectId, root, zh }: {
+  projectId: string
+  root: string
+  zh: boolean
+}) {
+  const [editing, setEditing] = useState(false)
+  const { state } = useGitBadge(editing ? root : '')
+  const rootRights = useDockCapabilities(editing ? root : '')
+  return <span className="inline-flex shrink-0">
+    <IconButton size="sm" variant="ghost" label={zh ? '项目开发设置' : 'Project development'} onClick={() => setEditing(true)}>
+      <Settings2 size={14} />
+    </IconButton>
+    {editing && <ProjectDevelopmentDialog projectId={projectId} workdir={root}
+      canWorktree={rootRights.gitWrite && state?.status === 'ready'} onClose={() => setEditing(false)} />}
+  </span>
+}
+
 export function ProjectToolbar({ projectId, files, root, repositories, prefs, onRun, pending, zh }: {
   files?: boolean
   projectId: string
@@ -20,15 +37,11 @@ export function ProjectToolbar({ projectId, files, root, repositories, prefs, on
   pending: boolean
   zh: boolean
 }) {
-  const [editing, setEditing] = useState(false)
-  const { state } = useGitBadge(editing ? root : '')
   const path = repositories?.selected ?? root
   const rights = useDockCapabilities(path)
-  const rootRights = useDockCapabilities(editing ? root : '')
   const labels = projectActionLabels(zh)
   const unavailable = rights.loading ? (zh ? '正在检查权限' : 'Checking access')
     : zh ? '当前连接没有终端权限' : 'Terminal access unavailable on this connection'
-  const settings = zh ? '项目开发设置' : 'Project development'
   return <>
     <div className="@container flex shrink-0 flex-wrap items-center gap-1 border-b border-[var(--border)] px-2 py-1">
       {repositories && repositories.repositories.length > 1 && <div className="min-w-0 flex-1"><Select
@@ -47,13 +60,11 @@ export function ProjectToolbar({ projectId, files, root, repositories, prefs, on
         </Button>
       })}
       <div className="ml-auto">
-        <IconButton size="sm" variant="ghost" label={settings} onClick={() => setEditing(true)}><Settings2 size={14} /></IconButton>
+        <ProjectDevelopmentButton projectId={projectId} root={root} zh={zh} />
       </div>
       {files && root !== path && <span className="w-full px-1 text-[11px] text-[var(--text-muted)]">
         {zh ? '文件树显示整个项目，开发操作使用所选仓库。' : 'Files cover the entire project. Actions use the selected repository.'}
       </span>}
     </div>
-    {editing && <ProjectDevelopmentDialog projectId={projectId} workdir={root}
-      canWorktree={rootRights.gitWrite && state?.status === 'ready'} onClose={() => setEditing(false)} />}
   </>
 }
