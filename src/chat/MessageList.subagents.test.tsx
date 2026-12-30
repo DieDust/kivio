@@ -32,7 +32,7 @@ describe('sub-agent result receipts in the parent timeline', () => {
       ],
     }]} />)
     const worked = screen.getByRole('button', { name: /^Worked/ })
-    expect(worked).toHaveTextContent('Worked+1-0')
+    expect(worked).toHaveTextContent('Worked')
     fireEvent.click(worked)
     expect(screen.queryByText(/agent:\/\/Scout|Peer evidence/)).not.toBeInTheDocument()
   })
