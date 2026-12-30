@@ -1116,8 +1116,7 @@ fn remove_profile_node_modules(profile_dir: &Path) -> Result<bool, String> {
 
 async fn install_packages(bin: &Path, core_version: &str, home: &Path) -> Result<(), String> {
     let config = crate::overrides::agent_config("dsh").unwrap_or_default();
-    let mut attempt =
-        run_install_packages_once(bin, core_version, home, &config.providers).await?;
+    let mut attempt = run_install_packages_once(bin, core_version, home, &config.providers).await?;
 
     // Upgrading DSH across pnpm major versions (e.g. v10 -> v11 in 0.4.0) leaves
     // profile/node_modules linked to the old store; clear it and retry once.
@@ -1983,7 +1982,11 @@ mod tests {
             .await
             .expect("should recover from ERR_PNPM_UNEXPECTED_STORE by clearing node_modules");
         let calls = std::fs::read_to_string(&calls_log).unwrap();
-        assert_eq!(calls.lines().count(), 2, "expected exactly one retry:\n{calls}");
+        assert_eq!(
+            calls.lines().count(),
+            2,
+            "expected exactly one retry:\n{calls}"
+        );
         assert!(node_modules.is_dir(), "retry should recreate node_modules");
     }
 }
