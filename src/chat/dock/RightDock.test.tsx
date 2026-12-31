@@ -636,6 +636,32 @@ describe('RightDock external requests', () => {
     expect(screen.queryByRole('region', { name: '旁路提问' })).toBeNull()
   })
 
+  it('renders all five Bot tabs inside the full-width dock even when toolbarInTitlebar is true', () => {
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    try {
+      const view = render(
+        <RightDock
+          {...dockProps({
+            botId: 'bot-1',
+            activeTab: 'bot_items',
+            toolbarInTitlebar: true,
+            toolbarHost: host,
+          })}
+        />,
+      )
+      // Bot tabs stay inside the full-width dock instead of getting clipped inside the narrow Windows titlebar slot
+      expect(host.querySelector('[data-bot-dock-tabs]')).toBeNull()
+      const tabStrip = view.container.querySelector('[data-bot-dock-tabs]') as HTMLElement
+      expect(tabStrip).not.toBeNull()
+      for (const label of ['主页', '看板', '记忆', '聊天', '文件']) {
+        expect(within(tabStrip).getByRole('button', { name: label })).toBeVisible()
+      }
+    } finally {
+      host.remove()
+    }
+  })
+
   it('does not resurrect a cleared Side Ask quote after switching away and remounting SideAskPanel', async () => {
     render(<DockHarness />)
     await act(async () => {})

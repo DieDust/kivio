@@ -445,52 +445,55 @@ function WorkspaceDock({
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [open, showLauncher, chooseEntry, dockEntries])
-  const toolbar = botId ? (
-      <div
-        className={`flex shrink-0 items-center justify-between gap-1 border-b border-[color-mix(in_srgb,var(--text)_8%,transparent)] ${
-          toolbarInTitlebar ? 'min-h-10 px-2 py-1' : 'h-[52px] pl-2.5 pr-3'
-        }`}
-        data-tauri-drag-region
-      >
-        <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden">
-          {BOT_PILL_TABS.map(({ tab, icon: Icon, zh: labelZh, en: labelEn }) => {
-            const isTabActive =
-              shown === tab || (tab === 'bot_items' && shown === 'bot_settings')
-            return (
-              <button
-                key={tab}
-                type="button"
-                aria-pressed={isTabActive}
-                onClick={() => chooseEntry(tab)}
-                className={`kv-bot-ghost-hover inline-flex shrink-0 items-center gap-1.5 rounded-[9px] px-2.5 py-1.5 text-[12.5px] ${
-                  isTabActive
-                    ? 'is-selected font-medium text-[var(--text)]'
-                    : 'text-[var(--text-muted)] hover:text-[var(--text)]'
-                }`}
-              >
-                <Icon size={14} strokeWidth={1.8} />
-                <span>{lang === 'zh' ? labelZh : labelEn}</span>
-                {tab === 'bot_items' && <BotNeedsYouBadge botId={botId} />}
-              </button>
-            )
-          })}
-        </div>
-        {!toolbarInTitlebar && (
-          <div className="shrink-0">
-            <IconButton
-              label={t.dockClose}
-              size="sm"
-              variant="ghost"
-              panelToggle
-              aria-expanded={open}
-              onClick={onClose}
+  const botTabStrip = botId ? (
+    <div
+      data-bot-dock-tabs
+      className={`flex shrink-0 items-center justify-between gap-1 border-b border-[color-mix(in_srgb,var(--text)_8%,transparent)] ${
+        toolbarInTitlebar ? 'px-2 pb-2 pt-1' : 'h-[52px] pl-2 pr-2.5'
+      }`}
+      data-tauri-drag-region={!toolbarInTitlebar ? '' : undefined}
+    >
+      <div className="custom-scrollbar flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
+        {BOT_PILL_TABS.map(({ tab, icon: Icon, zh: labelZh, en: labelEn }) => {
+          const isTabActive =
+            shown === tab || (tab === 'bot_items' && shown === 'bot_settings')
+          return (
+            <button
+              key={tab}
+              type="button"
+              aria-pressed={isTabActive}
+              onClick={() => chooseEntry(tab)}
+              className={`kv-bot-ghost-hover inline-flex min-w-fit shrink-0 flex-1 items-center justify-center gap-1 rounded-[8px] px-1.5 py-1.5 text-[12px] whitespace-nowrap ${
+                isTabActive
+                  ? 'is-selected font-medium text-[var(--text)]'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+              }`}
             >
-              <SidebarToggleIcon side="right" open={open} />
-            </IconButton>
-          </div>
-        )}
+              <Icon size={13} strokeWidth={1.8} className="shrink-0" />
+              <span>{lang === 'zh' ? labelZh : labelEn}</span>
+              {tab === 'bot_items' && <BotNeedsYouBadge botId={botId} />}
+            </button>
+          )
+        })}
       </div>
-  ) : (
+      {!toolbarInTitlebar && (
+        <div className="shrink-0">
+          <IconButton
+            label={t.dockClose}
+            size="sm"
+            variant="ghost"
+            panelToggle
+            aria-expanded={open}
+            onClick={onClose}
+          >
+            <SidebarToggleIcon side="right" open={open} />
+          </IconButton>
+        </div>
+      )}
+    </div>
+  ) : null
+
+  const toolbar = !botId ? (
       /* 原生标题栏（macOS）下工具栏留在 Dock 内，与主区 52px 顶栏同高、同右缩进，
          开合按钮从主区顶栏移到这里时位置不变。并入标题栏带时沿用带的高度。 */
       <div
@@ -537,7 +540,7 @@ function WorkspaceDock({
           <SidebarToggleIcon side="right" open={open} />
         </IconButton>}
       </div>
-  )
+  ) : null
   return (
     <aside
       ref={shellRef}
@@ -551,7 +554,9 @@ function WorkspaceDock({
         onPointerDown={handleResizeStart}
       />
 
-      {toolbarInTitlebar ? (open && toolbarHost && createPortal(toolbar, toolbarHost)) : toolbar}
+      {botId
+        ? botTabStrip
+        : (toolbarInTitlebar ? (open && toolbarHost && createPortal(toolbar, toolbarHost)) : toolbar)}
 
       {showLauncher && (
         <div className="chat-dock-launcher custom-scrollbar">

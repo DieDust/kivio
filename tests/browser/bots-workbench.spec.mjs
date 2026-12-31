@@ -609,7 +609,8 @@ test('full Bot lifecycle in real browser: create from template, kickoff folding,
   await botsSection.getByRole('button', { name: '展开 Bots 列表' }).click()
   await expect(titlebarItemsBtn).toContainText('首席日常助理')
 
-  await expect(page.getByText('确认周报分发范围与图表形式')).toBeVisible()
+  // 点击紧凑待拍板事项行 -> 钻入整栏拍板详情视图
+  await page.getByText('确认周报分发范围与图表形式').click()
   const fullSyncOption = page.getByRole('button', { name: /全员同步（含亮色 HTML 看板）/ })
   await fullSyncOption.click()
   await expect(fullSyncOption).toHaveClass(/border-warning/)
@@ -624,12 +625,14 @@ test('full Bot lifecycle in real browser: create from template, kickoff folding,
   await page.screenshot({ path: testInfo.outputPath('04-bot-items-needs-you.png') })
 
   await page.getByRole('button', { name: '提交拍板并唤醒' }).click()
-  // 拍板后状态流转为「进行中」，待拍板徽标清零；展开事项查看串联动态时间线
-  await expect(page.getByText('进行中')).toBeVisible()
-  await expect(botsSection.getByTitle('有事项等待你拍板')).toHaveCount(0)
-  await page.getByText('确认周报分发范围与图表形式').click()
+  // 拍板后停留在详情视图并切换为「进行中」状态与串联动态时间线，待拍板徽标清零
   await expect(page.getByText('动态记录')).toBeVisible()
+  await expect(botsSection.getByTitle('有事项等待你拍板')).toHaveCount(0)
   await page.screenshot({ path: testInfo.outputPath('04b-bot-item-timeline.png') })
+
+  // 返回主页验证事项已归入「进行中」分组
+  await page.locator('.chat-dock-shell [data-bot-item-detail]').getByRole('button', { name: '主页', exact: true }).click()
+  await expect(page.locator('[data-bot-item-group="working"]')).toContainText('确认周报分发范围与图表形式')
 
   // 5. 切到「记忆」标签 -> CAS 保存 SOUL.md -> 预览 MEMORY 容量条与单行快速追加 -> 查看变更历史并执行「一键撤销」
   const dock = page.locator('.chat-dock-shell')
@@ -700,4 +703,430 @@ test('full Bot lifecycle in real browser: create from template, kickoff folding,
     note: '顺便附上上周对比曲线',
   })
   expect(answerCall.args.requestId).toMatch(/^ny_item_uid_101_v1_/)
+})
+
+test('Bot sidebar Home layout never clips tabs or crushes item cards in dense Windows view', async ({
+  page,
+}, testInfo) => {
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' })
+  await page.setViewportSize({ width: 1200, height: 740 })
+
+  await page.addInitScript(() => {
+    localStorage.clear()
+    localStorage.setItem('kivio-theme-mode', 'light')
+    const callbacks = new Map()
+    const eventListeners = new Map()
+
+    const bot = {
+      id: 'bot_dense_1',
+      slug: 'secretary',
+      name: '小萌秘书',
+      avatar: { kind: 'mascot', id: 'momo' },
+      color: '#2563eb',
+      homeConversationId: 'conv_dense_home',
+      runtime: { followDefault: true, agentRuntime: { kind: 'builtin' } },
+      inheritGlobalL1: true,
+      paused: false,
+      firstRun: false,
+      templateId: null,
+      tidyUp: { enabled: true, every: 'night', consecutiveFailures: 0 },
+      itemsStaleDays: 7,
+      itemsSeenEventId: 0,
+      sortOrder: 0,
+      createdAt: 1700000000,
+      updatedAt: 1700000100,
+      homePath: 'C:\\Work\\EastWork\\bot',
+      soulSummary: '综合部总秘书与日常事项跟进',
+      needsYouCount: 1,
+      workingCount: 0,
+      waitingCount: 3,
+      unseenItemActivity: false,
+      itemsLastEventId: 16,
+    }
+
+    const homeConv = {
+      id: 'conv_dense_home',
+      title: '小萌秘书',
+      preview: '已梳理待办',
+      created_at: 1700000000,
+      updated_at: 1700000100,
+      revision: 1,
+      bot_id: bot.id,
+      messages: [
+        { id: 'm1', role: 'assistant', content: '已整理完今日事项。', timestamp: 1700000050 },
+      ],
+    }
+
+    const items = [
+      {
+        uid: 'uid_2',
+        number: 2,
+        ownerBotId: bot.id,
+        conversationId: homeConv.id,
+        title: '处置 inbox 两份 12-25 文件 (社保对账单 & 箱包13店代运营结算单)',
+        description:
+          'C:\\Work\\EastWork\\inbox\\ 中有两份 2026-12-25 放入的文件，财务目录下尚无处理记录：\\n- 2026-12-25_2026年12月厦门职工社保对账单明细.png\\n- 2026-12-25_箱包13店代运营结算单_DS-OPS-20261216-001.pdf\\n- 附注：确认归档路径后自动同步给财务同事',
+        doneMeans: '确认归档与分发对象',
+        status: 'needs_you',
+        question: {
+          asks: [
+            {
+              id: 'inbox_action',
+              question: 'inbox 中两份 12-25 文件如何处理？',
+              options: ['派 @02-财务人事 复核登记', '暂留 inbox，稍后处理', '已人工处理，直接结项'],
+              recommended: '派 @02-财务人事 复核登记',
+            },
+          ],
+        },
+        version: 1,
+        lastEventId: 2,
+        lastActivityAt: 1700000500,
+        createdAt: 1700000400,
+        updatedAt: 1700000500,
+        links: [
+          { kind: 'file', ref: 'inbox/12月厦门职工社保对账单明细.png', label: '12月厦门职工社保对账单明细.png', addedEventId: 2 },
+          { kind: 'file', ref: 'inbox/箱包13店代运营结算单.pdf', label: '箱包13店代运营结算单.pdf', addedEventId: 2 },
+        ],
+      },
+      {
+        uid: 'uid_12',
+        number: 12,
+        ownerBotId: bot.id,
+        conversationId: homeConv.id,
+        title: '20% 激励池与 2027 店铺提成核算方案终稿',
+        description: '整理激励池分配系数与 2027 年各店铺阶梯提成规则。',
+        doneMeans: '主人与老板拍板定稿，即可归档结项',
+        status: 'waiting',
+        waitSummary: '等待主人给出具体微调意见',
+        version: 1,
+        lastEventId: 12,
+        lastActivityAt: 1700000480,
+        createdAt: 1700000300,
+        updatedAt: 1700000480,
+        links: [],
+      },
+      {
+        uid: 'uid_9',
+        number: 9,
+        ownerBotId: bot.id,
+        conversationId: homeConv.id,
+        title: '2027 年 1 月财务与算薪月度节点巡检',
+        description: '跟进 1 月代账材料、核账脚本与算薪发薪四个节点。',
+        doneMeans: '1 月全部 4 个固定节点按期闭环',
+        status: 'waiting',
+        waitSummary: '等待 2027-01-01 09:00 月度节点提醒触发',
+        version: 1,
+        lastEventId: 9,
+        lastActivityAt: 1700000470,
+        createdAt: 1700000290,
+        updatedAt: 1700000470,
+        links: [],
+      },
+      {
+        uid: 'uid_11',
+        number: 11,
+        ownerBotId: bot.id,
+        conversationId: homeConv.id,
+        title: '2027 预算展望 PPT 与综合部年度复盘',
+        description: '输出 Q1-Q4 费用拆解与关键增长目标。',
+        doneMeans: '提交老板审阅并通过终版',
+        status: 'planned',
+        version: 1,
+        lastEventId: 11,
+        lastActivityAt: 1700000460,
+        createdAt: 1700000280,
+        updatedAt: 1700000460,
+        links: [],
+      },
+      {
+        uid: 'uid_14',
+        number: 14,
+        ownerBotId: bot.id,
+        conversationId: homeConv.id,
+        title: '整理 2026 Q4 供应商年度对账清单',
+        description: '',
+        doneMeans: '导出 Excel 并与财务核对一致',
+        status: 'working',
+        version: 1,
+        lastEventId: 14,
+        lastActivityAt: 1700000450,
+        createdAt: 1700000270,
+        updatedAt: 1700000450,
+        links: [],
+      },
+      {
+        uid: 'uid_16',
+        number: 16,
+        ownerBotId: bot.id,
+        conversationId: homeConv.id,
+        title: '归档年度合同扫描件与续签日历',
+        description: '',
+        doneMeans: '全部合同建档并设置到期前 30 天提醒',
+        status: 'planned',
+        version: 1,
+        lastEventId: 16,
+        lastActivityAt: 1700000440,
+        createdAt: 1700000260,
+        updatedAt: 1700000440,
+        links: [],
+      },
+    ]
+
+    const schedules = [1, 2, 3, 4].map((n) => ({
+      id: `sched_${n}`,
+      name: `月度节点巡检 #${n}`,
+      conversationId: homeConv.id,
+      enabled: true,
+      schedule: { kind: 'daily', hour: 9, minute: 0 },
+      prompt: '检查进度',
+    }))
+
+    window.__TAURI_INTERNALS__ = {
+      metadata: {
+        currentWindow: { label: 'chat' },
+        currentWebview: { label: 'chat', windowLabel: 'chat' },
+      },
+      transformCallback(callback) {
+        const id = callbacks.size + 1
+        callbacks.set(id, callback)
+        return id
+      },
+      async invoke(command, args = {}) {
+        if (command === 'plugin:event|listen') {
+          const list = eventListeners.get(args.event) || []
+          list.push(args.handler)
+          eventListeners.set(args.event, list)
+          return args.handler
+        }
+        if (command === 'plugin:event|unlisten') return null
+        switch (command) {
+          case 'get_settings':
+            return {
+              settings: {
+                settingsLanguage: 'zh',
+                onboardingStatus: 'completed',
+                autoCheckUpdate: false,
+                theme: { mode: 'light' },
+                chat: { userDisplayName: '枳萌', userAvatar: '' },
+                providers: [
+                  {
+                    id: 'openai',
+                    name: 'OpenAI',
+                    enabled: true,
+                    apiFormat: 'openai_chat',
+                    apiKeys: [],
+                    baseUrl: 'https://api.openai.com/v1',
+                    availableModels: ['gpt-5.4'],
+                    enabledModels: ['gpt-5.4'],
+                  },
+                ],
+                defaultModels: { chat: { providerId: 'openai', model: 'gpt-5.4' } },
+                chatTools: {
+                  onDemand: true,
+                  approvalPolicy: 'on-request',
+                  nativeTools: { webSearch: true, workingDirectory: 'C:\\Work\\EastWork' },
+                  mcpServers: [],
+                  disabledSkills: [],
+                },
+              },
+              version: { epoch: 'dense-test', revision: 1 },
+            }
+          case 'chat_get_conversations':
+            return {
+              success: true,
+              conversations: [{
+                id: homeConv.id,
+                title: homeConv.title,
+                preview: homeConv.preview,
+                created_at: homeConv.created_at,
+                updated_at: homeConv.updated_at,
+                message_count: 1,
+                bot_id: bot.id,
+              }],
+              delegatedParents: {},
+            }
+          case 'chat_get_conversation_window':
+            return {
+              success: true,
+              conversation: homeConv,
+              history_start: 0,
+              history_source: 'memory',
+              history_total: 1,
+              history_turn_count: 1,
+              history_directory: { turns: [], totalTurns: 1 },
+              read_ms: 0.1,
+              prepare_ms: 0.1,
+            }
+          case 'chat_get_conversation':
+            return { success: true, conversation: homeConv }
+          case 'chat_get_projects':
+            return { success: true, projects: [] }
+          case 'chat_get_sets':
+            return { success: true, sets: [] }
+          case 'chat_get_assistants':
+            return { success: true, assistants: [] }
+          case 'chat_get_conversation_pins':
+            return { success: true, pins: {} }
+          case 'chat_take_external_sends':
+            return { success: true, requests: [], pendingLeased: false }
+          case 'chat_list_popouts':
+          case 'chat_list_background_tasks':
+          case 'chat_pending_delegation_parents':
+          case 'bots_vault_list':
+          case 'automation_list':
+            return []
+          case 'scheduled_tasks_snapshot':
+            return { tasks: schedules, liveRuns: [] }
+          case 'chat_detect_external_agents':
+            return { success: true, agents: [] }
+          case 'chat_dsh_custom_presets':
+            return []
+          case 'chat_tool_indicator_snapshot':
+          case 'chat_get_tool_indicator':
+            return {
+              enabledTools: ['read', 'write'],
+              mcpServers: [],
+              webSearchEnabled: true,
+              providerApiFormats: { openai: 'openai' },
+              providerOAuthTypes: {},
+              providerBaseUrls: {},
+              enabledToolCount: 2,
+              toolDiscoveryPending: false,
+              toolsDisabledReason: '',
+              toolsRequested: true,
+              approvalPolicy: 'on-request',
+              disabledSkillIds: [],
+            }
+          case 'chat_skills_list':
+          case 'chat_session_skills':
+            return { success: true, skills: [] }
+          case 'chat_get_context_stats':
+            return { success: true, contextState: { usedTokens: 100, maxTokens: 128000 } }
+          case 'chat_sync_protocol':
+          case 'chat_sync_conversation':
+            return { protocolVersion: 1, conversationRevision: 1, missingRunIds: [], runs: [] }
+          case 'chat_subscribe_protocol':
+          case 'remember_chat_last_route':
+            return null
+          case 'chat_imported_history_stale':
+            return false
+          case 'chat_measure_conversation_context':
+            return { usedTokens: 100, maxTokens: 128000 }
+          case 'dock_resolve_cwd':
+            return bot.homePath
+          case 'dock_fs_list':
+            return { entries: [], hasMore: false }
+          case 'bots_get_snapshot':
+            return { bots: [bot] }
+          case 'bots_list_items':
+            return structuredClone(items)
+          case 'bots_get_item_detail': {
+            const found = items.find((i) => i.number === args.number) || items[0]
+            return { item: structuredClone(found), events: [] }
+          }
+          case 'bots_mark_items_seen':
+            return { success: true }
+          default:
+            return null
+        }
+      },
+    }
+    window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} }
+  })
+
+  await page.goto('/scripts/fixtures/chat-bots.html#chat')
+  await page.getByRole('region', { name: 'Bots' }).getByText('小萌秘书').first().click()
+  const titlebarPill = page.locator('[data-bot-titlebar-pill]')
+  await expect(titlebarPill).toBeVisible()
+  await titlebarPill.click()
+
+  const dock = page.locator('.chat-dock-shell')
+  await expect(dock.getByText('处置 inbox 两份 12-25 文件')).toBeVisible()
+  await expect(dock.getByText('归档年度合同扫描件与续签日历')).toBeAttached()
+
+  // 1. All 5 Bot tabs must be completely visible inside the dock (zero clipping)
+  const tabMetrics = await dock.evaluate((dockEl) => {
+    const dockRect = dockEl.getBoundingClientRect()
+    const strip = dockEl.querySelector('[data-bot-dock-tabs]')
+    const buttons = Array.from(strip?.querySelectorAll('button') ?? [])
+    return {
+      dockWidth: dockRect.width,
+      count: buttons.length,
+      tabs: buttons.map((btn) => {
+        const r = btn.getBoundingClientRect()
+        return {
+          text: btn.textContent?.trim(),
+          width: r.width,
+          insideDock: r.left >= dockRect.left - 1 && r.right <= dockRect.right + 1,
+        }
+      }),
+    }
+  })
+  expect(tabMetrics.count).toBe(5)
+  for (const tab of tabMetrics.tabs) {
+    expect(tab.width).toBeGreaterThan(36)
+    expect(tab.insideDock).toBe(true)
+  }
+
+  await page.mouse.move(12, 12)
+  await page.screenshot({ path: testInfo.outputPath('07-bot-home-dense-top.png') })
+
+  // 2. All status groups and all 6 items are visible simultaneously in the flat grouped Home view without clipping!
+  const layoutMetrics = await dock.evaluate((dockEl) => {
+    const scroller = dockEl.querySelector('[data-bot-items-scroller]')
+    const rows = Array.from(dockEl.querySelectorAll('.kv-bot-item-row'))
+    const nums = Array.from(dockEl.querySelectorAll('.kv-bot-item-num'))
+    const firstTitleLefts = rows.map((row) => {
+      const num = row.querySelector('.kv-bot-item-num')
+      return num ? Math.round(num.getBoundingClientRect().right) : 0
+    })
+    return {
+      rowCount: rows.length,
+      alignedNumRightEdges: new Set(firstTitleLefts).size,
+      scrollerScrollWidth: scroller?.scrollWidth ?? 0,
+      scrollerClientWidth: scroller?.clientWidth ?? 0,
+      allRowsPositiveHeight: rows.every((r) => r.getBoundingClientRect().height >= 26),
+      numCount: nums.length,
+    }
+  })
+  expect(layoutMetrics.rowCount).toBe(6)
+  expect(layoutMetrics.alignedNumRightEdges).toBe(1)
+  expect(layoutMetrics.allRowsPositiveHeight).toBe(true)
+  expect(layoutMetrics.scrollerScrollWidth).toBeLessThanOrEqual(layoutMetrics.scrollerClientWidth + 1)
+
+  // 3. Last item #16 and 定时与自动化 4 are immediately reachable with zero clipping
+  const lastItem = dock.getByText('归档年度合同扫描件与续签日历')
+  await lastItem.scrollIntoViewIfNeeded()
+  await expect(lastItem).toBeVisible()
+  const schedulesBtn = dock.getByRole('button', { name: /定时与自动化/ })
+  await schedulesBtn.scrollIntoViewIfNeeded()
+  await expect(schedulesBtn).toContainText('4')
+
+  // 4. Hover on an item row cleanly hides trailing timestamp so action icons never overlap text
+  const item12Row = dock.locator('.kv-bot-item-row', { hasText: '20% 激励池与 2027 店铺提成核算方案终稿' })
+  await item12Row.scrollIntoViewIfNeeded()
+  await item12Row.hover()
+  const hoverOpacity = await item12Row.evaluate((row) => ({
+    meta: getComputedStyle(row.querySelector('.kv-bot-item-meta')).opacity,
+    actions: getComputedStyle(row.querySelector('.kv-bot-item-actions')).opacity,
+  }))
+  expect(hoverOpacity.meta).toBe('0')
+  expect(hoverOpacity.actions).toBe('1')
+
+  // 5. Click NeedsYou item #2 -> drills into spacious full-height Decision Detail View with zero horizontal overflow
+  await dock.getByText('处置 inbox 两份 12-25 文件').click()
+  await expect(dock.locator('[data-bot-item-detail]')).toBeVisible()
+  await expect(dock.getByText('等待你拍板')).toBeVisible()
+  await expect(dock.getByRole('button', { name: '提交拍板并唤醒' })).toBeVisible()
+  const detailMetrics = await dock.evaluate((dockEl) => {
+    const detailScroller = dockEl.querySelector('[data-bot-item-detail] .overflow-y-auto')
+    return {
+      scrollWidth: detailScroller?.scrollWidth ?? 0,
+      clientWidth: detailScroller?.clientWidth ?? 0,
+    }
+  })
+  expect(detailMetrics.scrollWidth).toBeLessThanOrEqual(detailMetrics.clientWidth + 1)
+
+  await page.mouse.move(12, 12)
+  await page.screenshot({ path: testInfo.outputPath('08-bot-home-dense-detail.png') })
 })

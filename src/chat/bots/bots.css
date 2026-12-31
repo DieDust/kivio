@@ -909,6 +909,7 @@ button:hover > .kv-bot-avatar-momo .kv-bot-momo-eyes {
 /* ---------- 7. Bot Right-Dock Inspector Cards & Rows ---------- */
 
 .kv-bot-panel-card {
+  flex-shrink: 0;
   border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
   border-radius: 12px;
   background: var(--theme-surface);
@@ -924,8 +925,9 @@ button:hover > .kv-bot-avatar-momo .kv-bot-momo-eyes {
 
 .kv-bot-profile-card {
   position: relative;
+  flex-shrink: 0;
   border: 1px solid color-mix(in srgb, var(--bot-accent, var(--accent)) 14%, color-mix(in srgb, var(--text) 8%, transparent));
-  border-radius: 14px;
+  border-radius: 13px;
   background: linear-gradient(
     180deg,
     color-mix(in srgb, var(--bot-accent, var(--accent)) 7%, var(--theme-surface)) 0%,
@@ -1037,6 +1039,138 @@ button:hover > .kv-bot-avatar-momo .kv-bot-momo-eyes {
   background: color-mix(in srgb, var(--text) 5.5%, transparent);
 }
 
+/* Home item row right-side status/action swap: keeps full title width at rest */
+.kv-bot-home-scroll {
+  container-type: inline-size;
+  container-name: bot-home;
+}
+
+.kv-bot-item-row {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 8px;
+  border-radius: 7px;
+  padding: 5px 8px;
+  transition: background-color var(--kv-dur-fast) var(--kv-ease-out);
+}
+
+.kv-bot-item-row:hover,
+.kv-bot-item-row:focus-within {
+  background: color-mix(in srgb, var(--text) 4.5%, transparent);
+}
+
+.kv-bot-item-row--needs {
+  background: color-mix(in srgb, var(--warning) 7%, transparent);
+}
+
+.kv-bot-item-row--needs:hover,
+.kv-bot-item-row--needs:focus-within {
+  background: color-mix(in srgb, var(--warning) 12%, transparent);
+}
+
+.kv-bot-item-num {
+  min-width: var(--bot-item-num-ch, 3ch);
+  flex-shrink: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.kv-bot-item-trailing {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  min-height: 20px;
+}
+
+.kv-bot-item-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: opacity var(--kv-dur-fast) var(--kv-ease-out);
+}
+
+.kv-bot-item-actions {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--kv-dur-fast) var(--kv-ease-out);
+}
+
+.kv-bot-item-row:hover .kv-bot-item-actions,
+.kv-bot-item-row:focus-within .kv-bot-item-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.kv-bot-item-row:hover .kv-bot-item-trailing.has-actions .kv-bot-item-meta,
+.kv-bot-item-row:focus-within .kv-bot-item-trailing.has-actions .kv-bot-item-meta {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.kv-bot-item-time {
+  font-size: 11px;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+@container bot-home (max-width: 284px) {
+  .kv-bot-item-time {
+    display: none;
+  }
+}
+
+.kv-bot-flat-row {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-radius: 7px;
+  padding: 5px 8px;
+  text-align: left;
+  transition: background-color var(--kv-dur-fast) var(--kv-ease-out);
+}
+
+.kv-bot-flat-row:hover {
+  background: color-mix(in srgb, var(--text) 4.5%, transparent);
+}
+
+.kv-bot-group-toggle {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 5px;
+  border-radius: 6px;
+  padding: 3px 6px;
+  font-size: 11.5px;
+  font-weight: 550;
+  color: var(--text-muted);
+  transition:
+    background-color var(--kv-dur-fast) var(--kv-ease-out),
+    color var(--kv-dur-fast) var(--kv-ease-out);
+}
+
+.kv-bot-group-toggle:hover {
+  background: color-mix(in srgb, var(--text) 4.5%, transparent);
+  color: var(--text);
+}
+
 .kv-bot-panel-divide > * + * {
   border-top: 1px solid color-mix(in srgb, var(--text) 6%, transparent);
 }
@@ -1098,6 +1232,11 @@ button:hover > .kv-bot-avatar-momo .kv-bot-momo-eyes {
   .kv-bot-momo-eyes,
   .kv-bot-panel-row,
   .kv-bot-panel-row--interactive,
+  .kv-bot-item-row,
+  .kv-bot-flat-row,
+  .kv-bot-group-toggle,
+  .kv-bot-item-meta,
+  .kv-bot-item-actions,
   .kv-bot-runtime__default-row,
   .kv-bot-runtime__rail-btn,
   .kv-bot-runtime__effort-pill,

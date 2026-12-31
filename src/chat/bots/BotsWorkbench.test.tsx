@@ -784,7 +784,8 @@ describe('BotsWorkbench', () => {
 
     render(<BotItemsPanel botId="bot_1" active lang="zh" />)
 
-    expect(await screen.findByText('确认周报分发范围')).toBeInTheDocument()
+    // 在扁平分组列表中点击待拍板事项，钻入整栏拍板详情视图
+    fireEvent.click(await screen.findByText('确认周报分发范围'))
     // 点击推荐项必须选中该项（不会因默认预选而被反选成空对象）
     fireEvent.click(screen.getByRole('button', { name: /仅核心组/ }))
     fireEvent.change(screen.getByPlaceholderText(/补充说明/), {
@@ -1572,5 +1573,90 @@ describe('BotsWorkbench', () => {
     } finally {
       getBotConvsSpy.mockRestore()
     }
+  })
+
+  it('groups items by status with per-group 5-item cap, drills into detail with normalized newlines, and supports toggleable search', async () => {
+    const longDesc =
+      'C:\\\\Work\\\\EastWork\\\\inbox\\\\ 中有两份 2026-12-25 放入的文件，财务目录下尚无处理记录：\\n- 2026-12-25_2026年12月厦门职工社保对账单明细.png\\n- 2026-12-25_箱包13店代运营结算单_DS-OPS-20261216-001.pdf\\n- 附注：请财务同事复核归档'
+    const items: BotItem[] = [
+      {
+        uid: 'uid_ny_long',
+        number: 2,
+        ownerBotId: 'bot_1',
+        conversationId: 'conv_home_1',
+        title: '处置 inbox 两份 12-25 文件 (社保对账单 & 箱包结算单)',
+        description: longDesc,
+        doneMeans: '',
+        status: 'needs_you',
+        question: {
+          asks: [
+            {
+              id: 'action',
+              question: 'inbox 中两份文件如何处理？',
+              options: ['派 @02-财务人事 复核登记', '暂留 inbox'],
+              recommended: '派 @02-财务人事 复核登记',
+            },
+          ],
+        },
+        version: 1,
+        lastEventId: 2,
+        lastActivityAt: 1700000100,
+        createdAt: 1700000000,
+        updatedAt: 1700000100,
+        links: [],
+      },
+      ...Array.from({ length: 6 }, (_, idx) => ({
+        uid: `uid_item_${idx + 3}`,
+        number: idx + 3,
+        ownerBotId: 'bot_1',
+        conversationId: 'conv_home_1',
+        title: `跟进事项 ${idx + 3}`,
+        description: '',
+        doneMeans: `验收标准 ${idx + 3}`,
+        status: 'waiting' as const,
+        waitSummary: `等待节点 ${idx + 3}`,
+        version: 1,
+        lastEventId: idx + 3,
+        lastActivityAt: 1700000100 + idx,
+        createdAt: 1700000000,
+        updatedAt: 1700000100 + idx,
+        links: [],
+      })),
+    ]
+    vi.mocked(api.botsListItems).mockResolvedValue(items)
+    vi.mocked(api.botsGetItemDetail).mockResolvedValue({ item: items[0], events: [] })
+    vi.spyOn(chatApi, 'getBotConversations').mockResolvedValue([])
+
+    render(<BotItemsPanel botId="bot_1" active lang="zh" />)
+
+    // Home list shows compact NeedsYou row + first 5 items of Waiting group with "展开其余 1 项"
+    expect(await screen.findByText('处置 inbox 两份 12-25 文件 (社保对账单 & 箱包结算单)')).toBeInTheDocument()
+    expect(screen.getByText('跟进事项 3')).toBeInTheDocument()
+    expect(screen.queryByText('跟进事项 8')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '展开其余 1 项' }))
+    expect(screen.getByText('跟进事项 8')).toBeInTheDocument()
+
+    // Drill into NeedsYou item -> full description renders real newlines (no literal "\n")
+    fireEvent.click(screen.getByText('处置 inbox 两份 12-25 文件 (社保对账单 & 箱包结算单)'))
+    const descEl = await screen.findByText(/财务目录下尚无处理记录/)
+    expect(descEl.textContent).not.toContain('\\n')
+    expect(descEl.textContent).toContain('\n- 2026-12-25_2026年12月厦门职工社保对账单明细.png')
+
+    // Return to Home via back button
+    fireEvent.click(screen.getByRole('button', { name: '主页' }))
+    expect(screen.getByText('跟进事项 3')).toBeInTheDocument()
+
+    // Toggle search input on demand, verify empty search state & Clear button
+    expect(screen.queryByPlaceholderText('搜索事项标题、说明或 #编号…')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '搜索事项' }))
+    const searchInput = screen.getByPlaceholderText('搜索事项标题、说明或 #编号…')
+    fireEvent.change(searchInput, { target: { value: '不存在的关键词xyz' } })
+    expect(screen.getByText('未找到匹配的事项')).toBeInTheDocument()
+    fireEvent.click(screen.getByText('清空搜索'))
+    expect(screen.getByText('跟进事项 3')).toBeInTheDocument()
+
+    // Direct '+' button in flat header opens create item form
+    fireEvent.click(screen.getByRole('button', { name: '新建事项' }))
+    expect(screen.getByText('新建交付事项')).toBeInTheDocument()
   })
 })
