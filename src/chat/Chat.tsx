@@ -20,7 +20,7 @@ import { useSettingsExit } from './hooks/useSettingsExit'
 import { useSidebarLayout } from './hooks/useSidebarLayout'
 import { useMobileSidebarDrawer } from './hooks/useMobileSidebarDrawer'
 import { useConversationRunMarks } from './hooks/useConversationRunMarks'
-import { useAssistantActions } from './hooks/useAssistantActions'
+import { useAssistantActions, useCurrentAssistant } from './hooks/useAssistantActions'
 import { createChatNavigationController } from './chatNavigationController'
 import { createConversationWindowStore } from './conversationWarmCache'
 import { EMPTY_HISTORY_DIRECTORY, isPartialConversation, mergeConversationMetadata } from './conversationHistoryWindow'
@@ -1116,8 +1116,7 @@ const ChatEditor = memo(function ChatEditor({
     if (!id) return null
     return { id, name: currentConversation?.folder ?? '' }
   }, [currentConversation?.project_id, currentConversation?.projectId, currentConversation?.folder])
-  const currentAssistantSnapshot =
-    currentConversation?.assistant_snapshot ?? currentConversation?.assistantSnapshot ?? null
+  const currentAssistantSnapshot = useCurrentAssistant(currentConversation, selectedSet, chatApi.getAssistants)
   const availableSkills = useMemo(
     () => skills.filter((skill) => !disabledSkillIds.includes(skill.id)),
     [disabledSkillIds, skills],
@@ -1844,13 +1843,23 @@ const ChatEditor = memo(function ChatEditor({
     await navigation.clearCurrentChat()
   }, [navigation])
 
+  const selectedSetDefaultAssistantId =
+    selectedSet?.default_assistant_id ?? selectedSet?.defaultAssistantId ?? null
   const assistantIdentity = useMemo(() => ({
     activeProviderId,
     activeModel,
     projectId: selectedProject?.id ?? null,
     projectName: selectedProject?.name,
     setId: selectedSet?.id ?? null,
-  }), [activeModel, activeProviderId, selectedProject?.id, selectedProject?.name, selectedSet?.id])
+    setDefaultAssistantId: selectedSetDefaultAssistantId,
+  }), [
+    activeModel,
+    activeProviderId,
+    selectedProject?.id,
+    selectedProject?.name,
+    selectedSet?.id,
+    selectedSetDefaultAssistantId,
+  ])
 
   const {
     startAssistantChat: handleStartAssistantChat,

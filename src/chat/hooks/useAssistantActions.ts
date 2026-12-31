@@ -1,11 +1,12 @@
 import { environmentView } from '../../api/environmentView'
-import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
+import { api } from '../../api/tauri'
+import { useCallback, useEffect, useState, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import { notifyError } from '../../components/appNoticeStore'
 import { chatApi } from '../api'
 import type { createChatNavigationController } from '../chatNavigationController'
 import type { AssistantStreamStats } from '../MessageList'
 import { setCoarse as setStreamCoarse } from '../streamingStore'
-import type { ChatAssistant, Conversation } from '../types'
+import type { ChatAssistant, ChatAssistantSnapshot, ChatSet, Conversation } from '../types'
 
 type ChatNavigationController = ReturnType<typeof createChatNavigationController>
 
@@ -15,6 +16,7 @@ export interface AssistantActionIdentity {
   projectId: string | null | undefined
   projectName: string | undefined
   setId: string | null | undefined
+  setDefaultAssistantId?: string | null
 }
 
 export interface UseAssistantActionsOptions {
@@ -40,6 +42,52 @@ function setStreamError(error: string): void {
   setStreamCoarse({ streamError: error })
 }
 
+/** 首次发送前预览集默认助手。已有对话以自己的快照为准，包括明确不使用助手。 */
+export function useCurrentAssistant(
+  conversation: Conversation | null,
+  set: ChatSet | null,
+  loadAssistants: () => Promise<ChatAssistant[]>,
+): ChatAssistantSnapshot | null {
+  const defaultId = conversation ? null : set?.default_assistant_id ?? set?.defaultAssistantId
+  const [preview, setPreview] = useState<ChatAssistant | null>(null)
+  useEffect(() => {
+    if (!defaultId) {
+      setPreview(null)
+      return
+    }
+    let cancelled = false
+    let seq = 0
+    const refresh = () => {
+      const ticket = ++seq
+      void loadAssistants().then(
+        list => {
+          if (!cancelled && ticket === seq) {
+            setPreview(list.find(a => a.id === defaultId && !a.archived) ?? null)
+          }
+        },
+        () => {
+          if (!cancelled && ticket === seq) setPreview(null)
+        },
+      )
+    }
+    refresh()
+    let unlisten: (() => void) | undefined
+    if (typeof api.onChatAssistantsChanged === 'function') {
+      void api.onChatAssistantsChanged(() => refresh()).then((fn) => {
+        if (cancelled) fn()
+        else unlisten = fn
+      })
+    }
+    return () => {
+      cancelled = true
+      unlisten?.()
+    }
+  }, [defaultId, loadAssistants])
+
+  if (conversation) return conversation.assistant_snapshot ?? conversation.assistantSnapshot ?? null
+  return preview?.id === defaultId ? preview : null
+}
+
 /** 助手 / 搭建对话的创建与会话级助手切换。 */
 export function useAssistantActions({
   currentConversationRef,
@@ -51,20 +99,20 @@ export function useAssistantActions({
   applyConversationIfCurrent,
   setAssistantStreamStatsByMessageId,
 }: UseAssistantActionsOptions) {
-  const startAssistantChat = useCallback(async (assistant: ChatAssistant) => {
+  const startAssistantChat = useCallback(async (assistant: ChatAssistant | null) => {
     const target = environmentView()
     const creation = navigation.beginConversationCreation()
     setAssistantStreamStatsByMessageId({})
     try {
-      const assistantProviderId = assistant.provider_id ?? assistant.providerId ?? ''
-      const assistantModel = assistant.model ?? ''
+      const assistantProviderId = assistant?.provider_id ?? assistant?.providerId ?? ''
+      const assistantModel = assistant?.model ?? ''
       const draftIds = currentConversationRef.current ? [] : welcomeKnowledgeBaseIds ?? []
       let conv = await chatApi.createConversation(
         assistantProviderId || identity.activeProviderId || undefined,
         assistantModel || identity.activeModel || undefined,
         identity.projectName,
         identity.projectId ?? null,
-        assistant.id,
+        assistant?.id ?? '',
         identity.setId ?? null,
       )
       if (target !== environmentView()) return
@@ -127,13 +175,11 @@ export function useAssistantActions({
 
   // 底栏弹层选择专家：有会话则切换该会话专家，无会话则以该专家开新对话；null=清除。
   const selectAssistant = useCallback(async (assistant: ChatAssistant | null) => {
-    if (!assistant) {
-      await applyAssistant(null)
-      return
+    if (currentConversationRef.current) await applyAssistant(assistant?.id ?? null)
+    else if (assistant || (identity.setId && identity.setDefaultAssistantId)) {
+      await startAssistantChat(assistant)
     }
-    if (currentConversationRef.current) await applyAssistant(assistant.id)
-    else await startAssistantChat(assistant)
-  }, [applyAssistant, currentConversationRef, startAssistantChat])
+  }, [applyAssistant, currentConversationRef, identity.setDefaultAssistantId, identity.setId, startAssistantChat])
 
   return { startAssistantChat, startBuilderChat, applyAssistant, selectAssistant }
 }
