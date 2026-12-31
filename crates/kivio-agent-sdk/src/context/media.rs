@@ -6,8 +6,15 @@ const IMAGE_PART_PLACEHOLDER: &str = "[image attachment omitted]";
 
 const DUPLICATE_IMAGE_PLACEHOLDER: &str = "[同一张图片已在上下文中提供，此处不重复上传]";
 
-/// Request-copy media limit. Evict oldest unique images only when their total exceeds it.
+/// Request-copy media limit. When active unique images exceed it, evict the
+/// oldest batch down to 60% of the budget so the prompt prefix stays frozen
+/// across subsequent turns for provider Prompt Caches.
 pub const IMAGE_BYTES_BUDGET: usize = 16 * 1024 * 1024;
+
+/// Target active bytes after a batch eviction (60% of budget, leaving >= 40% headroom).
+fn batch_eviction_target(budget: usize) -> usize {
+    budget.saturating_mul(3) / 5
+}
 
 /// Bound media bytes and deduplicate against images retained in this request copy.
 pub fn prune_image_parts(messages: &mut [Value], budget: usize) -> usize {
@@ -57,13 +64,20 @@ pub fn prune_runtime_images(messages: &mut [RuntimeMessage], budget: usize) -> u
                     detail,
                     path,
                 } if !data.is_empty() || path.is_some() => (
-                    hasher.hash_one((mime_type, data, detail, path)),
+                    // Local attachment `path` is never sent on the wire; when base64
+                    // `data` is present, ignore `path` so pre-externalize and rehydrated
+                    // copies hash and measure identically across turns.
+                    hasher.hash_one((
+                        mime_type,
+                        data,
+                        detail,
+                        data.is_empty().then_some(path.as_deref()),
+                    )),
                     IMAGE_URL_ENVELOPE.len()
                         + "data:;base64,".len()
                         + mime_type.len()
                         + data.len()
-                        + optional_bytes("detail", detail)
-                        + optional_bytes("path", path),
+                        + optional_bytes("detail", detail),
                 ),
                 // Signed parts must remain byte-for-byte intact on same-provider replay.
                 MessagePart::GeminiNativePart {
@@ -100,40 +114,77 @@ pub fn prune_runtime_images(messages: &mut [RuntimeMessage], budget: usize) -> u
     })
 }
 
+#[derive(Clone, Copy)]
+enum ImageSlotDecision {
+    Keep,
+    Duplicate,
+    Evicted,
+}
+
+/// Forward-simulates chronological image arrivals with high/low-watermark batch
+/// eviction so every historical slot evolves monotonically:
+/// - Re-reading a still-active image marks the *new* slot duplicate without
+///   touching the cached earlier slot.
+/// - Re-reading an already-evicted image keeps the new slot while leaving the
+///   earlier evicted placeholder unchanged (never flipping between placeholders).
+/// - Exceeding `budget` evicts the oldest active batch down to 60% of `budget`,
+///   preserving headroom so subsequent turns keep the prompt prefix byte-identical.
 fn prune_images<P>(
-    mut images: Vec<(P, u64, usize)>,
+    images: Vec<(P, u64, usize)>,
     budget: usize,
     replace: impl Fn(P, String),
 ) -> usize {
-    let mut seen = std::collections::HashSet::new();
-    let unique_bytes = images
-        .iter()
-        .filter(|(_, hash, _)| seen.insert(*hash))
-        .fold(0usize, |sum, (_, _, bytes)| sum.saturating_add(*bytes));
-    // Preserve the cached prefix when all distinct images fit. Under pressure,
-    // select newest copies first; deduplicate only against images actually kept.
-    if unique_bytes > budget {
-        images.reverse();
+    use std::collections::{HashSet, VecDeque};
+
+    let low_watermark = batch_eviction_target(budget);
+    let mut decisions = vec![ImageSlotDecision::Keep; images.len()];
+    let mut active: VecDeque<(usize, u64, usize)> = VecDeque::new();
+    let mut active_hashes: HashSet<u64> = HashSet::new();
+    let mut active_bytes = 0usize;
+
+    for (slot, (_, hash, bytes)) in images.iter().enumerate() {
+        if active_hashes.contains(hash) {
+            decisions[slot] = ImageSlotDecision::Duplicate;
+            continue;
+        }
+        if *bytes > budget {
+            decisions[slot] = ImageSlotDecision::Evicted;
+            continue;
+        }
+        active.push_back((slot, *hash, *bytes));
+        active_hashes.insert(*hash);
+        active_bytes = active_bytes.saturating_add(*bytes);
+
+        if active_bytes > budget {
+            while active_bytes > low_watermark && active.len() > 1 {
+                let Some((old_slot, old_hash, old_bytes)) = active.pop_front() else {
+                    break;
+                };
+                active_hashes.remove(&old_hash);
+                active_bytes = active_bytes.saturating_sub(old_bytes);
+                decisions[old_slot] = ImageSlotDecision::Evicted;
+            }
+        }
     }
-    seen.clear();
-    let mut kept_bytes = 0usize;
+
     let mut saved = 0usize;
-    for (part, hash, bytes) in images {
-        if seen.contains(&hash) {
-            saved += bytes;
-            replace(part, DUPLICATE_IMAGE_PLACEHOLDER.into());
-        } else if kept_bytes.saturating_add(bytes) > budget {
-            saved += bytes;
-            replace(
-                part,
-                format!(
-                    "[图片已从上下文移除以控制请求体积（约 {}KB）。需要时请重新读取该文件。]",
-                    bytes / 1024
-                ),
-            );
-        } else {
-            seen.insert(hash);
-            kept_bytes += bytes;
+    for ((part, _, bytes), decision) in images.into_iter().zip(decisions) {
+        match decision {
+            ImageSlotDecision::Keep => {}
+            ImageSlotDecision::Duplicate => {
+                saved += bytes;
+                replace(part, DUPLICATE_IMAGE_PLACEHOLDER.into());
+            }
+            ImageSlotDecision::Evicted => {
+                saved += bytes;
+                replace(
+                    part,
+                    format!(
+                        "[图片已从上下文移除以控制请求体积（约 {}KB）。需要时请重新读取该文件。]",
+                        bytes / 1024
+                    ),
+                );
+            }
         }
     }
     saved

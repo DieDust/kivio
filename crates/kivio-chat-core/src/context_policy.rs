@@ -639,14 +639,14 @@ mod tests {
 
         let saved = prune_image_parts(&mut messages, 2400);
         assert!(
-            saved > 1000,
-            "oldest image should be evicted, saved {saved}"
+            saved > 2000,
+            "oldest batch should be evicted to leave headroom, saved {saved}"
         );
         assert_eq!(messages[0]["content"][0]["type"], "text");
         let note = messages[0]["content"][0]["text"].as_str().unwrap();
         assert!(note.contains("已从上下文移除"), "note was: {note}");
         assert!(note.contains("KB"), "占位符要带体积，便于用户理解: {note}");
-        assert_eq!(messages[1]["content"][0]["type"], "image_url");
+        assert_eq!(messages[1]["content"][0]["type"], "text");
         assert_eq!(messages[2]["content"][0]["type"], "image_url");
 
         let mut untouched: Vec<Value> = ["a", "b", "c"]
@@ -657,6 +657,146 @@ mod tests {
         assert!(untouched
             .iter()
             .all(|m| m["content"][0]["type"] == "image_url"));
+    }
+
+    #[test]
+    fn prune_image_parts_rereading_live_image_over_budget_preserves_earlier_prefix() {
+        let image = |tag: &str| json!({"type":"image_url", "image_url":{"url":tag.repeat(1000)}});
+        let turn1_raw: Vec<Value> = ["A", "B", "C", "D"]
+            .iter()
+            .map(|tag| json!({"role":"user", "content":[image(tag)]}))
+            .collect();
+        let mut turn1 = turn1_raw.clone();
+        prune_image_parts(&mut turn1, 4_000);
+        // C and D remain live after batch eviction.
+        assert_eq!(turn1[2]["content"][0], image("C"));
+        assert_eq!(turn1[3]["content"][0], image("D"));
+
+        // Re-reading live image C must keep C at slot 2 and mark the new copy duplicate.
+        let mut turn2 = turn1_raw;
+        turn2.push(json!({"role":"user", "content":[image("C")]}));
+        prune_image_parts(&mut turn2, 4_000);
+
+        assert_eq!(
+            turn2[..4],
+            turn1[..4],
+            "re-reading a still-live image must not rewrite earlier cached slots"
+        );
+        assert_eq!(turn2[4]["content"][0]["text"], DUPLICATE_IMAGE_PLACEHOLDER);
+    }
+
+    #[test]
+    fn prune_image_parts_evicted_placeholder_never_flips_when_image_is_reread_and_evicted_again() {
+        let image = |tag: &str| json!({"type":"image_url", "image_url":{"url":tag.repeat(1000)}});
+        let build = |tags: &[&str]| -> Vec<Value> {
+            tags.iter()
+                .map(|tag| json!({"role":"user", "content":[image(tag)]}))
+                .collect()
+        };
+
+        let mut t1 = build(&["A", "B", "C"]);
+        prune_image_parts(&mut t1, 2_400);
+        let slot0_t1 = t1[0]["content"][0]["text"]
+            .as_str()
+            .expect("slot 0 evicted")
+            .to_string();
+        assert!(slot0_t1.contains("已从上下文移除"), "got: {slot0_t1}");
+
+        // Re-read evicted A: slot 3 keeps A, slot 0 must stay the exact same evicted text.
+        let mut t2 = build(&["A", "B", "C", "A"]);
+        prune_image_parts(&mut t2, 2_400);
+        assert_eq!(t2[3]["content"][0], image("A"));
+        assert_eq!(
+            t2[0]["content"][0]["text"].as_str(),
+            Some(slot0_t1.as_str()),
+            "evicted slot must never flip to duplicate placeholder"
+        );
+
+        // Later new images evict slot 3's A too: slot 0 still must not change.
+        let mut t3 = build(&["A", "B", "C", "A", "D", "E"]);
+        prune_image_parts(&mut t3, 2_400);
+        assert_eq!(
+            t3[0]["content"][0]["text"].as_str(),
+            Some(slot0_t1.as_str()),
+            "evicted slot must stay stable across subsequent evictions"
+        );
+    }
+
+    #[test]
+    fn prune_image_parts_batch_eviction_leaves_headroom_for_subsequent_turns() {
+        let image = |tag: &str| json!({"type":"image_url", "image_url":{"url":tag.repeat(1000)}});
+        let mut t1: Vec<Value> = ["A", "B", "C", "D"]
+            .iter()
+            .map(|tag| json!({"role":"user", "content":[image(tag)]}))
+            .collect();
+        prune_image_parts(&mut t1, 4_000);
+
+        let mut t2: Vec<Value> = ["A", "B", "C", "D", "E"]
+            .iter()
+            .map(|tag| json!({"role":"user", "content":[image(tag)]}))
+            .collect();
+        prune_image_parts(&mut t2, 4_000);
+
+        assert_eq!(
+            t2[..4],
+            t1[..4],
+            "batch eviction should leave headroom so the next new image preserves the cached prefix"
+        );
+        assert_eq!(t2[4]["content"][0], image("E"));
+    }
+
+    #[test]
+    fn prune_runtime_images_ignores_local_path_metadata_for_dedup_and_placeholder_size() {
+        // Choose payload length right below a 1024-byte multiple so adding local `path`
+        // metadata (~38 bytes) would shift `bytes / 1024` if path were counted.
+        let data = "A".repeat(1_980);
+        let make_img = |d: String, path: Option<&str>| {
+            RuntimeMessage::model(kivio_agent_sdk::model::ModelMessage {
+                role: kivio_agent_sdk::model::ModelRole::User,
+                content: vec![MessagePart::Image {
+                    mime_type: "image/png".into(),
+                    data: d,
+                    detail: None,
+                    path: path.map(str::to_owned),
+                }],
+            })
+        };
+
+        // Cross-turn dedup: Turn 1 externalized image (`path: Some(...)`) vs Turn 2 fresh read (`path: None`).
+        let mut dedup_history = vec![
+            make_img(data.clone(), Some("msgimg-0123456789abcdef.png")),
+            make_img(data.clone(), None),
+        ];
+        let saved = prune_runtime_images(&mut dedup_history, IMAGE_BYTES_BUDGET);
+        assert!(
+            saved > 1_900,
+            "identical image bytes must deduplicate even when path differs"
+        );
+        assert!(matches!(
+            &dedup_history[0].model_message().unwrap().content[0],
+            MessagePart::Image { .. }
+        ));
+        assert!(matches!(
+            &dedup_history[1].model_message().unwrap().content[0],
+            MessagePart::Text { text } if text == DUPLICATE_IMAGE_PLACEHOLDER
+        ));
+
+        // Eviction placeholder KB stability before vs after externalize sets `path`.
+        let mut before_ext = vec![
+            make_img(data.clone(), None),
+            make_img("B".repeat(1_980), None),
+        ];
+        let mut after_ext = vec![
+            make_img(data, Some("msgimg-0123456789abcdef.png")),
+            make_img("B".repeat(1_980), None),
+        ];
+        prune_runtime_images(&mut before_ext, 2_500);
+        prune_runtime_images(&mut after_ext, 2_500);
+        assert_eq!(
+            before_ext[0].model_message().unwrap().content[0],
+            after_ext[0].model_message().unwrap().content[0],
+            "evicted placeholder text must not shift KB when local path metadata is added"
+        );
     }
 
     #[test]
