@@ -3149,6 +3149,7 @@ const ChatEditor = memo(function ChatEditor({
     onSend: () => false, disabled: true, draftOnly: true,
   } : ({
     onSend: handleSendMessage,
+    onOpenConversation: handleTimelineOpenConversation,
     onSendWhileRunning: savingSelection ? undefined : handleSendWhileRunning,
     runningSubmitMode,
     canSteerWhileRunning: canSteerCurrentConversation,
@@ -3258,6 +3259,7 @@ const ChatEditor = memo(function ChatEditor({
     canSteerCurrentConversation,
     handleSelectAssistant,
     handleSendMessage,
+    handleTimelineOpenConversation,
     handleSetWebSearchMode,
     handleSidebarSelectSet,
     handleToggleForceKnowledgeSearch,

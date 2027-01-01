@@ -307,6 +307,7 @@ type Props = {
   onChange: (value: string, cursor: number, attachments: ComposerAttachment[]) => void
   onSelect: () => void
   onKeyDown: (event: KeyboardEvent) => void
+  onOpenConversation?: (id: string) => void
   onPaste: (event: ClipboardEvent) => void
   onContextMenu: (event: MouseEvent) => void
   onAnimationEnd?: AnimationEventHandler<HTMLDivElement>
@@ -601,6 +602,18 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, Props>(function C
           dom.className = 'chat-conversation-mention'
           dom.contentEditable = 'false'
           dom.dataset.conversationMention = node.attrs.id
+          if (current.current.onOpenConversation) {
+            dom.setAttribute('role', 'link')
+            dom.tabIndex = 0
+            dom.onmousedown = event => event.preventDefault()
+            dom.onclick = () => current.current.onOpenConversation?.(node.attrs.id)
+            dom.onkeydown = event => {
+              if (event.key !== 'Enter') return
+              event.preventDefault()
+              event.stopPropagation()
+              dom.click()
+            }
+          }
           const title = String(node.attrs.title)
           dom.title = title
           dom.append(createConversationIconElement(14))

@@ -66,6 +66,14 @@ function openMenu(value = '前面选中后面', start = 2, end = 4) {
 }
 
 describe('composer custom editing menu', () => {
+  it('pastes a deep link over just the selected text through the native menu', async () => {
+    api.chatReadClipboard.mockResolvedValue({ kind: 'text', text: 'kivio://chat/conv_source' })
+    render(<InputBar onSend={() => {}} conversationId="conv_menu" />)
+    const textarea = openMenu()
+    fireEvent.click(screen.getByRole('menuitem', { name: '粘贴' }))
+    await waitFor(() => expect(textarea).toHaveValue('前面@[conv_source](chat:conv_source)后面'))
+  })
+
   it('keeps a pending new-chat attachment when navigating to an existing empty conversation', async () => {
     setComposerDraft(draftKey(undefined), { input: '', quotes: [], attachments: [] })
     let resolve!: (value: { success: true; files: { path: string }[] }) => void
