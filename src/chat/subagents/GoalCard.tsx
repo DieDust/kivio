@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { Check, CheckCircle2, ChevronRight, Circle, CirclePause, CirclePlay, Copy, Pencil, RotateCcw, Target, Trash2 } from 'lucide-react'
 import { useLang, useT, type I18n } from '../../components/i18n'
 import { notifyError } from '../../components/appNoticeStore'
@@ -81,12 +81,12 @@ function Criterion({ item, open, onToggle }: { item: GoalCriterion; open: boolea
   )
 }
 
-export function GoalCard({ goal, onEdit, onPause, onResume, onCancel, onClear }: {
+export function GoalCard({ goal, onEdit, onPause, onResume, todo, onClear }: {
   goal: GoalState
   onEdit: (objective: string) => void | Promise<void>
   onPause: () => void | Promise<void>
   onResume: () => void | Promise<void>
-  onCancel: () => void | Promise<void>
+  todo?: ReactNode
   onClear?: (id: string, version: number) => void | Promise<void>
 }) {
   const t = useT()
@@ -113,6 +113,7 @@ export function GoalCard({ goal, onEdit, onPause, onResume, onCancel, onClear }:
   const completedAt = goalCompletedAt(goal)
   const date = completedAt == null ? null : new Date(completedAt * 1000)
   const locale = lang === 'zh' ? 'zh-CN' : 'en-US'
+  const hasDate = date && Number.isFinite(date.getTime())
   const summary = goal.progress_summary ?? goal.progressSummary
   const reason = goal.status_reason ?? goal.statusReason
   const reasonKey = reason ? reasons.get(reason) : undefined
@@ -169,20 +170,23 @@ export function GoalCard({ goal, onEdit, onPause, onResume, onCancel, onClear }:
           </span>
           <ChevronRight size={14} className={`col-start-3 justify-self-center text-muted-foreground motion-safe:transition-transform ${expanded ? 'rotate-90' : ''}`} />
         </button>
-        {draft === null && !confirming && <div className="chat-goal-actions">
-          <IconButton size="xs" variant="ghost" disabled={busy} label={t.chatGoalEdit}
-            onClick={() => { close(); setEditing({ key, text: goal.objective }); setFailure(null) }}><Pencil /></IconButton>
-          {terminal ? (
-            <IconButton size="xs" variant="ghost" disabled={busy} label={t.chatGoalReopen}
-              title={t.chatGoalReviewHint} onClick={() => void act(() => onEdit(goal.objective))}><RotateCcw /></IconButton>
-          ) : running ? (
-            <IconButton size="xs" variant="ghost" disabled={busy} label={t.chatGoalPause} onClick={() => void act(onPause)}><CirclePause /></IconButton>
-          ) : (
-            <IconButton size="xs" variant="ghost" disabled={busy} label={t.chatGoalResume} onClick={() => void act(onResume)}><CirclePlay /></IconButton>
-          )}
-          {onClear && <IconButton size="xs" variant="ghost" disabled={busy} label={t.chatGoalClear}
-            onClick={() => { close(); if (terminal) clear(); else setConfirmKey(key) }}><Trash2 /></IconButton>}
-        </div>}
+        <div className="chat-goal-actions">
+          {todo}
+          {draft === null && !confirming && <>
+            <IconButton size="xs" variant="ghost" disabled={busy} label={t.chatGoalEdit}
+              onClick={() => { close(); setEditing({ key, text: goal.objective }); setFailure(null) }}><Pencil /></IconButton>
+            {terminal ? (
+              <IconButton size="xs" variant="ghost" disabled={busy} label={t.chatGoalReopen}
+                title={t.chatGoalReviewHint} onClick={() => void act(() => onEdit(goal.objective))}><RotateCcw /></IconButton>
+            ) : running ? (
+              <IconButton size="xs" variant="ghost" disabled={busy} label={t.chatGoalPause} onClick={() => void act(onPause)}><CirclePause /></IconButton>
+            ) : (
+              <IconButton size="xs" variant="ghost" disabled={busy} label={t.chatGoalResume} onClick={() => void act(onResume)}><CirclePlay /></IconButton>
+            )}
+            {onClear && <IconButton size="xs" variant="ghost" disabled={busy} label={t.chatGoalClear}
+              onClick={() => { close(); if (terminal) clear(); else setConfirmKey(key) }}><Trash2 /></IconButton>}
+          </>}
+        </div>
       </div>
       {failure?.key === key && <div role="alert" className="px-2 py-1 text-danger">{failure.text}</div>}
       {confirming && <div role="group" aria-label={t.chatGoalClear} className="flex flex-wrap items-center gap-2 px-2 py-1.5">
@@ -220,18 +224,16 @@ export function GoalCard({ goal, onEdit, onPause, onResume, onCancel, onClear }:
                 onToggle={() => setProof(proof === id ? null : id)} />
             })}
           </ul>}
-          <div className="chat-goal-meta flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
+          {(summary || usage != null || hasDate) && <div className="chat-goal-meta flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
             {summary && <details className="chat-goal-summary">
               <summary className="cursor-pointer">{terminal ? t.chatGoalOutcome : t.chatGoalSummary}</summary>
               <div className="mt-1 whitespace-pre-wrap">{summary}</div>
             </details>}
             {usage != null && <span title={`${usage.toLocaleString(locale)} tokens`} className="tabular-nums">{formatTokens(usage)} tokens</span>}
-            {date && Number.isFinite(date.getTime()) && <time dateTime={date.toISOString()} title={date.toLocaleString(locale)}>
+            {hasDate && <time dateTime={date.toISOString()} title={date.toLocaleString(locale)}>
               {t.chatGoalCompletedAt} {date.toLocaleString(locale, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })}
             </time>}
-            {!terminal && <div className="ml-auto"><Button size="sm" variant="ghost" disabled={busy}
-              onClick={() => void act(onCancel)}>{t.chatGoalStop}</Button></div>}
-          </div>
+          </div>}
         </div>
       )}
     </div>

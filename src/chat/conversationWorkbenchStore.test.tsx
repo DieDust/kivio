@@ -46,7 +46,7 @@ function makeBaseSlices(overrides?: {
   const conversationId = overrides?.conversationId ?? 'conv-1'
   const noop = () => {}
   const noopSend = () => false
-  const goalSlot = overrides?.goalLabel ? <span>{overrides.goalLabel}</span> : null
+  const goalSlot = overrides?.goalLabel ? () => <span>{overrides.goalLabel}</span> : null
 
   return {
     pane: {
@@ -126,7 +126,7 @@ describe('conversationWorkbenchStore & slice render isolation', () => {
       const slice = useWorkbenchComposerSlice()
       return (
         <div data-testid="composer" data-id={slice.inputBarProps.conversationId ?? ''} data-disabled={String(Boolean(slice.inputBarProps.disabled))}>
-          {slice.goalSlot}
+          {slice.goalSlot?.(null)}
         </div>
       )
     })

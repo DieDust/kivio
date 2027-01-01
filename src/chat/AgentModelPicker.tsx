@@ -3,9 +3,10 @@ import { effortPalette, trackInset as TRACK_INSET } from './effortAppearance'
 import { environmentReadScope, environmentView, subscribeReadScope } from '../api/environmentView'
 import type { ExternalModelChange } from './externalModelEffort'
 import { providerModelLabel } from '../data/modelCatalog'
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Loader2, Lock, Zap } from 'lucide-react'
+import type { PersistentPicker } from './subagents/goalPresentation'
+import { Infinity as InfinityIcon, Loader2, Lock, Zap } from 'lucide-react'
 import { externalAgentLabel } from './externalAgentLabels'
 import { AgentIcon } from '../components/AgentIcon'
 import { DeviceEmblem } from '../components/DeviceGlyph'
@@ -144,6 +145,7 @@ export interface AgentModelPickerProps {
   /** 内置运行时的服务商与模型。 */
   providerId: string
   model: string
+  persistent?: PersistentPicker
   thinkingLevel: ThinkingLevel | null
   onRuntimeChange: (runtime: AgentRuntimeConfig) => void
   onModelChange: (providerId: string, model: string) => void
@@ -172,6 +174,7 @@ function AgentModelPickerBase({
   providerId,
   model,
   thinkingLevel,
+  persistent: persistentPicker,
   onRuntimeChange,
   onModelChange,
   onExternalModelChange,
@@ -278,7 +281,7 @@ function AgentModelPickerBase({
     : !presentationReady || waitingForProvider
   const remembered = showPreview ? saved : undefined
   const currentProviderName = !usesExternal && model ? builtinCatalog.currentProvider?.name : undefined
-  const { modelLabel, modelId, effortLabel, serviceTierId, serviceTierLabel } = remembered ?? {
+  const { modelLabel, modelId, effortLabel: normalEffort, serviceTierId, serviceTierLabel } = remembered ?? {
     modelLabel: liveModelLabel,
     modelId: liveModelId,
     effortLabel: liveEffortLabel,
@@ -313,6 +316,8 @@ function AgentModelPickerBase({
     : null
   const modelSummary = [providerName, modelLabel].filter(Boolean).join(' · ')
   const runtimeSummary = [deviceLabel, agentLabel].filter(Boolean).join(' · ')
+  const persistent = agentRuntime.kind === 'builtin' && !readOnly ? persistentPicker : undefined
+  const effortLabel = persistent?.active ? 'Persistent' : normalEffort
   const optionsSummary = [effortLabel ? t.chatThinkingLevel.replace('{level}', effortLabel) : null, speedSummary]
     .filter(Boolean).join(' · ')
   const boundHint = locked ? t.chatRuntimeBoundHint : null
@@ -421,7 +426,10 @@ function AgentModelPickerBase({
           {modelLabel}
         </span>
         {effortLabel && (
-          <span className="chat-thinking-level-label kv-agent-picker__effort-label">{effortLabel}</span>
+          <span className="kv-agent-picker__effort-label" data-persistent={persistent?.active}>
+            <span className="chat-thinking-level-label">{effortLabel}</span>
+            {persistent?.active && <InfinityIcon className="kv-effort__compact" size={16} aria-hidden="true" />}
+          </span>
         )}
         {serviceTierId && (
           ultrafastActive
@@ -433,7 +441,7 @@ function AgentModelPickerBase({
       {open && position && createPortal(
         (() => {
           const effortPending = usesExternal && external.initialLoading
-          const hasEffortFooter = effortSteps.length > 0 || (usesExternal && external.serviceTiers.length > 0) || effortPending
+          const hasEffortFooter = persistent?.active || effortSteps.length > 0 || (usesExternal && external.serviceTiers.length > 0) || effortPending
           const showDeviceFooter = Boolean(deviceEnvironmentId || deviceLabel)
           return (
             <>
@@ -535,6 +543,8 @@ function AgentModelPickerBase({
                   <EffortSlider
                     key={JSON.stringify([session, environmentView().environmentId, conversationId, providerId, agentRuntime.externalAgentId, liveModelId, effortSteps.map(s => [s.value, s.disabled])])}
                     steps={effortSteps}
+                    persistent={persistent}
+                    busy={busy}
                     value={usesExternal ? external.reasoningDisplayId : thinking.effective}
                     title={liveEffortLabel ?? ''}
                     disabled={!usesExternal && !thinking.loaded && !thinking.refreshing}
@@ -766,6 +776,8 @@ function stepPosition(ratio: number): string {
  * 拖动时保留连续位置，标题记录最后进入吸附区的可用档位。松手后向该档位弹性归位，动画不参与提交。
  */
 function EffortSlider({
+  persistent,
+  busy,
   steps,
   value,
   title,
@@ -777,6 +789,8 @@ function EffortSlider({
   activeServiceTier,
   onCycleServiceTier,
 }: {
+  persistent?: PersistentPicker
+  busy: boolean
   steps: EffortStep[]
   /** 当前所在档；null = 未落在任何档（Auto / CLI 默认）。 */
   value: string | null
@@ -842,7 +856,8 @@ function EffortSlider({
     return () => window.clearTimeout(timer)
   }, [value, landing, landedValue])
   const hasSpeed = serviceTiers.length > 0
-  if (steps.length === 0 && !hasSpeed) {
+  const continuous = persistent?.active
+  if (steps.length === 0 && !hasSpeed && !continuous) {
     if (!pending) return null
     return (
       <div className="kv-agent-picker__effort" aria-hidden="true">
@@ -854,11 +869,12 @@ function EffortSlider({
 
   const count = steps.length
   const valueIndex = value == null ? -1 : steps.findIndex((step) => step.value === value)
-  const preview = drag ?? landing
+  const preview = continuous ? null : drag ?? landing
   const shownIndex = preview?.index ?? valueIndex
   const firstEnabledIndex = steps.findIndex((step) => !step.disabled)
   const tabStopIndex = shownIndex >= 0 && !steps[shownIndex]?.disabled ? shownIndex : firstEnabledIndex
-  const shownTitle = preview ? steps[preview.index].label : title
+  const persistentTip = persistent?.running ? t.chatPersistentRunning : continuous ? t.chatPersistentOff : t.chatPersistentDescription
+  const shownTitle = continuous ? 'Persistent' : preview ? steps[preview.index].label : title
   const mark = shownIndex >= 0 ? stepRatio(shownIndex, count) : 0
   const ratio = preview?.ratio ?? mark
 
@@ -957,14 +973,22 @@ function EffortSlider({
   )
 
   return (
-    <div className="kv-agent-picker__effort" style={effortPalette(steps[shownIndex]?.value)}>
+    <div className="kv-agent-picker__effort" data-persistent={continuous}
+      style={effortPalette(continuous ? 'persistent' : steps[shownIndex]?.value)}>
       {/* 一行：档位名（定宽，换档时轨道不跳）→ 滑杆 → 速度图标（单档开关 / 多档循环）。 */}
-      <span className={`kv-effort__value${count > 0 ? '' : ' kv-effort__value--solo'}`} title={count > 0 ? `${t.chatThinkingEffort}${zh ? '：' : ': '}${shownTitle}` : t.chatFastMode} aria-live="polite">
+      <span className={`kv-effort__value${continuous || count > 0 ? '' : ' kv-effort__value--solo'}`}
+        title={continuous ? persistentTip : count > 0 ? `${t.chatThinkingEffort}${zh ? '：' : ': '}${shownTitle}` : t.chatFastMode}
+        aria-live="polite">
         <span className="kv-effort__value-text">
-          {count > 0 ? shownTitle : (activeTierLabel ?? t.chatFastMode)}
+          {continuous || count > 0 ? shownTitle : (activeTierLabel ?? t.chatFastMode)}
         </span>
       </span>
-      {count > 0 && (
+      {continuous ? (
+        <div key="continuous" className="kv-effort__track kv-effort__continuous" aria-hidden="true"
+          style={{ '--persistent-inset': `${(1 - mark) * 100}%` } as CSSProperties}>
+          <EffortTrack ratio={1} mark={1} held={false} automatic={false} steps={[]} knobRef={knobRef} />
+        </div>
+      ) : count > 0 && (
         <div
           ref={trackRef}
           role="group"
@@ -1032,6 +1056,16 @@ function EffortSlider({
             />
           ))}
         </div>
+      )}
+      {persistent && (
+        <span className="kv-effort__infinity">
+          <IconButton shape="circle" size="sm" variant="ghost" label={t.chatPersistentToggle}
+            aria-pressed={persistent.active} title={persistentTip}
+            disabled={busy || persistent.running || !!drag || (!continuous && disabled)}
+            onClick={persistent.toggle}>
+            <InfinityIcon aria-hidden="true" strokeWidth={2.2} />
+          </IconButton>
+        </span>
       )}
       {speedButton}
     </div>

@@ -52,7 +52,7 @@ export interface WorkbenchTimelineSlice {
 
 export interface WorkbenchComposerSlice {
   inputBarProps: InputBarProps
-  goalSlot?: ReactNode
+  goalSlot?: InputBarProps['goalSlot']
   isMovedReadOnly: boolean
 }
 

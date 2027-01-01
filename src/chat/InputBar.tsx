@@ -23,7 +23,7 @@ import { ComposerEditor, type AttachmentInsertion, type ComposerEditorHandle } f
 import { canOptimizeComposerText } from './composer/promptOptimize'
 import { AssistantPicker } from './centers/AssistantPicker'
 import { MultiModelSelector } from './MultiModelSelector'
-import { isPersistentDraft } from './subagents/goalPresentation'
+import { isPersistentDraft, type PersistentPicker } from './subagents/goalPresentation'
 import { AgentTodoIndicator } from './subagents/AgentTodoIndicator'
 import { Button, IconButton } from '../components/Button'
 import { TextArea } from '../settings/public/controls'
@@ -352,9 +352,9 @@ export interface InputBarProps {
   sendDisabledReason?: string
   agentPlanState?: AgentPlanState | null
   agentTodoState?: AgentTodoState | null
-  goalSlot?: ReactNode
+  goalSlot?: ((todo: ReactNode) => ReactNode) | null
   unfinishedGoal?: boolean
-  persistentRunning?: boolean
+  persistent?: PersistentPicker
   onAgentPlanModeChange?: (mode: AgentPlanMode) => void | Promise<void>
   enabledSkills?: SlashSkill[]
   onOpenSkillSettings?: () => void
@@ -446,7 +446,7 @@ export const InputBar = memo(function InputBar({
   agentTodoState = null,
   goalSlot,
   unfinishedGoal = false,
-  persistentRunning = false,
+  persistent,
   onAgentPlanModeChange,
   enabledSkills = [],
   onOpenSkillSettings,
@@ -644,7 +644,8 @@ export const InputBar = memo(function InputBar({
   const builtinAgent = !usesChatRuntime && !usesExternalRuntime
   const persistentDraft = builtinAgent && isPersistentDraft(input)
   const canPersist = builtinAgent && !agentPlanActive && !unfinishedGoal && !botId && replyModels.length < 2
-  const persistentActive = canPersist && persistentRunning
+  const persistentActive = canPersist && persistent?.running
+  const persistentSelected = canPersist && persistent?.selected && !persistentDraft
   // 集：导航态选中的集（项目优先；两者在侧栏互斥）。
   const effectiveSet: { id: string; name: string } | null =
     projectId ? null : (selectedSet ? { id: selectedSet.id, name: selectedSet.name } : null)
@@ -653,6 +654,7 @@ export const InputBar = memo(function InputBar({
   const modeEntryEnabled = Boolean(onModeChange) && modeOptions.length > 0
   const presetEntryEnabled = Boolean(onPresetChange) && presetOptions.length > 0
   const todoBarVisible = (agentTodoState?.items?.length ?? 0) > 0
+  const todo = todoBarVisible ? <AgentTodoIndicator todoState={agentTodoState} placement={goalSlot ? 'goal' : 'status'} /> : null
   const statusBarVisible = Boolean(effectiveSet)
   const activePresetOption = presetOptions.find((option) => option.value === presetValue) ?? presetOptions[0]
   const activePresetPillClass = MODE_PILL_CLASS[activePresetOption?.tone ?? 'neutral']
@@ -1265,6 +1267,10 @@ export const InputBar = memo(function InputBar({
       setCommandError(canPersist ? t.chatPersistentTask : t.chatPersistentConflict)
       return
     }
+    if (persistentSelected && !trimmed) {
+      setCommandError(t.chatPersistentNeedTask)
+      return
+    }
     const action = codexGoal || persistentDraft
       ? undefined
       : findComposerCommands(input, allSlashCommands).find(item => item.command.kind === 'action' && item.command.id !== 'goal' && item.command.id !== 'persistent')
@@ -1306,11 +1312,13 @@ export const InputBar = memo(function InputBar({
     const body = (persistentDraft || !quotedBlock) && trimmed.startsWith('/')
       ? trimmed
       : textWithImageReferences(input, attachments, t.chatComposerImageReference).trim()
-    const content = quotedBlock && persistentDraft
+    const message = quotedBlock && persistentDraft
       ? `${body}\n\n${quotedBlock}`
       : quotedBlock
         ? (body ? `${quotedBlock}\n\n${body}` : quotedBlock)
         : body
+    // Serialize once at the send boundary, leaving editor text, images and quote offsets intact.
+    const content = persistentSelected ? `/persistent ${message}` : message
     const files = attachments.map(attachment => {
       const file = { ...attachment }
       delete file.offset
@@ -1319,6 +1327,7 @@ export const InputBar = memo(function InputBar({
     if (disabled && onSendWhileRunning) {
       if (botDirectReply) onSendWhileRunning(content, files, botDirectReply, runningAction)
       else onSendWhileRunning(content, files, undefined, runningAction)
+      if (persistentSelected) persistent.onSent()
       clearSentDraft(draftScopeRef.current.key)
     } else {
       const sendingScope = beginComposerDraftOperation(draftScopeRef.current.key)
@@ -1346,6 +1355,7 @@ export const InputBar = memo(function InputBar({
       const notifyAccepted = () => {
         if (sendingScope.view !== environmentView() || acceptedNotified) return
         acceptedNotified = true
+        if (persistentSelected) persistent.onSent()
         // Creation may migrate the scope even if the welcome composer unmounted.
         clearedDraftKey = sendingScope.key
         clearSentDraft(clearedDraftKey)
@@ -2227,10 +2237,7 @@ export const InputBar = memo(function InputBar({
                   }}><X /></IconButton>}
               </div>
             )}
-            {goalSlot}
-            {!goalSlot && todoBarVisible && (
-              <AgentTodoIndicator todoState={agentTodoState} placement="status" />
-            )}
+            {goalSlot ? goalSlot(todo) : todo}
           </div>
         )}
 

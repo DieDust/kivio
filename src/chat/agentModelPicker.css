@@ -55,6 +55,21 @@
   color: var(--text-faint);
 }
 
+.kv-effort__compact { display: none; }
+@container chat-main (max-width: 520px) {
+  .kv-agent-picker__effort-label:not([data-persistent="true"]) { display: none; }
+  .kv-effort__compact { display: block; }
+}
+
+.kv-agent-picker__effort-label[data-persistent="true"] {
+  color: #644297;
+  font-weight: 500;
+}
+
+.dark .kv-agent-picker__effort-label[data-persistent="true"] {
+  color: #c9afff;
+}
+
 /* 速度图标（单闪电 = Fast，双闪电 = Ultrafast）。 */
 .kv-agent-picker__speed-icon {
   flex-shrink: 0;
@@ -270,6 +285,38 @@ html[data-focus-source="keyboard"] .kv-agent-picker__agent:focus-visible {
 
 .dark .kv-effort__track {
   --effort-inactive: color-mix(in srgb, var(--text) 14%, var(--theme-surface));
+}
+
+/* The infinity button stays in place as the liquid reaches its centre. */
+.kv-effort__continuous {
+  margin-inline-end: calc(-12px - var(--kv-control-h) / 2);
+  pointer-events: none;
+}
+
+.kv-effort__infinity {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--effort-inactive, var(--theme-surface-muted));
+  transition: background-color var(--kv-dur-fast), box-shadow var(--kv-dur-fast);
+}
+
+[data-persistent="true"] > .kv-effort__infinity {
+  background: white;
+  box-shadow: 0 0 0 1px rgb(44 21 84 / 9%), 0 1px 5px rgb(44 21 84 / 14%);
+}
+
+[data-persistent="true"] > .kv-effort__infinity svg {
+  color: var(--effort-ink);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .kv-effort__continuous {
+    transition: clip-path 220ms var(--kv-ease-out);
+    clip-path: inset(-6px -6px round 16px);
+    @starting-style { clip-path: inset(-6px var(--persistent-inset) -6px -6px round 16px); }
+  }
 }
 
 .kv-effort__track.is-placeholder::before {

@@ -1052,6 +1052,33 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
     expect(onThinkingLevelChange).not.toHaveBeenCalled()
   })
 
+  it('switches to Persistent at the track endpoint without writing a new provider effort', async () => {
+    const persistent = { active: false, selected: false, running: false, toggle: vi.fn(), onSent: vi.fn() }
+    const { props, rerenderWith } = renderPicker({ thinkingLevel: 'high', persistent })
+    await waitFor(() => expect(trigger()).toHaveTextContent('High'))
+    openPicker()
+    const toggle = screen.getByRole('button', { name: '切换持续模式' })
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(toggle)
+    expect(persistent.toggle).toHaveBeenCalledOnce()
+    rerenderWith({ persistent: { ...persistent, active: true, selected: true } })
+    expect(trigger()).toHaveTextContent('Persistent')
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    expect(within(panel()).queryByRole('menuitemradio', { name: 'High' })).toBeNull()
+    expect(panel().querySelector('.kv-effort__knob')).toBeNull()
+    fireEvent.click(toggle)
+    expect(persistent.toggle).toHaveBeenCalledTimes(2)
+    rerenderWith({ persistent })
+    expect(screen.getByRole('menuitemradio', { name: 'High' })).toHaveAttribute('aria-checked', 'true')
+    expect(trigger()).toHaveTextContent('High')
+    expect(props.onThinkingLevelChange).not.toHaveBeenCalled()
+    rerenderWith({ persistent: { ...persistent, active: true, running: true } })
+    expect(toggle).toBeDisabled()
+    rerenderWith({ agentRuntime: { kind: 'chat' } })
+    expect(trigger()).not.toHaveTextContent('Persistent')
+    expect(screen.queryByRole('button', { name: '切换持续模式' })).toBeNull()
+  })
+
   it('选择某一档回调原始等级值，且不关闭弹层', async () => {
     const onThinkingLevelChange = vi.fn()
     renderPicker({ thinkingLevel: 'high', onThinkingLevelChange })

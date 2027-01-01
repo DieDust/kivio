@@ -1,5 +1,5 @@
-import { useCallback, useSyncExternalStore } from 'react'
-import { draftKey, getComposerDraft, subscribeComposerDraft, type DraftTarget } from '../composerDraft'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { draftKey, getComposerDraft, subscribeComposerDraft, updateComposerDraft, type DraftTarget } from '../composerDraft'
 import { findComposerCommands } from '../composer/slashCommands'
 import type { ChatMessage, GoalState } from '../types'
 
@@ -17,17 +17,63 @@ export function hasPersistentRequest(messages: readonly ChatMessage[]): boolean 
   return false
 }
 
-/** The pending mode is derived from the sendable draft, never a second mode state. */
-export function useGoalDraft(conversationId?: string | null, target?: DraftTarget): boolean {
+export type PersistentPicker = {
+  active: boolean
+  running: boolean
+  selected: boolean
+  toggle: () => void
+  onSent: () => void
+}
+
+/** Only the next send is armed. The provider's thinking level stays untouched. */
+export function useComposerMode(
+  conversationId: string | null | undefined,
+  target: DraftTarget | undefined,
+  available: boolean,
+  running: boolean,
+) {
   const key = draftKey(conversationId, undefined, target)
-  const snapshot = useCallback(
-    () => {
-      const input = getComposerDraft(key)?.input ?? ''
-      return isPersistentDraft(input) || findComposerCommands(input, goalCommands).length > 0
-    },
-    [key],
-  )
-  return useSyncExternalStore(subscribeComposerDraft, snapshot)
+  const snapshot = useCallback(() => {
+    const input = getComposerDraft(key)?.input ?? ''
+    if (isPersistentDraft(input)) return 'persistent'
+    if (findComposerCommands(input, goalCommands).length) return 'goal'
+    return null
+  }, [key])
+  const command = useSyncExternalStore(subscribeComposerDraft, snapshot)
+  const [armed, arm] = useState<string | null>(null)
+  const enabled = available && command !== 'goal'
+  const selected = enabled && !command && !running && armed === key
+  useEffect(() => {
+    if (!selected) arm(null)
+  }, [selected, key])
+  const persistent = useMemo<PersistentPicker | undefined>(() => {
+    if (!enabled) return undefined
+    return {
+      active: running || selected || command === 'persistent',
+      running,
+      selected,
+      onSent: () => arm(current => current === key ? null : current),
+      toggle: () => {
+        if (running) return
+        if (command !== 'persistent') {
+          arm(selected ? null : key)
+          return
+        }
+        // A manually typed command and the picker share the same off switch.
+        updateComposerDraft(key, draft => {
+          const prefix = draft.input.match(/^\s*\/persistent(?:\s+|$)/i)?.[0]
+          if (!prefix) return draft
+          return {
+            ...draft,
+            input: draft.input.slice(prefix.length),
+            attachments: draft.attachments.map(item => item.offset == null
+              ? item : { ...item, offset: Math.max(0, item.offset - prefix.length) }),
+          }
+        })
+      },
+    }
+  }, [key, enabled, command, running, selected])
+  return { goalDraft: !!command, persistent }
 }
 
 export function goalCompletedAt(goal: GoalState): number | undefined {

@@ -11,7 +11,7 @@ import { useBackgroundTaskWait } from '../subagents/useBackgroundTaskWait'
 import { SubagentSidebar } from '../subagents/AgentHub'
 import { useDockSubagent } from '../hooks/useDockSubagent'
 import { GoalCard } from '../subagents/GoalCard'
-import { composerGoal, hasPersistentRequest } from '../subagents/goalPresentation'
+import { composerGoal, hasPersistentRequest, useComposerMode } from '../subagents/goalPresentation'
 import { ChatTitlebar } from '../ChatTitlebar'
 import { usesNativeTitlebar } from '../platform'
 import { IconButton } from '../../components/Button'
@@ -57,10 +57,18 @@ function ChatPopoutBody({
   const subagent = useDockSubagent(conversationId)
   const visibleGoal = composerGoal(session.conversation?.goal_state ?? session.conversation?.goalState,
     session.conversation?.messages ?? [])
+  const unfinishedGoal = !!visibleGoal && !['completed', 'cancelled'].includes(visibleGoal.status)
+  const { persistent } = useComposerMode(
+    conversationId, undefined,
+    session.runtime.kind === 'builtin' && !!session.conversation && !session.inputBarProps.botId && !unfinishedGoal
+      && session.inputBarProps.agentPlanState?.mode !== 'plan' && (session.inputBarProps.replyModels?.length ?? 0) < 2,
+    streaming && hasPersistentRequest(session.conversation?.messages ?? []),
+  )
   const titlebar = (
     <PopoutTitlebar
       conversation={session.conversation}
       runtime={session.runtime}
+      persistent={persistent}
       externalAgent={session.externalAgent}
       usesExternalRuntime={session.usesExternalRuntime}
       approvalPolicy={session.approvalPolicy}
@@ -137,18 +145,18 @@ function ChatPopoutBody({
         />
       )}
       <InputBar {...session.inputBarProps} onStopBackgroundWait={stopBackgroundWait}
-        persistentRunning={streaming && hasPersistentRequest(session.conversation?.messages ?? [])}
-        unfinishedGoal={!!visibleGoal && !['completed', 'cancelled'].includes(visibleGoal.status)}
-        goalSlot={visibleGoal && (
+        persistent={persistent}
+        unfinishedGoal={unfinishedGoal}
+        goalSlot={visibleGoal && (todo => (
           <GoalCard
             goal={visibleGoal}
             onEdit={session.editGoal}
             onPause={session.pauseGoal}
             onResume={session.resumeGoal}
-            onCancel={session.cancelGoal}
+            todo={todo}
             onClear={session.clearGoal}
           />
-        )} />
+        ))} />
     </>
   )
 

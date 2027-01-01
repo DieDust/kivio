@@ -195,7 +195,7 @@ import { createDeviceNavigationProbe, onChatPerfProfiler, useChatPerfLongTaskPro
 import { ChatRouteKeepAlive } from './ChatRouteKeepAlive'
 import { ChatConversationPane } from './ChatConversationPane'
 import { GoalCard } from './subagents/GoalCard'
-import { composerGoal, hasPersistentRequest, useGoalDraft } from './subagents/goalPresentation'
+import { composerGoal, hasPersistentRequest, useComposerMode } from './subagents/goalPresentation'
 import { PopoutOccupiedPlaceholder } from './popout/PopoutOccupiedPlaceholder'
 import { emptyPopoutConversation, stripConversationMessages } from './popout/conversationStub'
 import { PendingInteractionSlot } from './PendingInteractionSlot'
@@ -1029,7 +1029,6 @@ const ChatEditor = memo(function ChatEditor({
     editGoal: handleEditGoal,
     pauseGoal: handlePauseGoal,
     resumeGoal: handleResumeGoal,
-    cancelGoal: handleCancelGoal,
     clearGoal: handleClearGoal,
   } = useConversationMetaMutations({
     currentConversationRef,
@@ -1057,7 +1056,6 @@ const ChatEditor = memo(function ChatEditor({
   }), [selectedProject?.id, selectedSet?.id])
   const newDraftTargetRef = useRef(newDraftTarget)
   useLayoutEffect(() => { newDraftTargetRef.current = newDraftTarget }, [newDraftTarget])
-  const goalDraft = useGoalDraft(currentConversation?.id, newDraftTarget)
   const composerModes = useMemo(
     () => derivePermissionModes({
       target: 'composer',
@@ -2526,6 +2524,12 @@ const ChatEditor = memo(function ChatEditor({
 
   const activeBotId = currentConversation?.bot_id ?? currentConversation?.botId ?? null
 
+  const { goalDraft, persistent } = useComposerMode(
+    currentConversation?.id, newDraftTarget,
+    activeAgentRuntime.kind === 'builtin' && !resuming && !activeBotId && !goalActive
+      && activeAgentPlanMode !== 'plan' && activeReplyModels.length < 2,
+    streamCoarse.streaming && hasPersistentRequest(currentConversation?.messages ?? []),
+  )
   const showEmptyHero = chatView === 'conversation'
     && !conversationOccupied
     && !(activeAgentRuntime.kind === 'builtin' && goalDraft) && !goalActive
@@ -3054,6 +3058,7 @@ const ChatEditor = memo(function ChatEditor({
       activeProviderId={activeProviderId}
       activeModel={activeModel}
       thinkingLevel={activeThinkingLevel}
+      persistent={persistent}
       approvalPolicy={approvalPolicy}
       dockOpen={dockOpen}
       uiLang={uiLang}
@@ -3106,6 +3111,7 @@ const ChatEditor = memo(function ChatEditor({
     activeModel,
     activeProviderId,
     activeThinkingLevel,
+    persistent,
     approvalPolicy,
     currentConversation,
     resolvePendingConversationHint,
@@ -3179,7 +3185,7 @@ const ChatEditor = memo(function ChatEditor({
     toolStatusHint,
     sendDisabledReason,
     agentPlanState: currentConversation?.agent_plan_state ?? currentConversation?.agentPlanState ?? null,
-    persistentRunning: streamCoarse.streaming && hasPersistentRequest(currentConversation?.messages ?? []),
+    persistent,
     unfinishedGoal: goalActive,
     agentTodoState: currentConversation?.agent_todo_state ?? currentConversation?.agentTodoState ?? null,
     onAgentPlanModeChange: handleAgentPlanModeChange,
@@ -3236,6 +3242,7 @@ const ChatEditor = memo(function ChatEditor({
   }), [
     resuming,
     activeBotId,
+    persistent,
     goalActive,
     activeAgentRuntime.externalAgentId,
     activeBuiltinWebSearchSupported,
@@ -3491,13 +3498,13 @@ const ChatEditor = memo(function ChatEditor({
   }
   const [sidebarStore] = useState(() => createSidebarProjectionStore(sidebarSnapshot))
 
-  const goalSlot = !resuming && visibleGoal ? (
+  const goalSlot: InputBarProps['goalSlot'] = !resuming && visibleGoal ? todo => (
     <GoalCard
       goal={visibleGoal}
       onEdit={handleEditGoal}
       onPause={handlePauseGoal}
       onResume={handleResumeGoal}
-      onCancel={handleCancelGoal}
+      todo={todo}
       onClear={handleClearGoal}
     />
   ) : null

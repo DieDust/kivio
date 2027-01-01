@@ -4,10 +4,11 @@ import { LangContext } from '../../components/i18n'
 import * as clipboard from '../../utils/clipboard'
 import type { GoalState } from '../types'
 import { GoalCard } from './GoalCard'
+import { AgentTodoIndicator } from './AgentTodoIndicator'
 
 describe('GoalCard', () => {
   it('localizes all states and offers controls even after the agent marked the goal complete', async () => {
-    const props = { onEdit: vi.fn(), onClear: vi.fn(), onPause: vi.fn(), onResume: vi.fn(), onCancel: vi.fn() }
+    const props = { onEdit: vi.fn(), onClear: vi.fn(), onPause: vi.fn(), onResume: vi.fn() }
     const goal = { id: 'g', version: 3, status: 'completed' as const, objective: 'Check layout', criteria: [
       { id: 'c1', text: 'Check contrast', verified: true, evidence: 'Text is readable', evidence_kind: 'model_self_check' },
     ] }
@@ -24,7 +25,6 @@ describe('GoalCard', () => {
     fireEvent.click(clear)
     expect(props.onClear).toHaveBeenCalledOnce()
     await waitFor(() => expect(clear).toBeEnabled())
-    expect(props.onCancel).not.toHaveBeenCalled()
     for (const [status, label] of Object.entries({
       active: '进行中的目标', verifying: '验证中的目标', paused: '已暂停的目标', waiting: '等待中的目标', blocked: '受阻的目标', cancelled: '已取消的目标',
     })) {
@@ -34,7 +34,7 @@ describe('GoalCard', () => {
   })
 
   it('keeps the blocker visible above prior progress and localizes system reasons', () => {
-    const props = { onEdit: vi.fn(), onClear: vi.fn(), onPause: vi.fn(), onResume: vi.fn(), onCancel: vi.fn() }
+    const props = { onEdit: vi.fn(), onClear: vi.fn(), onPause: vi.fn(), onResume: vi.fn() }
     const goal = { id: 'g', version: 1, objective: 'Check layout', criteria: [], status: 'paused' as const,
       progress_summary: 'Prior progress', statusReason: 'Goal paused after three automatic runs with no observable progress' }
     const { rerender } = render(<GoalCard goal={goal} {...props} />)
@@ -48,7 +48,7 @@ describe('GoalCard', () => {
   })
 
   it('separates each disclosure and clears an unfinished goal only after confirmation', async () => {
-    const props = { onEdit: vi.fn(), onClear: vi.fn(), onPause: vi.fn(), onResume: vi.fn(), onCancel: vi.fn() }
+    const props = { onEdit: vi.fn(), onClear: vi.fn(), onPause: vi.fn(), onResume: vi.fn() }
     const goal = { id: 'go', version: 7, objective: 'Review', status: 'active' as const, criteria: [
       { id: 'a', text: 'Layout', verified: true, evidence: 'Checked widths' },
       { id: 'b', text: 'Contrast', verified: true, evidence: 'Checked colors' },
@@ -76,12 +76,11 @@ describe('GoalCard', () => {
     clear()
     await waitFor(() => expect(screen.queryByRole('group', { name: '清除目标' })).not.toBeInTheDocument())
     expect(props.onClear).toHaveBeenCalledWith('go', 7)
-    expect(props.onCancel).not.toHaveBeenCalled()
   })
 
   it('copies only the selected evidence and drops stale selections on a revision change', async () => {
     const copy = vi.spyOn(clipboard, 'copyToClipboard').mockResolvedValue(true)
-    const props = { onEdit: vi.fn(), onClear: vi.fn(), onPause: vi.fn(), onResume: vi.fn(), onCancel: vi.fn() }
+    const props = { onEdit: vi.fn(), onClear: vi.fn(), onPause: vi.fn(), onResume: vi.fn() }
     const goal = { id: 'goal', version: 2, objective: 'Read the guide', status: 'active' as const, criteria: [
       { id: 'c1', text: 'Read docs', verified: true, evidence: 'Guide', evidenceKind: 'source', evidenceRef: 'https://example.org' },
     ] }
@@ -108,16 +107,41 @@ describe('GoalCard', () => {
     const { container } = render(<GoalCard
       goal={{ id: 'done', version: 1, objective: '检查商品', status: 'completed', criteria: [],
         total_tokens: 6485801, completed_at: finished.getTime() / 1000, updated_at: finished.getTime() / 1000 + 600 }}
-      onEdit={vi.fn()} onPause={vi.fn()} onResume={vi.fn()} onCancel={vi.fn()} />)
+      onEdit={vi.fn()} onPause={vi.fn()} onResume={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: '展开目标详情' }))
     expect(screen.getByText('6.5m tokens')).toHaveAttribute('title', `${(6485801).toLocaleString()} tokens`)
     expect(container.querySelector('time')).toHaveAttribute('datetime', finished.toISOString())
     expect(container.querySelector('time')).toHaveTextContent('完成于')
   })
 
+  it('keeps Todo independent in collapsed and expanded goals, and dismisses the innermost panel first', () => {
+    const props = { onEdit: vi.fn(), onClear: vi.fn(), onPause: vi.fn(), onResume: vi.fn() }
+    const todo = <AgentTodoIndicator placement="goal" todoState={{
+      items: [{ id: 'first', status: 'in_progress', content: 'Verify installer' }],
+    }} />
+    render(<GoalCard {...props} todo={todo}
+      goal={{ id: 'g', version: 1, objective: 'Release', status: 'active', criteria: [] }} />)
+    const button = screen.getByRole('button', { name: 'Agent 待办' })
+    const heading = screen.getByRole('button', { name: '展开目标详情' })
+    fireEvent.click(button)
+    expect(screen.getByText('Verify installer')).toBeVisible()
+    expect(heading).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.pointerDown(heading)
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(heading)
+    fireEvent.click(button)
+    fireEvent.keyDown(button, { key: 'Escape' })
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    expect(button).toHaveFocus()
+    expect(heading).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('region').querySelector('.chat-goal-meta')).toBeNull()
+    expect(screen.queryByText('终止目标')).toBeNull()
+    fireEvent.keyDown(button, { key: 'Escape' })
+    expect(heading).toHaveAttribute('aria-expanded', 'false')
+  })
+
   it('defaults to collapsed and routes controls without requiring expansion', async () => {
     const pause = vi.fn()
-    const cancel = vi.fn()
     const { rerender } = render(
       <GoalCard
         goal={{
@@ -131,7 +155,6 @@ describe('GoalCard', () => {
         onEdit={vi.fn()}
         onPause={pause}
         onResume={vi.fn()}
-        onCancel={cancel}
       />,
     )
     expect(screen.getByText('已验证 1/2 项')).toBeInTheDocument()
@@ -153,21 +176,19 @@ describe('GoalCard', () => {
         onEdit={vi.fn()}
         onPause={pause}
         onResume={resume}
-        onCancel={cancel}
       />,
     )
     fireEvent.click(screen.getByLabelText('继续目标'))
     expect(resume).toHaveBeenCalledOnce()
     await waitFor(() => expect(screen.getByLabelText('继续目标')).toBeEnabled())
-    fireEvent.click(screen.getByRole('button', { name: '终止目标' }))
-    expect(cancel).toHaveBeenCalledOnce()
-    await waitFor(() => expect(screen.getByRole('button', { name: '终止目标' })).toBeEnabled())
+    expect(screen.queryByRole('button', { name: '终止目标' })).not.toBeInTheDocument()
+    expect(screen.getByRole('region').querySelector('.chat-goal-meta')).toBeNull()
   })
 
   it('edits multiline text inline and keeps the draft visible on a save error', async () => {
     const onEdit = vi.fn().mockRejectedValueOnce(new Error('保存失败')).mockResolvedValueOnce(undefined)
     render(<GoalCard goal={{ id: 'g', version: 1, objective: '原目标', status: 'paused', criteria: [] }}
-      onEdit={onEdit} onPause={vi.fn()} onResume={vi.fn()} onCancel={vi.fn()} />)
+      onEdit={onEdit} onPause={vi.fn()} onResume={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: '编辑目标' }))
     const editor = screen.getByRole('textbox', { name: '目标内容' })
     expect(editor).toHaveValue('原目标')
@@ -182,7 +203,7 @@ describe('GoalCard', () => {
   })
 
   it('cancel discards the editor draft and a different goal starts collapsed', () => {
-    const props = { onEdit: vi.fn(), onPause: vi.fn(), onResume: vi.fn(), onCancel: vi.fn() }
+    const props = { onEdit: vi.fn(), onPause: vi.fn(), onResume: vi.fn() }
     const goal = { id: 'g', version: 1, objective: '原目标', status: 'paused' as const, criteria: [] }
     const { rerender } = render(<GoalCard {...props} goal={goal} />)
     fireEvent.click(screen.getByRole('button', { name: '编辑目标' }))

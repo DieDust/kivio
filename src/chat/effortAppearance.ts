@@ -11,7 +11,7 @@ const palettes = {
   xhigh: ['#ad83ff', '#ca56e7', '#e52b96', '#ad248f', '#f999da'],
   max: ['#ffd369', '#ff972b', '#fe5171', '#995500', '#ffc164'],
   ultra: ['#fa77bc', '#ec367c', '#9850ef', '#c22150', '#ff90ab'],
-  persistent: ['#9473e8', '#ba76eb', '#ab4bad', '#8146a6', '#e9bafd'],
+  persistent: ['#493372', '#8059bd', '#9461da', '#644297', '#c9afff'],
   neutral: ['#91beed', '#7592ce', '#697ace', 'var(--text-muted)', 'var(--text-muted)'],
 } as const
 

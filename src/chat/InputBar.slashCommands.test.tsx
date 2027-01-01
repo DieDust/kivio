@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { selectEnvironmentView } from '../api/environmentView'
 import { InputBar } from './InputBar'
+import { useComposerMode } from './subagents/goalPresentation'
 import { setBotsSnapshotLocal } from './bots/botsStore'
 import { clearComposerPluginsLocal, type ComposerPluginItem } from './composer/composerPluginsStore'
 import { clearComposerConversationsLocal, setComposerConversationsLocal } from './composer/composerConversationsStore'
@@ -317,6 +318,31 @@ describe('InputBar with real command editor', () => {
     expect(await screen.findByRole('option', { name: /^persistent\b/ })).toHaveTextContent('在本轮持续推进')
     rerender(<InputBar onSend={vi.fn()} conversationId="persistent-picker" unfinishedGoal />)
     expect(screen.queryByRole('option', { name: /^persistent\b/ })).not.toBeInTheDocument()
+  })
+
+  it('serializes the picker mode once per accepted send and keeps a rejected draft editable', async () => {
+    const send = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true)
+    const id = 'persistent-ui'
+    function ChatComposer() {
+      const { persistent } = useComposerMode(id, undefined, true, false)
+      return <>
+        <button aria-pressed={persistent?.active} onClick={persistent?.toggle}>∞</button>
+        <InputBar conversationId={id} onSend={send} persistent={persistent} />
+      </>
+    }
+    render(<ChatComposer />)
+    const toggle = screen.getByRole('button', { name: '∞' })
+    fireEvent.click(toggle)
+    paste('检查安装包')
+    expect(getComposerDraft(id)?.input).toBe('检查安装包')
+    for (const count of [1, 2]) {
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: '发送' })) })
+      expect(send).toHaveBeenNthCalledWith(count, '/persistent 检查安装包', [], expect.anything())
+      expect(toggle).toHaveAttribute('aria-pressed', count === 1 ? 'true' : 'false')
+    }
+    paste('普通消息')
+    fireEvent.click(screen.getByRole('button', { name: '发送' }))
+    await waitFor(() => expect(send).toHaveBeenLastCalledWith('普通消息', [], expect.anything()))
   })
 
   it('removes persistent mode without losing the task', async () => {

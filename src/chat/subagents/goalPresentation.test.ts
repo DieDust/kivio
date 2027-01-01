@@ -1,6 +1,9 @@
+// @vitest-environment jsdom
+import { act, renderHook } from '@testing-library/react'
+import { getComposerDraft, setComposerDraft } from '../composerDraft'
 import { describe, expect, it } from 'vitest'
 import type { GoalState } from '../types'
-import { composerGoal, goalCompletedAt } from './goalPresentation'
+import { composerGoal, goalCompletedAt, useComposerMode } from './goalPresentation'
 
 const goal: GoalState = {
   id: 'g', version: 1, objective: '检查商品', status: 'completed', criteria: [],
@@ -10,6 +13,40 @@ const messages = [
   { id: 'request', role: 'user' as const, timestamp: 90 },
   { id: 'result', role: 'assistant' as const, timestamp: 95 },
 ]
+
+describe('useComposerMode', () => {
+  it('disarms the picker on navigation, incompatible modes and explicit goals', () => {
+    const a = { id: 'persistent-first', available: true }
+    const { result, rerender } = renderHook(
+      ({ id, available }) => useComposerMode(id, undefined, available, false), { initialProps: a })
+    act(() => result.current.persistent!.toggle())
+    expect(result.current.persistent?.selected).toBe(true)
+    rerender({ ...a, id: 'persistent-second' })
+    expect(result.current.persistent?.selected).toBe(false)
+    rerender(a)
+    expect(result.current.persistent?.selected).toBe(false)
+    act(() => result.current.persistent!.toggle())
+    rerender({ ...a, available: false })
+    expect(result.current.persistent).toBeUndefined()
+    rerender(a)
+    expect(result.current.persistent?.selected).toBe(false)
+    act(() => setComposerDraft(a.id, { input: '/goal check', quotes: [], attachments: [] }))
+    expect(result.current.persistent).toBeUndefined()
+    expect(result.current.goalDraft).toBe(true)
+  })
+
+  it('mirrors a typed command and removes only the prefix, preserving image positions and quotes', () => {
+    const id = 'persistent-explicit'
+    const prefix = '  /Persistent  '
+    setComposerDraft(id, { input: prefix + 'verify', quotes: ['quoted'],
+      attachments: [{ id: 'file', type: 'image', path: 'picture.png', name: 'picture.png', offset: prefix.length + 2 }] })
+    const { result } = renderHook(() => useComposerMode(id, undefined, true, false))
+    expect(result.current.persistent).toMatchObject({ active: true, selected: false })
+    act(() => result.current.persistent!.toggle())
+    expect(result.current.persistent?.active).toBe(false)
+    expect(getComposerDraft(id)).toMatchObject({ input: 'verify', quotes: ['quoted'], attachments: [{ offset: 2 }] })
+  })
+})
 
 describe('composerGoal', () => {
   it('keeps the completed receipt until a new user turn, including a same-second send', () => {

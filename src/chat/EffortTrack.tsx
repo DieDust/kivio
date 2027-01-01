@@ -200,7 +200,7 @@ export function EffortTrack({ ratio, mark, steps, held, automatic, cancelled = f
           )}
         </g>
       </svg>
-      {!automatic && <span ref={knobRef} className="kv-effort__knob" style={{
+      {!automatic && count > 0 && <span ref={knobRef} className="kv-effort__knob" style={{
         left: `calc(${trackInset}px + (100% - ${trackInset * 2}px) * ${position})`,
         transform: `translate(-50%, -50%) scale(${frame.scale + 0.04 * Math.abs(frame.force) - squeeze}, ${frame.scale - 0.055 * Math.abs(frame.force) + squeeze})`,
       }} />}
