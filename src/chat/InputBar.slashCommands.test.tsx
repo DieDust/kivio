@@ -210,9 +210,8 @@ describe('InputBar with real command editor', () => {
     paste(`请执行/${command}`)
     fireEvent.click(await screen.findByText(command))
     const chip = screen.getByRole('textbox').querySelector(`[data-command="cli:${agent}:${command}"]`)
-    expect(chip).toHaveTextContent(command)
-    expect(chip?.textContent).not.toContain('/')
-    expect(chip?.querySelector('svg')).not.toBeNull()
+    expect(chip?.textContent).toBe('/' + command)
+    expect(chip?.querySelector('svg')).toBeNull()
     fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
     await waitFor(() => expect(send).toHaveBeenCalledWith(`请执行/${command}`, [], expect.anything()))
   })
@@ -316,6 +315,23 @@ describe('InputBar with real command editor', () => {
     expect(screen.queryByRole('option', { name: /^goal\b/ })).not.toBeInTheDocument()
     rerender(<InputBar onSend={vi.fn()} conversationId="builtin-goal-picker" />)
     expect(await screen.findByRole('option', { name: /^goal\b/ })).toBeInTheDocument()
+  })
+
+  it.each([false, true])('submits image + /goal as a single steer with the configured key (Enter steers: %s)', async enterSteers => {
+    const conversationId = 'running-goal-image-' + enterSteers
+    const input = '/goal 按截图修复'
+    const image: PendingAttachment = { id: 'shot', type: 'image', name: 'test.png', path: 'C:/chat/test.png' }
+    setComposerDraft(conversationId, { input, quotes: [], attachments: [{ ...image, offset: 0 }] })
+    const steer = vi.fn()
+    const send = vi.fn()
+    render(<InputBar disabled conversationId={conversationId} onSend={send} onSendWhileRunning={steer}
+      runningSubmitMode={enterSteers ? 'steer' : 'queue'} canSteerWhileRunning />)
+    const editor = screen.getByRole('textbox')
+    expect(editor).toHaveTextContent('test.png/goal 按截图修复')
+    fireEvent.keyDown(editor, { key: 'Enter', ctrlKey: !enterSteers })
+    await waitFor(() => expect(steer).toHaveBeenCalledWith(input, [image], undefined, 'steer'))
+    expect(steer).toHaveBeenCalledOnce()
+    expect(send).not.toHaveBeenCalled()
   })
 
   it('keeps a native goal command verbatim when an image chip precedes it', async () => {

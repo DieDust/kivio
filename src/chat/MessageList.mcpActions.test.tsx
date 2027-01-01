@@ -1025,7 +1025,7 @@ describe('Kivio action receipts in conversation history', () => {
     expect(fileChip).not.toHaveTextContent('@')
 
     expect(container.querySelector('[data-entity-kind="skill"]')).toHaveTextContent('caveman')
-    expect(container.querySelector('[data-entity-kind="command"]')).toHaveTextContent('plan')
+    expect(container.querySelector('[data-entity-kind="command"]')).toHaveTextContent('/plan')
     expect(screen.getByText(/user@xiaod\.com/)).toBeVisible()
   })
 

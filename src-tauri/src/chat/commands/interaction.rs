@@ -727,6 +727,8 @@ pub(crate) fn chat_submit_user_choice(
 /// 返回 `false` = 没进去（此刻没有在跑的轮次 / 该协议不支持 / 对端拒绝），前端据此把这条留在
 /// 队列里，按普通消息在轮末发出去。注意「进去了」不等于「已生效」：真正生效的信号是那张
 /// `user_steer` 卡的事件，前端收到才把队列里那条出队。
+/// 支持交接的客户端还可以收到 "handoff"。此时仅请求本步完成后交还发送权，
+/// 原始输入和附件仍归客户端持有，按普通消息准备视觉输入、目标、技能及引用。
 #[cfg_attr(feature = "desktop", tauri::command)]
 pub(crate) async fn chat_steer_message(
     state: State<'_, AppState>,
@@ -735,7 +737,24 @@ pub(crate) async fn chat_steer_message(
     content: String,
     attachments: Option<Vec<String>>,
     text_attachments: Option<Vec<TextAttachmentInput>>,
-) -> Result<bool, String> {
+    allow_turn_handoff: Option<bool>,
+) -> Result<Value, String> {
+    if allow_turn_handoff == Some(true)
+        && (attachments.as_ref().is_some_and(|paths| !paths.is_empty())
+            || defer_command_injection(&content))
+        && state
+            .external_live_sessions()
+            .injection_control(&conversation_id)
+            .is_none()
+    {
+        return Ok(
+            if state.chat_runtime().request_input_handoff(&conversation_id) {
+                Value::String("handoff".into())
+            } else {
+                Value::Bool(false)
+            },
+        );
+    }
     inject_running_message(
         &state,
         conversation_id,
@@ -743,6 +762,26 @@ pub(crate) async fn chat_steer_message(
         content,
         attachments.unwrap_or_default(),
         text_attachments,
+        crate::external_agents::session::live::MessageInjectionKind::Steer,
+    )
+    .await
+    .map(Value::Bool)
+}
+
+/// Background senders don't own a composer queue and must receive a real admission.
+pub(crate) async fn steer_text(
+    state: State<'_, AppState>,
+    conversation_id: String,
+    steer_id: String,
+    content: String,
+) -> Result<bool, String> {
+    inject_running_message(
+        &state,
+        conversation_id,
+        steer_id,
+        content,
+        Vec::new(),
+        None,
         crate::external_agents::session::live::MessageInjectionKind::Steer,
     )
     .await

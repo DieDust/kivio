@@ -1023,12 +1023,19 @@ button.kv-citation-row:is(:hover, :focus-visible) .kv-source-title {
 .chat-inline-entity[data-entity-kind="file"] {
   color: var(--accent);
 }
-.chat-composer-command > :first-child,
+.chat-composer-command[data-command-kind="command"],
+.chat-inline-entity[data-entity-kind="command"] {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  padding-inline: 0.32em;
+  font-weight: 600;
+  box-decoration-break: clone;
+}
+.chat-composer-command[data-command-kind="skill"] > :first-child,
 .chat-bot-mention > :first-child,
 .chat-plugin-mention > :first-child,
 .chat-conversation-mention > :first-child,
 .chat-file-mention > :first-child,
-.chat-inline-entity > :first-child {
+.chat-inline-entity:not([data-entity-kind="command"]) > :first-child {
   vertical-align: -0.18em;
   margin-right: 0.24em;
 }

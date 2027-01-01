@@ -30,6 +30,16 @@ function setup(messages: QueuedMessage[]) {
 }
 
 describe('QueuedMessages', () => {
+  it.each([['zh', '当前步骤结束后优先发送'], ['en', 'Sending next when this step finishes']] as const)(
+    'displays the literal slash and a single pending handoff in %s', (lang, label) => {
+      render(<QueuedMessages lang={lang} onInsert={vi.fn()}
+        messages={[queued({ steering: true, handoff: true, content: '/goal 按图修改' })]} />)
+      expect(screen.getByText('/goal').closest('.chat-user-bubble')).toBeVisible()
+      expect(screen.getByRole('status')).toHaveTextContent(label)
+      expect(screen.queryByRole('button', { name: '立即插入' })).toBeNull()
+    },
+  )
+
   it('空队列不渲染任何东西', () => {
     const { container } = render(
       <QueuedMessages

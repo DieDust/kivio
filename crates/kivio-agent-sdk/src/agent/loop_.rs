@@ -739,6 +739,7 @@ async fn answer_boundary(
             answer.absorb(state);
             return Err(AgentFailure::hook("finish_turn")(message));
         }
+        Ok(_) if env.host.control.yield_after_step() => return Ok(AnswerBoundary::Finish(answer)),
         Ok(super::session::TurnDecision::Continue) => {
             answer.absorb(state);
             return Ok(AnswerBoundary::Continue);
@@ -941,7 +942,8 @@ async fn run_agent_loop_inner(
                                 decision.map_err(AgentFailure::hook("finish_turn"))?,
                         };
                         if host.control.active()
-                            && matches!(decision, super::session::TurnDecision::Stop)
+                            && (host.control.yield_after_step()
+                                || matches!(decision, super::session::TurnDecision::Stop))
                         {
                             let mut result = cancelled_run_result_from_state(&mut state);
                             result.status = super::types::AgentRunStatus::Completed;

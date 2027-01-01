@@ -39,6 +39,8 @@ struct ChatRunIndexes {
     pending_steering: HashMap<String, Vec<SteeringMessage>>,
     pending_follow_up: HashMap<String, Vec<SteeringMessage>>,
     pending_goal_user_queue: HashSet<String>,
+    // Only the requesting generation yields. The client still owns the draft.
+    input_handoffs: HashSet<u64>,
     auto_compact_failures: HashMap<String, (String, u32)>,
     context_measurements: HashMap<String, LiveContextMeasurement>,
 }
@@ -256,6 +258,21 @@ impl ChatRuntimeState {
         }
     }
 
+    /// Request an ordinary send at the next safe model boundary. Never pick
+    /// a winner in a parallel comparison or cancel a running tool.
+    pub fn request_input_handoff(&self, conversation_id: &str) -> bool {
+        let mut indexes = self.indexes();
+        let Some(active) = indexes.active_generations.get(conversation_id) else {
+            return false;
+        };
+        if active.len() != 1 {
+            return false;
+        }
+        let generation = *active.keys().next().expect("one active generation");
+        indexes.input_handoffs.insert(generation);
+        true
+    }
+
     pub fn push_steering_for_generation(
         &self,
         conversation_id: &str,
@@ -366,7 +383,12 @@ impl ChatRuntimeState {
             return false;
         }
         let queue = match kind {
-            kivio_agent_sdk::agent::events::InputKind::Steer => &indexes.pending_steering,
+            kivio_agent_sdk::agent::events::InputKind::Steer => {
+                if indexes.input_handoffs.contains(&generation) {
+                    return true;
+                }
+                &indexes.pending_steering
+            }
             kivio_agent_sdk::agent::events::InputKind::FollowUp => &indexes.pending_follow_up,
         };
         queue
@@ -834,6 +856,13 @@ impl kivio_agent_sdk::agent::control::AgentRunControl for ChatRunControl {
         }
     }
 
+    fn yield_after_step(&self) -> bool {
+        self.runtime
+            .indexes()
+            .input_handoffs
+            .contains(&self.generation)
+    }
+
     fn has_pending(&self, kind: kivio_agent_sdk::agent::events::InputKind) -> bool {
         self.runtime
             .has_pending_for_generation(&self.conversation_id, self.generation, kind)
@@ -849,7 +878,8 @@ impl kivio_agent_sdk::agent::control::AgentRunControl for ChatRunControl {
 
 fn cancel_generations(indexes: &mut ChatRunIndexes, conversation_id: &str) {
     if let Some(active) = indexes.active_generations.remove(conversation_id) {
-        for token in active.into_values() {
+        for (generation, token) in active {
+            indexes.input_handoffs.remove(&generation);
             token.cancel();
         }
     }
@@ -858,6 +888,7 @@ fn cancel_generations(indexes: &mut ChatRunIndexes, conversation_id: &str) {
 fn retire_generation(indexes: &mut ChatRunIndexes, conversation_id: &str, generation: u64) {
     if let Some(active) = indexes.active_generations.get_mut(conversation_id) {
         if let Some(token) = active.remove(&generation) {
+            indexes.input_handoffs.remove(&generation);
             token.cancel();
         }
         if active.is_empty() {
@@ -892,6 +923,30 @@ fn retire_reply(indexes: &mut ChatRunIndexes, conversation_id: &str, run_id: &st
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn input_handoff_is_cooperative_and_scoped_to_one_generation() {
+        use kivio_agent_sdk::agent::control::AgentRunControl;
+        let runtime = Arc::new(ChatRuntimeState::default());
+        assert!(!runtime.request_input_handoff("thread"));
+        let first = runtime.begin_generation("thread");
+        let sibling = runtime.begin_generation("thread");
+        let control = ChatRunControl::new(&runtime, "thread", first);
+        assert!(!runtime.request_input_handoff("thread"));
+        runtime.end_generation("thread", sibling);
+        assert!(runtime.request_input_handoff("thread"));
+        assert!(control.active() && control.yield_after_step());
+        assert!(runtime
+            .take_steering_for_generation("thread", first)
+            .is_empty());
+        runtime.end_generation("thread", first);
+        assert!(!control.yield_after_step());
+        let next = runtime.begin_generation("thread");
+        assert!(!ChatRunControl::new(&runtime, "thread", next).yield_after_step());
+        assert!(runtime.request_input_handoff("thread"));
+        runtime.cancel_conversation("thread");
+        assert!(runtime.indexes().input_handoffs.is_empty());
+    }
 
     #[test]
     fn run_id_interrupt_stops_only_its_own_live_generation() {

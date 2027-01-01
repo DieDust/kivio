@@ -119,13 +119,11 @@ pub(super) async fn send_now(
             let accepted = if external_unavailable {
                 false
             } else {
-                super::super::commands::interaction::chat_steer_message(
+                super::super::commands::interaction::steer_text(
                     state,
                     target.id,
                     entry.id.clone(),
                     entry.text.clone(),
-                    None,
-                    None,
                 )
                 .await?
             };

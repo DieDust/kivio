@@ -3928,13 +3928,11 @@ async fn try_confirmed_mailbox_steer(
     let Some(run_id) = state.chat_protocol().single_running_id(target_id) else {
         return false;
     };
-    let accepted = super::commands::interaction::chat_steer_message(
+    let accepted = super::commands::interaction::steer_text(
         state.clone(),
         target_id.to_owned(),
         steer_id.to_owned(),
         prompt.to_owned(),
-        None,
-        None,
     )
     .await
     .unwrap_or(false);

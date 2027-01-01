@@ -169,6 +169,39 @@ describe('useMessageQueue', () => {
     expect(result.current.queued['conv-1'][2]).toMatchObject({ content: '明确排队', steering: false })
   })
 
+  it.each(['', '/goal 按图片修改', '/wizard 检查'])('prepares a rich insert before older queued work exactly once (%s)', async content => {
+    const attachments: PendingAttachment[] = [{ id: 'img', type: 'image', name: 'mock.png', path: 'mock.png' }]
+    const { result, onSendMessage } = setup()
+    mockSteer.mockResolvedValueOnce('handoff')
+    let id = ''
+    act(() => {
+      result.current.enqueue(conversation.id, 'later', [])
+      id = result.current.enqueue(conversation.id, content, attachments)!.id
+    })
+    await act(async () => {
+      expect(await result.current.steer(conversation.id, id)).toBe(true)
+      expect(await result.current.steer(conversation.id, id)).toBe(false)
+    })
+    expect(mockSteer).toHaveBeenCalledTimes(1)
+    expect(onSendMessage).not.toHaveBeenCalled()
+    expect(result.current.queued[conversation.id][1]).toMatchObject({ handoff: true, steering: true })
+    await act(async () => { await result.current.settleAfterRun(conversation.id, conversation) })
+    expect(onSendMessage).toHaveBeenCalledOnce()
+    expect(onSendMessage).toHaveBeenCalledWith(content, attachments, { conversationOverride: conversation })
+    expect(result.current.queued[conversation.id].map(m => m.content)).toEqual(['later'])
+  })
+
+  it('does not lose a command when the next turn cannot start', async () => {
+    const { result, onSendMessage } = setup(false)
+    mockSteer.mockResolvedValueOnce('handoff')
+    await act(async () => {
+      result.current.commands.sendWhileRunning(conversation, '/goal verify', [], undefined, { mode: 'steer', canSteer: true })
+    })
+    await act(async () => { await result.current.settleAfterRun(conversation.id, conversation) })
+    expect(onSendMessage).toHaveBeenCalledOnce()
+    expect(result.current.queued[conversation.id][0]).toMatchObject({ content: '/goal verify', handoff: false, steering: false })
+  })
+
   it.each(['steer', 'followUp'] as const)('deferred skill %s preserves the original task and attachments for normal sending', async (kind) => {
     mockSteer.mockResolvedValue(false)
     mockFollowUp.mockResolvedValue(false)

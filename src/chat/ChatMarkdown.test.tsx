@@ -255,7 +255,7 @@ describe('ChatMarkdown 行内统一对象（Bot、本地文件、命令与技能
       expect(dockPreview).toHaveBeenCalledWith('src/chat/InputBar.tsx', { line: 42, conversationId: 'conv_main' })
 
       expect(container.querySelector('[data-entity-kind="skill"]')).toHaveTextContent('caveman')
-      expect(container.querySelector('[data-entity-kind="command"]')).toHaveTextContent('plan')
+      expect(container.querySelector('[data-entity-kind="command"]')).toHaveTextContent('/plan')
 
       const convView = render(
         <OpenDelegatedConversation.Provider value={openConversation}>

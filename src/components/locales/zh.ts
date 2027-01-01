@@ -2632,6 +2632,7 @@ export const zh = {
   chatQueueRestore: '点击撤回到输入框',
   chatQueueRemove: '移出队列',
   chatFollowUpRejected: '排队失败，轮末发送',
+  chatSteerHandoff: '当前步骤结束后优先发送',
   chatSteerRejected: '未能插入，仍在排队，可重试',
   chatQueueInsert: '立即插入',
   chatQueueInsertUnavailable: '当前运行时不支持插入，将在本轮结束后发送',
