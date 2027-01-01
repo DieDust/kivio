@@ -26,6 +26,8 @@ pub mod chat;
 pub mod commands;
 mod computer_control;
 pub mod connectors;
+#[cfg(feature = "desktop")]
+mod desktop_link;
 pub mod dock;
 pub mod external_agents;
 pub mod fonts;
@@ -51,8 +53,6 @@ pub mod offline_models;
 mod opencode_free;
 pub mod path_env;
 pub mod peer_handoff;
-#[cfg(feature = "desktop")]
-mod plugin_link;
 pub mod plugins;
 pub mod proc;
 pub mod prompts;
@@ -88,7 +88,7 @@ pub mod windows_ocr;
 use std::time::Duration;
 
 #[cfg(feature = "desktop")]
-use plugin_link::PluginLink;
+use desktop_link::DesktopLink;
 #[cfg(feature = "desktop")]
 use tauri::Manager;
 #[cfg(all(feature = "desktop", target_os = "macos"))]
@@ -229,9 +229,10 @@ pub fn run() {
     // Installers register plugins.deep-link.desktop. Windows/Linux deliver an
     // argv URL, while macOS can deliver Opened even before setup. Keep only the
     // latest destination until the desktop is ready to create the chat window.
-    let (plugin_links, mut plugin_link_rx) =
-        tokio::sync::watch::channel(PluginLink::from_args(&std::env::args().collect::<Vec<_>>()));
-    let instance_links = plugin_links.clone();
+    let (desktop_links, mut desktop_link_rx) = tokio::sync::watch::channel(DesktopLink::from_args(
+        &std::env::args().collect::<Vec<_>>(),
+    ));
+    let instance_links = desktop_links.clone();
 
     tauri::Builder::default()
         .register_asynchronous_uri_scheme_protocol("kivio-preview", |context, request, responder| {
@@ -241,7 +242,7 @@ pub fn run() {
             });
         })
         .plugin(init_single_instance(move |app, args, _cwd| {
-            if let Some(link) = PluginLink::from_args(&args) {
+            if let Some(link) = DesktopLink::from_args(&args) {
                 instance_links.send_replace(Some(link));
             } else if let Err(err) = open_settings_window_for_activation(app) {
                 eprintln!("Single-instance activation failed: {err}");
@@ -480,9 +481,9 @@ pub fn run() {
                 tokio::time::sleep(Duration::from_millis(500)).await;
                 let mut initial = true;
                 loop {
-                    let link = plugin_link_rx.borrow_and_update().clone();
+                    let link = desktop_link_rx.borrow_and_update().clone();
                     let opened = match link {
-                        Some(link) => shortcuts::open_plugin_details(&app_handle, &link),
+                        Some(link) => shortcuts::open_desktop_link(&app_handle, &link),
                         None if initial && !skip_chat_on_launch => open_chat_window(&app_handle),
                         None => Ok(()),
                     };
@@ -490,7 +491,7 @@ pub fn run() {
                         eprintln!("Failed to open desktop window: {err}");
                     }
                     initial = false;
-                    if plugin_link_rx.changed().await.is_err() {
+                    if desktop_link_rx.changed().await.is_err() {
                         break;
                     }
                 }
@@ -1042,8 +1043,8 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             tauri::RunEvent::Opened { urls } => {
                 if let [url] = urls.as_slice() {
-                    if let Some(link) = PluginLink::parse(url.as_str()) {
-                        plugin_links.send_replace(Some(link));
+                    if let Some(link) = DesktopLink::parse(url.as_str()) {
+                        desktop_links.send_replace(Some(link));
                     }
                 }
             }

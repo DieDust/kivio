@@ -1183,6 +1183,11 @@ export const ConversationList = memo(function ConversationList({
       {menuState && menuConversation && (
         <ConversationContextMenu
           anchor={menuState.anchor}
+          copyTarget={{
+            id: menuConversation.id,
+            title: displayConversationTitle(menuConversation.title, menuConversation.preview) || t.chatLibUntitled,
+            worktree: menuConversation.worktree?.path,
+          }}
           conversationFolder={menuConversation.folder}
           conversationProjectId={menuConversation.project_id ?? menuConversation.projectId ?? null}
           conversationSetId={menuConversation.set_id ?? menuConversation.setId ?? null}

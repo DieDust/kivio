@@ -446,6 +446,25 @@ describe('ConversationList pin and archive', () => {
     expect(screen.getByRole('button', { name: '留下的对话' })).toBe(remaining)
   })
 
+  it.each([
+    ['zh', '复制深度链接', 'kivio://chat/conv_selected'],
+    ['zh', '复制工作目录', 'D:/worktree'],
+    ['zh', '复制对话标题', '原会话标题'],
+    ['en', 'Copy as Markdown', '# Exported'],
+  ] as const)('copies the right-clicked conversation via %s %s', async (lang, option, expected) => {
+    const user = userEvent.setup()
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
+    const markdown = vi.spyOn(chatApi, 'conversationMarkdown').mockResolvedValue('# Exported')
+    const selected = { ...conversation, id: 'conv_selected', worktree: { path: 'D:/worktree', branch: 'branch' } }
+    const { container } = render(<ConversationList {...listProps} lang={lang} conversations={[selected]} />)
+    fireEvent.contextMenu(container.querySelector('.kv-conv-row')!)
+    await user.hover(screen.getByRole('menuitem', { name: lang === 'zh' ? '复制' : 'Copy' }))
+    await user.click(screen.getByRole('menuitem', { name: option }))
+    expect(write).toHaveBeenCalledWith(expected)
+    if (lang === 'en') expect(markdown).toHaveBeenCalledWith(selected.id, lang)
+    else expect(markdown).not.toHaveBeenCalled()
+  })
+
   it('opens context menu on right-click without rename, pin, or native session', async () => {
     const user = userEvent.setup()
     const { container } = render(<ConversationList {...listProps} />)

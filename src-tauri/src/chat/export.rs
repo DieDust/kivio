@@ -199,16 +199,21 @@ pub(crate) fn render_conversation_markdown(conversation: &Conversation, language
 pub(crate) fn chat_export_conversation_markdown(
     app: AppHandle,
     conversation_id: String,
-    path: String,
+    path: Option<String>,
     language: String,
-) -> Result<(), String> {
-    if path.trim().is_empty() {
+) -> Result<Option<String>, String> {
+    if path.as_deref().is_some_and(|path| path.trim().is_empty()) {
         return Err("export path is empty".to_string());
     }
     let conversation = load_conversation(&app, &conversation_id)?;
     let markdown = render_conversation_markdown(&conversation, &language);
+    // Clipboard and file export must use the same full conversation projection.
+    let Some(path) = path else {
+        return Ok(Some(markdown));
+    };
     std::fs::write(Path::new(&path), markdown)
-        .map_err(|err| format!("write conversation export: {err}"))
+        .map_err(|err| format!("write conversation export: {err}"))?;
+    Ok(None)
 }
 
 #[cfg_attr(feature = "desktop", tauri::command)]

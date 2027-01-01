@@ -1,7 +1,8 @@
 import { FolderIcon as FolderOpen } from '../components/FileIcon'
 import { useEffect, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { Download, Pencil, Trash2 } from 'lucide-react'
+import { Copy, Download, Folder, Pencil, Trash2 } from 'lucide-react'
+import { copySidebarText } from './sidebarCopy'
 import { useT } from '../components/i18n'
 import type { ConversationMenuAnchor } from './ConversationContextMenu'
 import { useCloseAnimation } from './useCloseAnimation'
@@ -10,7 +11,8 @@ import { isRemoteWebSession } from '../api/remoteBridge'
 
 interface ProjectContextMenuProps {
   anchor: ConversationMenuAnchor
-  hasRootFolder: boolean
+  name: string
+  rootFolder: string
   onRename: () => void
   onOpenFolder: () => void
   onImportFromCli: () => void
@@ -20,7 +22,8 @@ interface ProjectContextMenuProps {
 
 export function ProjectContextMenu({
   anchor,
-  hasRootFolder,
+  name,
+  rootFolder,
   onRename,
   onOpenFolder,
   onImportFromCli,
@@ -28,6 +31,7 @@ export function ProjectContextMenu({
   onClose: onCloseProp,
 }: ProjectContextMenuProps) {
   const t = useT()
+  const hasRootFolder = Boolean(rootFolder)
   const remoteWeb = isRemoteWebSession()
   const menuRef = useRef<HTMLDivElement>(null)
   const pos = useClampedMenuPosition(menuRef, anchor)
@@ -70,6 +74,22 @@ export function ProjectContextMenu({
       >
         <Pencil strokeWidth={1.75} />
         {t.chatRename}
+      </button>
+      <button type="button" role="menuitem" className="kv-menu-item" onClick={() => {
+        void copySidebarText(t, name)
+        onClose()
+      }}>
+        <Copy strokeWidth={1.75} />
+        {t.chatCopyProjectName}
+      </button>
+      <button type="button" role="menuitem" className="kv-menu-item"
+        disabled={!hasRootFolder} title={hasRootFolder ? rootFolder : t.chatPickFolderFirst}
+        onClick={() => {
+          void copySidebarText(t, rootFolder)
+          onClose()
+        }}>
+        <Folder strokeWidth={1.75} />
+        {t.chatCopyWorkdir}
       </button>
       {!remoteWeb && (
         <button

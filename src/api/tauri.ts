@@ -3,7 +3,7 @@
 
 import { convertFileSrc, invokeEntity, invokeLocalHost, listen } from './environmentIpc'
 import { Channel } from '@tauri-apps/api/core'
-import { getVersion } from '@tauri-apps/api/app'
+import { getIdentifier, getVersion } from '@tauri-apps/api/app'
 import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window'
 import type {
   ChatProtocolDelivery,
@@ -2119,6 +2119,7 @@ export const api = {
 
   // 应用信息
   getAppVersion: () => getVersion(),
+  getAppIdentifier: () => getIdentifier(),
   openSettingsWindow: () => invokeLocalHost<void>('open_settings_window'),
   closeTranslatorWindow: () => invokeLocalHost<void>('close_translator_window'),
 

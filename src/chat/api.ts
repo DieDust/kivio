@@ -1550,6 +1550,10 @@ export function chatApiFor(view?: EnvironmentView) {
     return invoke<ChatSet>('chat_import_set_backup', { path })
   },
 
+  async conversationMarkdown(conversationId: string, language: 'zh' | 'en'): Promise<string> {
+    return invoke<string>('chat_export_conversation_markdown', { conversationId, path: null, language })
+  },
+
   async exportConversationMarkdown(
     conversationId: string,
     path: string,
