@@ -3,7 +3,7 @@ import { effortPalette, trackInset as TRACK_INSET } from './effortAppearance'
 import { environmentReadScope, environmentView, subscribeReadScope } from '../api/environmentView'
 import type { ExternalModelChange } from './externalModelEffort'
 import { providerModelLabel } from '../data/modelCatalog'
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { PersistentPicker } from './subagents/goalPresentation'
 import { Infinity as InfinityIcon, Loader2, Lock, Zap } from 'lucide-react'
@@ -810,16 +810,23 @@ function EffortSlider({
   const dotRefs = useRef<(HTMLButtonElement | null)[]>([])
   type Point = { ratio: number; index: number }
   type Rail = { start: number; travel: number }
-  type Drag = Point & Rail & { pointer: number }
+  type Drag = Point & Rail & { pointer: number; toggleAt?: number }
   // Pointerup can arrive before React paints the last move. Retain every
   // crossing synchronously, even for a quick reversal in a single frame.
   const gesture = useRef<Drag | null>(null)
-  const [drag, showDrag] = useState<Drag | null>(null)
-  const setDrag = (next: Drag | null) => {
+  // Keep the release pose independent of provider writes. Persistent is a
+  // real stop on the rail, but it never becomes a provider thinking level.
+  const [contact, showContact] = useState<Drag | { ratio: number; cancelled: boolean } | null>(null)
+  const drag = contact && 'pointer' in contact ? contact : null
+  const setDrag = (next: Drag) => {
     gesture.current = next
-    showDrag(next)
+    showContact(next)
   }
-  type Landing = Point & { awaiting: (string | null)[]; write?: 'queued' | Promise<void>; cancelled?: boolean }
+  const finishDrag = (ratio: number, cancelled = false) => {
+    gesture.current = null
+    showContact({ ratio, cancelled })
+  }
+  type Landing = { index: number; awaiting: (string | null)[]; write?: 'queued' | Promise<void> }
   const [landing, setLanding] = useState<Landing | null>(null)
   const landedValue = landing && steps[landing.index]?.value
 
@@ -856,8 +863,7 @@ function EffortSlider({
     return () => window.clearTimeout(timer)
   }, [value, landing, landedValue])
   const hasSpeed = serviceTiers.length > 0
-  const continuous = persistent?.active
-  if (steps.length === 0 && !hasSpeed && !continuous) {
+  if (steps.length === 0 && !hasSpeed && !persistent?.active) {
     if (!pending) return null
     return (
       <div className="kv-agent-picker__effort" aria-hidden="true">
@@ -867,22 +873,28 @@ function EffortSlider({
     )
   }
 
-  const count = steps.length
+  const modeIndex = persistent ? steps.length : -1
+  const modeLocked = !!(persistent?.restriction || busy || persistent?.running)
+  const locked = disabled || !!(persistent?.active && modeLocked)
+  const stops = persistent ? [...steps, { disabled: modeLocked, hasIcon: true }] : steps
+  const count = stops.length
   const valueIndex = value == null ? -1 : steps.findIndex((step) => step.value === value)
-  const preview = continuous ? null : drag ?? landing
-  const shownIndex = preview?.index ?? valueIndex
-  const firstEnabledIndex = steps.findIndex((step) => !step.disabled)
-  const tabStopIndex = shownIndex >= 0 && !steps[shownIndex]?.disabled ? shownIndex : firstEnabledIndex
+  const selectedIndex = persistent?.active ? modeIndex : landing?.index ?? valueIndex
+  const shownIndex = drag?.index ?? selectedIndex
+  const continuous = !!persistent && shownIndex === modeIndex
+  const firstEnabledIndex = stops.findIndex((step) => !step.disabled)
+  const tabStopIndex = shownIndex >= 0 && !stops[shownIndex]?.disabled ? shownIndex : firstEnabledIndex
   const persistentTip = persistent?.restriction ? t[persistent.restriction]
     : persistent?.running ? t.chatPersistentRunning
     : busy ? t.chatPersistentBusy
-    : continuous ? t.chatPersistentOff : t.chatPersistentDescription
-  const shownTitle = continuous ? 'Persistent' : preview ? steps[preview.index].label : title
+    : persistent?.active ? t.chatPersistentOff : t.chatPersistentDescription
+  const shownTitle = continuous ? 'Persistent' : drag || landing ? steps[shownIndex]?.label ?? title : title
   const mark = shownIndex >= 0 ? stepRatio(shownIndex, count) : 0
-  const ratio = preview?.ratio ?? mark
+  const ratio = contact?.ratio ?? mark
 
   const pointAt = (clientX: number, rail: Rail, previous: number): Point | null => {
-    const position = count === 1 ? 1 : Math.min(1, Math.max(0, (clientX - rail.start) / rail.travel))
+    const end = modeLocked && modeIndex > 0 ? stepRatio(modeIndex - 1, count) : 1
+    const position = count === 1 ? 1 : Math.min(end, Math.max(0, (clientX - rail.start) / rail.travel))
     const target = position * (count - 1)
     // Keep the outer fifth on wide tracks. On compact tracks allow up to
     // a thumb radius, leaving a neutral zone even with many levels.
@@ -893,49 +905,44 @@ function EffortSlider({
       // A rail press starts at the nearest enabled mark. Only a drag
       // remembers the last mark reached when reversing direction.
       for (let i = 0; i < count; i++) {
-        if (!steps[i].disabled && (index < 0 || Math.abs(i - target) < Math.abs(index - target))) index = i
+        if (!stops[i].disabled && (index < 0 || Math.abs(i - target) < Math.abs(index - target))) index = i
       }
     } else if (target > index) {
       for (let i = index + 1; i <= target + captureRadius && i < count; i++) {
-        if (!steps[i].disabled) index = i
+        if (!stops[i].disabled) index = i
       }
     } else {
       for (let i = index - 1; i >= target - captureRadius && i >= 0; i--) {
-        if (!steps[i].disabled) index = i
+        if (!stops[i].disabled) index = i
       }
     }
     return index < 0 ? null : { ratio: position, index }
   }
 
-  const release = (point: Point) => {
-    if (steps[point.index].value === (landedValue ?? value)) {
-      // A small adjustment within the same level retains its pending write.
-      setLanding({ awaiting: [], ...landing, ...point, cancelled: false })
-      return
-    }
+  const release = (index: number) => {
+    if (locked || !stops[index] || stops[index].disabled) return
+    if (persistent && persistent.active !== (index === modeIndex)) persistent.toggle()
+    if (index === modeIndex || steps[index].value === (landedValue ?? value)) return
     const awaiting = new Set(landing?.awaiting)
     awaiting.add(value)
     if (landedValue) awaiting.add(landedValue)
-    setLanding({ ...point, awaiting: [...awaiting], write: 'queued', cancelled: false })
+    setLanding({ index, awaiting: [...awaiting], write: 'queued' })
   }
 
   const cancelDrag = (pointer: number) => {
     const active = gesture.current
     if (!active || pointer !== active.pointer) return
-    setDrag(null)
-    // Return from the visible thumb, not an earlier pointerup coordinate.
-    if (landing) setLanding({ ...landing, ratio: active.ratio, cancelled: true })
-    else if (valueIndex >= 0) setLanding({ index: valueIndex, ratio: active.ratio, awaiting: [], cancelled: true })
+    finishDrag(active.ratio, true)
   }
 
   const moveBy = (delta: number) => {
     const focusedIndex = dotRefs.current.findIndex((node) => node === document.activeElement)
-    let index = shownIndex >= 0 && !steps[shownIndex]?.disabled
+    let index = shownIndex >= 0 && !stops[shownIndex]?.disabled
       ? shownIndex
       : (focusedIndex >= 0 ? focusedIndex : (delta > 0 ? -1 : count))
-    do { index += delta } while (index >= 0 && index < count && steps[index].disabled)
+    do { index += delta } while (index >= 0 && index < count && stops[index].disabled)
     if (index < 0 || index >= count) return
-    release({ index, ratio: stepRatio(index, count) })
+    release(index)
     dotRefs.current[index]?.focus()
   }
 
@@ -984,20 +991,17 @@ function EffortSlider({
           {continuous || count > 0 ? shownTitle : (activeTierLabel ?? t.chatFastMode)}
         </span>
       </span>
-      {continuous ? (
-        <div key="continuous" className="kv-effort__track kv-effort__continuous" aria-hidden="true"
-          style={{ '--persistent-inset': `${(1 - mark) * 100}%` } as CSSProperties}>
-          <EffortTrack ratio={1} mark={1} held={false} automatic={false} steps={[]} knobRef={knobRef} />
-        </div>
-      ) : count > 0 && (
+      {count > 0 && (
         <div
           role="group"
           aria-label={t.chatThinkingEffort}
-          aria-disabled={disabled || undefined}
+          aria-disabled={locked || undefined}
           aria-busy={refreshing || undefined}
-          className={`kv-effort__track${drag != null ? ' is-dragging' : ''}${disabled ? ' is-disabled' : ''}`}
+          className={`kv-effort__track${continuous ? ' kv-effort__continuous' : ''}${drag ? ' is-dragging' : ''}${locked ? ' is-disabled' : ''}`}
           onPointerDown={(event) => {
-            if (gesture.current || disabled || event.button !== 0) return
+            if (gesture.current || locked || event.button !== 0) return
+            const onMode = dotRefs.current[modeIndex]?.contains(event.target as Node)
+            if (onMode && modeLocked) return
             // Measure once so rapid pointer samples never force a layout.
             const rect = event.currentTarget.getBoundingClientRect()
             const knob = knobRef.current?.getBoundingClientRect()
@@ -1008,7 +1012,8 @@ function EffortSlider({
             if (!point) return
             event.preventDefault()
             event.currentTarget.setPointerCapture?.(event.pointerId)
-            setDrag({ ...point, ...rail, pointer: event.pointerId })
+            const toggleAt = onMode && persistent?.active ? event.clientX : undefined
+            setDrag({ ...point, ...rail, pointer: event.pointerId, toggleAt })
           }}
           onPointerMove={(event) => {
             const active = gesture.current
@@ -1020,62 +1025,68 @@ function EffortSlider({
               index = pointAt(sample.clientX, active, index)?.index ?? index
             }
             const point = pointAt(event.clientX, active, index)
-            if (point && (point.ratio !== active.ratio || point.index !== active.index)) setDrag({ ...active, ...point })
+            const toggleAt = active.toggleAt != null && Math.abs(event.clientX - active.toggleAt) <= 3 ? active.toggleAt : undefined
+            if (point && (point.ratio !== active.ratio || point.index !== active.index || toggleAt !== active.toggleAt)) {
+              setDrag({ ...active, ...point, toggleAt })
+            }
           }}
           onPointerUp={(event) => {
             const active = gesture.current
             if (!active || event.pointerId !== active.pointer) return
             const point = pointAt(event.clientX, active, active.index)
-            setDrag(null)
-            if (!point) return
-            release(point)
+            finishDrag(point?.ratio ?? active.ratio)
+            if (!point || locked) return
+            const tapped = active.toggleAt != null && Math.abs(event.clientX - active.toggleAt) <= 3
+            if (tapped && persistent?.active && point.index === modeIndex) persistent.toggle()
+            else release(point.index)
             dotRefs.current[point.index]?.focus({ preventScroll: true })
           }}
           onPointerCancel={event => cancelDrag(event.pointerId)}
           onLostPointerCapture={event => cancelDrag(event.pointerId)}
           onKeyDown={(event) => {
-            if (disabled || drag) return
+            if (locked || drag) return
             if (event.key === 'ArrowRight') { event.preventDefault(); moveBy(1) }
             if (event.key === 'ArrowLeft') { event.preventDefault(); moveBy(-1) }
           }}
         >
           <EffortTrack ratio={ratio} mark={mark} held={drag != null} automatic={shownIndex < 0}
-            cancelled={Boolean(landing?.cancelled)} steps={steps} knobRef={knobRef} />
+            cancelled={!!contact && 'cancelled' in contact && contact.cancelled} steps={stops} knobRef={knobRef}
+            knobIcon={continuous && <>
+              <InfinityIcon aria-hidden="true" size={16} strokeWidth={2.2} />
+              {persistent?.running && <InfinityIcon aria-hidden="true" size={16} strokeWidth={2.6} className="kv-effort__orbit" />}
+            </>} />
           {steps.map((step, index) => (
             <button
               key={step.value}
               ref={(node) => { dotRefs.current[index] = node }}
               type="button"
               role="menuitemradio"
-              aria-checked={index === valueIndex}
+              aria-checked={!persistent?.active && index === valueIndex}
               aria-label={step.label}
               title={step.title ?? step.label}
-              disabled={disabled || step.disabled}
-              tabIndex={!disabled && index === tabStopIndex ? 0 : -1}
+              disabled={locked || step.disabled}
+              tabIndex={!locked && index === tabStopIndex ? 0 : -1}
               // 指针操作由轨道统一处理（连续预览、松手提交）；这里只接键盘触发的 click。
               onClick={(event) => {
                 if (event.detail !== 0 || drag) return
-                release({ index, ratio: stepRatio(index, count) })
+                release(index)
               }}
               className="kv-effort__dot"
               style={{ left: stepPosition(stepRatio(index, count)) }}
             />
           ))}
-        </div>
-      )}
-      {persistent && (
-        <span className="kv-effort__infinity">
-          <IconButton shape="circle" size="sm" variant="ghost" label={t.chatPersistentToggle}
-            aria-pressed={persistent.active} title={persistentTip}
-            aria-description={persistentTip}
-            disabled={!!persistent.restriction || busy || persistent.running || !!drag || (!continuous && disabled)}
-            onClick={persistent.toggle}>
-            <InfinityIcon aria-hidden="true" strokeWidth={2.2} />
-          </IconButton>
-          {persistent.running && (
-            <InfinityIcon aria-hidden="true" size={15} strokeWidth={2.6} className="kv-effort__orbit" />
+          {persistent && (
+            <span className="kv-effort__infinity" style={{ left: stepPosition(1) }}>
+              <IconButton ref={node => { dotRefs.current[modeIndex] = node }}
+                shape="circle" size="xs" variant="ghost" label={t.chatPersistentToggle}
+                aria-pressed={persistent.active} title={persistentTip} aria-description={persistentTip}
+                disabled={modeLocked || disabled}
+                onClick={event => { if (event.detail === 0 && !drag) persistent.toggle() }}>
+                {!continuous && <InfinityIcon aria-hidden="true" strokeWidth={2.2} />}
+              </IconButton>
+            </span>
           )}
-        </span>
+        </div>
       )}
       {speedButton}
     </div>

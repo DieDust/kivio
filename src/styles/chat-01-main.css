@@ -1186,6 +1186,89 @@ button.chat-inline-entity:focus-visible {
   margin-bottom: -1px;
 }
 .chat-composer-environment:empty { display: none; }
+.chat-persistent-run {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  white-space: nowrap;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1;
+  --orbit-color: #7441bc;
+  --orbit-light: #8541d8;
+}
+
+.dark .chat-persistent-run {
+  --orbit-color: #d2aafa;
+  --orbit-light: #fff6ff;
+}
+
+.chat-persistent-orbit {
+  position: relative;
+  width: 31px;
+  height: 31px;
+  display: inline-grid;
+  place-items: center;
+  margin-inline-end: 7px;
+  color: var(--orbit-color);
+}
+
+.chat-persistent-orbit > .chat-persistent-ring,
+.chat-persistent-tracer,
+.chat-persistent-tracer svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.chat-persistent-ring {
+  opacity: .4;
+}
+
+.chat-persistent-tracer {
+  transform: rotate(-70deg);
+  filter: drop-shadow(0 0 2px var(--orbit-color));
+}
+
+.chat-persistent-tracer svg:last-child {
+  color: var(--orbit-light);
+  filter: drop-shadow(0 0 1px var(--orbit-color));
+}
+
+@keyframes chat-persistent-turn {
+  to { transform: rotate(290deg); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chat-persistent-tracer {
+    animation: chat-persistent-turn 2.4s linear infinite;
+  }
+}
+
+.chat-persistent-label {
+  font-weight: 500;
+}
+
+.chat-persistent-clock {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 7px;
+  padding-inline-start: 12px;
+  margin-inline-start: 12px;
+  border-inline-start: 1px solid color-mix(in srgb, var(--text) 20%, transparent);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+  font-size: 11.5px;
+}
+
+.chat-persistent-clock b {
+  margin-inline-end: 2px;
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--text);
+}
+
 .chat-composer-status > [data-chat-goal-card] {
   flex-basis: 100%;
   min-width: 0;

@@ -2523,9 +2523,8 @@ const ChatEditor = memo(function ChatEditor({
   const lastDisplayMessageId = displayMessages[displayMessageCount - 1]?.id
 
   const activeBotId = currentConversation?.bot_id ?? currentConversation?.botId ?? null
-  const currentConversationInFlight = Boolean(
-    currentConversation?.id && executionOwner.snapshot(currentConversation.id).inFlight,
-  )
+  const currentRun = currentConversation?.id ? executionOwner.snapshot(currentConversation.id) : null
+  const currentConversationInFlight = !!currentRun?.inFlight
   // The user bubble can be optimistic until the host commits the whole turn.
   // Match the transcript and its conversation, including when navigating back.
   const currentTurnRunning = currentConversationInFlight
@@ -2536,6 +2535,7 @@ const ChatEditor = memo(function ChatEditor({
     activeAgentRuntime.kind === 'builtin' && !resuming && !activeBotId,
     currentTurnRunning && hasPersistentRequest(displayMessages),
     persistentRestriction(goalActive, activeAgentPlanMode === 'plan', activeReplyModels.length),
+    currentRun?.startedAt ?? (currentTurnRunning && currentConversation ? previewOwner.timing(currentConversation.id)?.startedAt : null),
   )
   const showEmptyHero = chatView === 'conversation'
     && !conversationOccupied

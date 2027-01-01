@@ -64,6 +64,7 @@ function ChatPopoutBody({
     session.turnRunning && hasPersistentRequest(session.messageListProps.messages),
     persistentRestriction(unfinishedGoal, session.inputBarProps.agentPlanState?.mode === 'plan',
       session.inputBarProps.replyModels?.length ?? 0),
+    session.turnStartedAt,
   )
   const titlebar = (
     <PopoutTitlebar

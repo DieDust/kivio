@@ -27,6 +27,7 @@ export function persistentRestriction(unfinishedGoal: boolean, plan: boolean, mo
 export type PersistentPicker = {
   active: boolean
   running: boolean
+  startedAt?: number | null
   selected: boolean
   restriction?: ReturnType<typeof persistentRestriction> | 'chatPersistentGoalDraft'
   toggle: () => void
@@ -40,6 +41,7 @@ export function useComposerMode(
   available: boolean,
   running: boolean,
   restriction?: ReturnType<typeof persistentRestriction>,
+  startedAt?: number | null,
 ) {
   const key = draftKey(conversationId, undefined, target)
   const snapshot = useCallback(() => {
@@ -60,6 +62,7 @@ export function useComposerMode(
     return {
       active: running || selected || (!blocked && command === 'persistent'),
       running,
+      startedAt: running ? startedAt : undefined,
       selected,
       restriction: running ? undefined : blocked,
       onSent: () => arm(current => current === key ? null : current),
@@ -82,7 +85,7 @@ export function useComposerMode(
         })
       },
     }
-  }, [key, available, blocked, command, running, selected])
+  }, [key, available, blocked, command, running, selected, startedAt])
   return { goalDraft: !!command, persistent }
 }
 

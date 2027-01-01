@@ -25,6 +25,7 @@ import { AssistantPicker } from './centers/AssistantPicker'
 import { MultiModelSelector } from './MultiModelSelector'
 import { isPersistentDraft, persistentRestriction, type PersistentPicker } from './subagents/goalPresentation'
 import { AgentTodoIndicator } from './subagents/AgentTodoIndicator'
+import { PersistentStatus } from './PersistentStatus'
 import { Button, IconButton } from '../components/Button'
 import { TextArea } from '../settings/public/controls'
 import { notifyError } from '../components/appNoticeStore'
@@ -2226,16 +2227,17 @@ export const InputBar = memo(function InputBar({
             )}
               </div>
             )}
-            {(persistentDraft || persistentActive) && (
+            {persistentActive && <PersistentStatus key={persistent.startedAt} startedAt={persistent.startedAt} cancelling={cancelling} />}
+            {persistentDraft && !persistentActive && (
               <div className="flex min-h-7 min-w-0 items-center gap-1.5 text-muted-foreground" title={t.chatPersistentDescription}>
                 <InfinityIcon size={16} aria-hidden="true" />
                 <span className="font-medium">{t.chatPersistentMode}</span>
-                {persistentDraft && <IconButton size="xs" variant="ghost" label={t.chatPersistentOff}
+                <IconButton size="xs" variant="ghost" label={t.chatPersistentOff}
                   onClick={() => {
                     const prefix = input.match(/^\s*\/persistent\s*/i)
                     if (prefix) editorRef.current?.replaceText(0, prefix[0].length, '')
                     editorRef.current?.focus({ preventScroll: true })
-                  }}><X /></IconButton>}
+                  }}><X /></IconButton>
               </div>
             )}
             {goalSlot ? goalSlot(todo) : todo}

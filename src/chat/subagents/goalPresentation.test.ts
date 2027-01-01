@@ -43,6 +43,7 @@ describe('useComposerMode', () => {
     const stored = [{ id: 'old', role: 'user' as const, content: 'previous turn', timestamp: 1 }]
     const { result, rerender } = renderHook((id: string) => useComposerMode(
       id, undefined, true, owner.snapshot(id).inFlight && hasPersistentRequest(owner.overlayMessages(id, stored)),
+      undefined, owner.snapshot(id).startedAt,
     ), { initialProps: a })
     act(() => result.current.persistent!.toggle())
     act(() => {
@@ -55,6 +56,7 @@ describe('useComposerMode', () => {
     expect(result.current.persistent?.active).toBe(false)
     rerender(a)
     expect(result.current.persistent?.running).toBe(true)
+    expect(result.current.persistent?.startedAt).toBe(100)
     owner.observe({ kind: 'drop', conversationId: a })
     rerender(a)
     expect(result.current.persistent).toMatchObject({ active: false, running: false, selected: false })

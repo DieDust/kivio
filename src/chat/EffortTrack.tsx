@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { crest, EffortMotion, EndImpact, glints, liquidPath, type WaterTarget } from './effortMotion'
 import { trackInset } from './effortAppearance'
 
@@ -7,14 +7,15 @@ const scale = trackInset / 16
 type Props = {
   ratio: number
   mark: number
-  steps: readonly { disabled: boolean }[]
+  steps: readonly { disabled: boolean; hasIcon?: boolean }[]
+  knobIcon?: ReactNode
   held: boolean
   automatic: boolean
   cancelled?: boolean
   knobRef: RefObject<HTMLSpanElement>
 }
 
-export function EffortTrack({ ratio, mark, steps, held, automatic, cancelled = false, knobRef }: Props) {
+export function EffortTrack({ ratio, mark, steps, held, automatic, cancelled = false, knobRef, knobIcon }: Props) {
   const count = steps.length
   const id = 'effort' + useId().replace(/[^a-z0-9]/gi, '')
   const host = useRef<HTMLSpanElement>(null)
@@ -151,6 +152,7 @@ export function EffortTrack({ ratio, mark, steps, held, automatic, cancelled = f
             strokeWidth={0.75}
           />
           {Array.from({ length: count }, (_, i) => {
+            if (steps[i].hasIcon) return null
             const x = count === 1 ? w - 16 : 16 + (travel * i) / Math.max(1, count - 1)
             return (
               <circle
@@ -203,7 +205,7 @@ export function EffortTrack({ ratio, mark, steps, held, automatic, cancelled = f
       {!automatic && count > 0 && <span ref={knobRef} className="kv-effort__knob" style={{
         left: `calc(${trackInset}px + (100% - ${trackInset * 2}px) * ${position})`,
         transform: `translate(-50%, -50%) scale(${frame.scale + 0.04 * Math.abs(frame.force) - squeeze}, ${frame.scale - 0.055 * Math.abs(frame.force) + squeeze})`,
-      }} />}
+      }}>{knobIcon}</span>}
     </span>
   )
 }

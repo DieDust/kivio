@@ -691,7 +691,8 @@ export function usePopoutSession(conversationId: string, lang: Lang) {
   const canSteerCurrentConversation =
     (!usesExternalRuntime || externalAgent?.capabilities.steering === 'native')
     && activeReplyModels.length < 2
-  const currentInFlight = executionOwner.snapshot(conversationId).inFlight
+  const currentRun = executionOwner.snapshot(conversationId)
+  const currentInFlight = currentRun.inFlight
 
   const handleSendWhileRunning = useCallback((
     content: string,
@@ -858,6 +859,7 @@ export function usePopoutSession(conversationId: string, lang: Lang) {
     projectName,
     messageListProps,
     turnRunning: currentInFlight || previewOwner.isStreaming(conversationId),
+    turnStartedAt: currentRun.startedAt ?? previewOwner.timing(conversationId)?.startedAt,
     streamError: streamCoarse.streamError,
     interactionSnapshot,
     cancellingInteractions,

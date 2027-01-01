@@ -575,6 +575,7 @@ describe('usePopoutSession run settle', () => {
       sending = Promise.resolve(result.current.inputBarProps.onSend(content, []))
     })
     expect(result.current.turnRunning).toBe(true)
+    expect(result.current.turnStartedAt).toEqual(expect.any(Number))
     expect(result.current.messageListProps.messages.at(-1)).toMatchObject({ content, optimistic: true })
     expect(result.current.conversation?.messages).toHaveLength(1)
     await act(async () => {

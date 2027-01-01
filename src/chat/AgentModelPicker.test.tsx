@@ -8,6 +8,7 @@ import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@te
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentModelPicker, type AgentModelPickerProps } from './AgentModelPicker'
 import { LAST_AGENT_RUNTIME_KEY } from './lastAgentRuntime'
+import { useComposerMode } from './subagents/goalPresentation'
 import type { AgentRuntimeConfig } from './types'
 import type { ExternalAgentModels } from '../api/externalCliSettings'
 
@@ -1083,8 +1084,8 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
     rerenderWith({ persistent: { ...persistent, active: true, selected: true } })
     expect(trigger()).toHaveTextContent('Persistent')
     expect(toggle).toHaveAttribute('aria-pressed', 'true')
-    expect(within(panel()).queryByRole('menuitemradio', { name: 'High' })).toBeNull()
-    expect(panel().querySelector('.kv-effort__knob')).toBeNull()
+    expect(within(panel()).getByRole('menuitemradio', { name: 'High' })).toHaveAttribute('aria-checked', 'false')
+    expect(panel().querySelector('.kv-effort__knob')).not.toBeNull()
     fireEvent.click(toggle)
     expect(persistent.toggle).toHaveBeenCalledTimes(2)
     rerenderWith({ persistent })
@@ -1101,6 +1102,103 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
     rerenderWith({ agentRuntime: { kind: 'chat' } })
     expect(trigger()).not.toHaveTextContent('Persistent')
     expect(screen.queryByRole('button', { name: '切换持续模式' })).toBeNull()
+  })
+
+  it('drags across Max and Persistent in either direction on one rail, committing only on release', async () => {
+    thinkingCapabilitiesForModel.mockResolvedValue({ levels: ['low', 'high', 'max'], offMode: 'supported' })
+    const save = vi.fn()
+    const toggleMode = vi.fn()
+    function Picker() {
+      const { persistent } = useComposerMode('persistent-grip', undefined, true, false)
+      if (!persistent) throw new Error('Expected a built-in picker')
+      return <AgentModelPicker agentRuntime={builtin} providerId="p1" model="persistent-grip"
+        thinkingLevel="max" onThinkingLevelChange={save} onRuntimeChange={vi.fn()}
+        onModelChange={vi.fn()} onExternalModelChange={vi.fn()} persistent={{
+          ...persistent,
+          toggle: () => { toggleMode(); persistent.toggle() },
+        }} />
+    }
+    render(<Picker />)
+    await waitFor(() => expect(trigger()).toHaveTextContent('Max'))
+    openPicker()
+    const track = screen.getByRole('group', { name: '思考强度' })
+    const knob = track.querySelector('.kv-effort__knob')
+    const toggle = screen.getByRole('button', { name: '切换持续模式' })
+    vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 424, 30))
+    const move = (clientX: number, expected: string) => {
+      fireEvent.pointerMove(track, { pointerId: 8, clientX })
+      expect(track.previousElementSibling).toHaveTextContent(expected)
+      expect(track.querySelector('.kv-effort__knob')).toBe(knob)
+    }
+    fireEvent.pointerDown(track, { button: 0, clientX: 312, pointerId: 8 })
+    move(370, 'Max')
+    move(398, 'Persistent')
+    move(350, 'Persistent')
+    expect(toggleMode).not.toHaveBeenCalled()
+    fireEvent.pointerUp(track, { clientX: 350, pointerId: 8 })
+    expect(toggleMode).toHaveBeenCalledTimes(1)
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    expect(track.querySelector('.kv-effort__knob')).toBe(knob)
+    expect(track.querySelector<HTMLElement>('.kv-effort__progress')!.style.getPropertyValue('--kv-effort-ratio')).toBe(String(338 / 400))
+    expect(save).not.toHaveBeenCalled()
+    fireEvent.pointerDown(toggle, { button: 0, clientX: 412, pointerId: 8 })
+    move(354, 'Persistent')
+    move(326, 'Max')
+    move(412, 'Persistent')
+    fireEvent.pointerUp(track, { clientX: 412, pointerId: 8 })
+    expect(toggleMode).toHaveBeenCalledTimes(1)
+    fireEvent.pointerDown(toggle, { button: 0, clientX: 412, pointerId: 8 })
+    move(210, 'High')
+    fireEvent.pointerCancel(track, { pointerId: 8 })
+    expect(track.previousElementSibling).toHaveTextContent('Persistent')
+    expect(toggleMode).toHaveBeenCalledTimes(1)
+    fireEvent.pointerDown(toggle, { button: 0, clientX: 412, pointerId: 8 })
+    move(310, 'Max')
+    move(210, 'High')
+    expect(save).not.toHaveBeenCalled()
+    fireEvent.pointerUp(track, { clientX: 210, pointerId: 8 })
+    expect(toggleMode).toHaveBeenCalledTimes(2)
+    expect(save).toHaveBeenCalledOnce()
+    expect(save).toHaveBeenCalledWith('high')
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    expect(track.previousElementSibling).toHaveTextContent('High')
+    expect(track.querySelector('.kv-effort__knob')).toBe(knob)
+  })
+
+  it('supports keyboard transitions and keeps the provider level when returning from the last stop', async () => {
+    const persistent = { active: false, selected: false, running: false, toggle: vi.fn(), onSent: vi.fn() }
+    const { props, rerenderWith } = renderPicker({ thinkingLevel: 'high', persistent })
+    await waitFor(() => expect(trigger()).toHaveTextContent('High'))
+    openPicker()
+    const last = screen.getByRole('menuitemradio', { name: 'High' })
+    const toggle = screen.getByRole('button', { name: '切换持续模式' })
+    fireEvent.keyDown(last, { key: 'ArrowRight' })
+    expect(persistent.toggle).toHaveBeenCalledOnce()
+    rerenderWith({ persistent: { ...persistent, active: true, selected: true } })
+    expect(toggle).toHaveFocus()
+    fireEvent.keyDown(toggle, { key: 'ArrowLeft' })
+    expect(persistent.toggle).toHaveBeenCalledTimes(2)
+    expect(props.onThinkingLevelChange).not.toHaveBeenCalled()
+    expect(last).toHaveFocus()
+  })
+
+  it('locks a running Persistent turn and skips its disabled endpoint during a goal', async () => {
+    const persistent = { active: true, selected: false, running: true, toggle: vi.fn(), onSent: vi.fn() }
+    const { props, rerenderWith } = renderPicker({ thinkingLevel: 'high', persistent })
+    await waitFor(() => expect(trigger()).toHaveTextContent('Persistent'))
+    openPicker()
+    const track = screen.getByRole('group', { name: '思考强度' })
+    vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 424, 30))
+    fireEvent.pointerDown(track, { button: 0, clientX: 412, pointerId: 1 })
+    fireEvent.pointerUp(track, { clientX: 12, pointerId: 1 })
+    expect(track.previousElementSibling).toHaveTextContent('Persistent')
+    rerenderWith({ persistent: { ...persistent, active: false, running: false, restriction: 'chatPersistentGoal' } })
+    fireEvent.pointerDown(track, { button: 0, clientX: 312, pointerId: 1 })
+    fireEvent.pointerMove(track, { clientX: 500, pointerId: 1 })
+    fireEvent.pointerUp(track, { clientX: 500, pointerId: 1 })
+    expect(track.previousElementSibling).toHaveTextContent('High')
+    expect(persistent.toggle).not.toHaveBeenCalled()
+    expect(props.onThinkingLevelChange).not.toHaveBeenCalled()
   })
 
   it('选择某一档回调原始等级值，且不关闭弹层', async () => {

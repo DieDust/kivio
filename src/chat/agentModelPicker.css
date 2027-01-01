@@ -287,28 +287,13 @@ html[data-focus-source="keyboard"] .kv-agent-picker__agent:focus-visible {
   --effort-inactive: color-mix(in srgb, var(--text) 14%, var(--theme-surface));
 }
 
-/* The infinity button stays in place as the liquid reaches its centre. */
-.kv-effort__continuous {
-  margin-inline-end: calc(-12px - var(--kv-control-h) / 2);
-  pointer-events: none;
-}
-
+/* The final stop stays on the same rail, underneath the moving thumb. */
 .kv-effort__infinity {
-  position: relative;
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
   display: inline-flex;
-  flex-shrink: 0;
   border-radius: 50%;
-  background: var(--effort-inactive, var(--theme-surface-muted));
-  transition: background-color var(--kv-dur-fast), box-shadow var(--kv-dur-fast);
-}
-
-[data-persistent="true"] > .kv-effort__infinity {
-  background: white;
-  box-shadow: 0 0 0 1px rgb(44 21 84 / 9%), 0 1px 5px rgb(44 21 84 / 14%);
-}
-
-[data-persistent="true"] > .kv-effort__infinity svg {
-  color: var(--effort-ink);
 }
 
 .kv-effort__orbit {
@@ -329,12 +314,6 @@ html[data-focus-source="keyboard"] .kv-agent-picker__agent:focus-visible {
     stroke-dasharray: 14 42;
     animation: kv-effort-orbit 1.8s linear infinite;
   }
-
-  .kv-effort__continuous {
-    transition: clip-path 220ms var(--kv-ease-out);
-    clip-path: inset(-6px -6px round 16px);
-    @starting-style { clip-path: inset(-6px var(--persistent-inset) -6px -6px round 16px); }
-  }
 }
 
 .kv-effort__track.is-placeholder::before {
@@ -345,7 +324,11 @@ html[data-focus-source="keyboard"] .kv-agent-picker__agent:focus-visible {
   border-radius: 99px;
 }
 
-.kv-effort__track.is-disabled,
+.kv-effort__track.is-disabled.kv-effort__continuous {
+  cursor: default;
+}
+
+.kv-effort__track.is-disabled:not(.kv-effort__continuous),
 .kv-effort__track.is-placeholder {
   pointer-events: none;
   opacity: .55;
@@ -407,6 +390,10 @@ html[data-focus-source="keyboard"] .kv-effort__dot:focus-visible::after {
 
 .kv-effort__knob {
   position: absolute;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  color: var(--effort-ink);
   top: 50%;
   width: 25.5px;
   height: 25.5px;
@@ -416,7 +403,7 @@ html[data-focus-source="keyboard"] .kv-effort__dot:focus-visible::after {
   box-shadow: 0 1px 3px rgb(8 21 48 / 11%), 0 3px 10px rgb(8 21 48 / 13%);
 }
 
-.kv-effort__knob::after {
+.kv-effort__knob:empty::after {
   content: '';
   position: absolute;
   inset: 50% auto auto 50%;
