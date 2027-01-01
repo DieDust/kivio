@@ -1104,6 +1104,44 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
     expect(screen.queryByRole('button', { name: '切换持续模式' })).toBeNull()
   })
 
+  it('leaves the gap before Persistent inert but allows dragging across it on short effort lists', async () => {
+    thinkingCapabilitiesForModel.mockResolvedValue({ levels: ['low', 'high'], offMode: 'unsupported' })
+    const persistent = { active: false, selected: false, running: false, toggle: vi.fn(), onSent: vi.fn() }
+    const { props, rerenderWith } = renderPicker({ thinkingLevel: 'high', persistent })
+    await waitFor(() => expect(trigger()).toHaveTextContent('High'))
+    openPicker()
+    const track = screen.getByRole('group', { name: '思考强度' })
+    const toggle = screen.getByRole('button', { name: '切换持续模式' })
+    const knob = track.querySelector('.kv-effort__knob')
+    // 254px axis with 12px insets: High at 196, then a gap, then ∞ at 242.
+    vi.spyOn(track, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 254, 30))
+    const pressGap = (clientX: number) => {
+      fireEvent.pointerDown(track, { button: 0, clientX, pointerId: 3 })
+      fireEvent.pointerUp(track, { clientX, pointerId: 3 })
+      expect(persistent.toggle).not.toHaveBeenCalled()
+      expect(props.onThinkingLevelChange).not.toHaveBeenCalled()
+    }
+    pressGap(225)
+    fireEvent.pointerDown(track, { button: 0, clientX: 196, pointerId: 3 })
+    fireEvent.pointerMove(track, { clientX: 225, pointerId: 3 })
+    expect(track.previousElementSibling).toHaveTextContent('High')
+    fireEvent.pointerMove(track, { clientX: 235, pointerId: 3 })
+    expect(track.previousElementSibling).toHaveTextContent('Persistent')
+    expect(persistent.toggle).not.toHaveBeenCalled()
+    fireEvent.pointerUp(track, { clientX: 235, pointerId: 3 })
+    expect(persistent.toggle).toHaveBeenCalledOnce()
+    persistent.toggle.mockClear()
+    rerenderWith({ persistent: { ...persistent, active: true, selected: true } })
+    pressGap(212)
+    fireEvent.pointerDown(toggle, { button: 0, clientX: 242, pointerId: 3 })
+    fireEvent.pointerMove(track, { clientX: 212, pointerId: 3 })
+    expect(track.previousElementSibling).toHaveTextContent('Persistent')
+    fireEvent.pointerUp(track, { clientX: 196, pointerId: 3 })
+    expect(persistent.toggle).toHaveBeenCalledOnce()
+    expect(props.onThinkingLevelChange).not.toHaveBeenCalled()
+    expect(track.querySelector('.kv-effort__knob')).toBe(knob)
+  })
+
   it('drags across Max and Persistent in either direction on one rail, committing only on release', async () => {
     thinkingCapabilitiesForModel.mockResolvedValue({ levels: ['low', 'high', 'max'], offMode: 'supported' })
     const save = vi.fn()

@@ -7,7 +7,8 @@ const scale = trackInset / 16
 type Props = {
   ratio: number
   mark: number
-  steps: readonly { disabled: boolean; hasIcon?: boolean }[]
+  steps: readonly { disabled: boolean }[]
+  effortEnd: number
   knobIcon?: ReactNode
   held: boolean
   automatic: boolean
@@ -15,7 +16,7 @@ type Props = {
   knobRef: RefObject<HTMLSpanElement>
 }
 
-export function EffortTrack({ ratio, mark, steps, held, automatic, cancelled = false, knobRef, knobIcon }: Props) {
+export function EffortTrack({ ratio, mark, steps, held, automatic, cancelled = false, effortEnd, knobRef, knobIcon }: Props) {
   const count = steps.length
   const id = 'effort' + useId().replace(/[^a-z0-9]/gi, '')
   const host = useRef<HTMLSpanElement>(null)
@@ -77,11 +78,14 @@ export function EffortTrack({ ratio, mark, steps, held, automatic, cancelled = f
     return () => cancelAnimationFrame(handle)
   }, [motion, width, reduced])
 
-  const w = Math.max(32, width / scale)
-  const travel = w - 32
+  // Keep the pointer and the thumb on one continuous axis. Only the painted
+  // liquid ends at the last effort mark, leaving the mode button on its own.
+  const axis = Math.max(32, width / scale)
+  const travel = (axis - 32) * effortEnd
+  const w = travel + 32
   const position = held ? ratio : frame.ratio
   const squeeze = held ? 0 : frame.squeeze
-  const at = 16 + travel * position
+  const at = 16 + (axis - 32) * Math.min(position, effortEnd)
   const end = automatic ? w : Math.min(w, at + 16)
   const paint = (name: string) => 'url(#' + id + name + ')'
   const wake = liquidPath(w, at, frame, 0)
@@ -96,7 +100,7 @@ export function EffortTrack({ ratio, mark, steps, held, automatic, cancelled = f
   return (
     <span ref={host} className="kv-effort__progress" aria-hidden="true"
       style={{ '--kv-effort-ratio': position } as CSSProperties}>
-      <svg viewBox={`0 -15 ${w} 30`} width="100%" height={30 * scale} preserveAspectRatio="none">
+      {count > 0 && <svg viewBox={`0 -15 ${w} 30`} width={effortEnd === 1 ? '100%' : w * scale} height={30 * scale} preserveAspectRatio="none">
         <defs>
           <linearGradient id={id + 'liquid'} x1="0%" y1="0%" x2="100%" y2="0%">
             <stop offset="0" stopColor={first} />
@@ -152,7 +156,6 @@ export function EffortTrack({ ratio, mark, steps, held, automatic, cancelled = f
             strokeWidth={0.75}
           />
           {Array.from({ length: count }, (_, i) => {
-            if (steps[i].hasIcon) return null
             const x = count === 1 ? w - 16 : 16 + (travel * i) / Math.max(1, count - 1)
             return (
               <circle
@@ -168,7 +171,7 @@ export function EffortTrack({ ratio, mark, steps, held, automatic, cancelled = f
           {blast < 1 && (
             <>
               <circle
-                cx={w - 16}
+                cx={axis - 16}
                 cy={0}
                 r={15 + pulse * 17}
                 stroke={mid}
@@ -176,7 +179,7 @@ export function EffortTrack({ ratio, mark, steps, held, automatic, cancelled = f
                 fill="none"
                 strokeWidth={2.5 - 2 * pulse}
               />
-              {crest(w, blast).map(({ i, x, y, r, neck, body, light }) => {
+              {crest(axis, blast).map(({ i, x, y, r, neck, body, light }) => {
                 const hue = i % 2 === 0 ? mid : lastHue
                 return (
                   <g key={i}>
@@ -201,8 +204,8 @@ export function EffortTrack({ ratio, mark, steps, held, automatic, cancelled = f
             </>
           )}
         </g>
-      </svg>
-      {!automatic && count > 0 && <span ref={knobRef} className="kv-effort__knob" style={{
+      </svg>}
+      {!automatic && <span ref={knobRef} className="kv-effort__knob" style={{
         left: `calc(${trackInset}px + (100% - ${trackInset * 2}px) * ${position})`,
         transform: `translate(-50%, -50%) scale(${frame.scale + 0.04 * Math.abs(frame.force) - squeeze}, ${frame.scale - 0.055 * Math.abs(frame.force) + squeeze})`,
       }}>{knobIcon}</span>}

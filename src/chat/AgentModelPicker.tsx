@@ -876,7 +876,14 @@ function EffortSlider({
   const modeIndex = persistent ? steps.length : -1
   const modeLocked = !!(persistent?.restriction || busy || persistent?.running)
   const locked = disabled || !!(persistent?.active && modeLocked)
-  const stops = persistent ? [...steps, { disabled: modeLocked, hasIcon: true }] : steps
+  // Reserve the same space for ∞ even on models with only two effort levels.
+  // Paint, hit testing and release all use these same stop positions.
+  const effortEnd = persistent ? 0.8 : 1
+  const stops = steps.map((step, i) => ({
+    disabled: step.disabled,
+    ratio: stepRatio(i, steps.length) * effortEnd,
+  }))
+  if (persistent) stops.push({ disabled: modeLocked, ratio: 1 })
   const count = stops.length
   const valueIndex = value == null ? -1 : steps.findIndex((step) => step.value === value)
   const selectedIndex = persistent?.active ? modeIndex : landing?.index ?? valueIndex
@@ -889,30 +896,34 @@ function EffortSlider({
     : busy ? t.chatPersistentBusy
     : persistent?.active ? t.chatPersistentOff : t.chatPersistentDescription
   const shownTitle = continuous ? 'Persistent' : drag || landing ? steps[shownIndex]?.label ?? title : title
-  const mark = shownIndex >= 0 ? stepRatio(shownIndex, count) : 0
+  const mark = stops[shownIndex]?.ratio ?? 0
   const ratio = contact?.ratio ?? mark
 
   const pointAt = (clientX: number, rail: Rail, previous: number): Point | null => {
-    const end = modeLocked && modeIndex > 0 ? stepRatio(modeIndex - 1, count) : 1
+    const end = modeLocked ? effortEnd : 1
     const position = count === 1 ? 1 : Math.min(end, Math.max(0, (clientX - rail.start) / rail.travel))
-    const target = position * (count - 1)
-    // Keep the outer fifth on wide tracks. On compact tracks allow up to
-    // a thumb radius, leaving a neutral zone even with many levels.
-    const radius = TRACK_INSET * (count - 1) / rail.travel
-    const captureRadius = Math.min(0.3, Math.max(0.2, radius)) + Number.EPSILON * count
-    let index = previous
+    // Scale the capture zone by the particular interval being crossed.
+    const capture = (from: number, to: number) => {
+      const span = Math.abs(stops[to].ratio - stops[from].ratio)
+      return Math.min(0.3 * span, Math.max(0.2 * span, TRACK_INSET / rail.travel)) + Number.EPSILON
+    }
+    let index = stops[previous] ? previous : -1
     if (index < 0) {
       // A rail press starts at the nearest enabled mark. Only a drag
       // remembers the last mark reached when reversing direction.
+      let best = Infinity
       for (let i = 0; i < count; i++) {
-        if (!stops[i].disabled && (index < 0 || Math.abs(i - target) < Math.abs(index - target))) index = i
+        const distance = Math.abs(stops[i].ratio - position)
+        if (stops[i].disabled || distance >= best) continue
+        index = i
+        best = distance
       }
-    } else if (target > index) {
-      for (let i = index + 1; i <= target + captureRadius && i < count; i++) {
+    } else if (position > stops[index].ratio) {
+      for (let i = index + 1; i < count && stops[i].ratio - position <= capture(i - 1, i); i++) {
         if (!stops[i].disabled) index = i
       }
     } else {
-      for (let i = index - 1; i >= target - captureRadius && i >= 0; i--) {
+      for (let i = index - 1; i >= 0 && position - stops[i].ratio <= capture(i + 1, i); i--) {
         if (!stops[i].disabled) index = i
       }
     }
@@ -1008,6 +1019,9 @@ function EffortSlider({
             const grabbed = knob && knob.width > 0 && event.clientX >= knob.left && event.clientX <= knob.right
             const offset = grabbed ? event.clientX - knob.left - knob.width / 2 : 0
             const rail = { start: rect.left + TRACK_INSET + offset, travel: Math.max(1, rect.width - 2 * TRACK_INSET) }
+            // Crossing the gap keeps pointer capture. A new press on the
+            // empty surface must not accidentally enable a different mode.
+            if (persistent && !grabbed && !onMode && event.clientX > rail.start + rail.travel * effortEnd + TRACK_INSET) return
             const point = pointAt(event.clientX, rail, grabbed ? shownIndex : -1)
             if (!point) return
             event.preventDefault()
@@ -1050,7 +1064,7 @@ function EffortSlider({
           }}
         >
           <EffortTrack ratio={ratio} mark={mark} held={drag != null} automatic={shownIndex < 0}
-            cancelled={!!contact && 'cancelled' in contact && contact.cancelled} steps={stops} knobRef={knobRef}
+            cancelled={!!contact && 'cancelled' in contact && contact.cancelled} steps={steps} effortEnd={effortEnd} knobRef={knobRef}
             knobIcon={continuous && <>
               <InfinityIcon aria-hidden="true" size={16} strokeWidth={2.2} />
               {persistent?.running && <InfinityIcon aria-hidden="true" size={16} strokeWidth={2.6} className="kv-effort__orbit" />}
@@ -1072,17 +1086,17 @@ function EffortSlider({
                 release(index)
               }}
               className="kv-effort__dot"
-              style={{ left: stepPosition(stepRatio(index, count)) }}
+              style={{ left: stepPosition(stops[index].ratio) }}
             />
           ))}
           {persistent && (
-            <span className="kv-effort__infinity" style={{ left: stepPosition(1) }}>
+            <span className="kv-effort__infinity" style={{ ...effortPalette('persistent'), left: stepPosition(1) }}>
               <IconButton ref={node => { dotRefs.current[modeIndex] = node }}
-                shape="circle" size="xs" variant="ghost" label={t.chatPersistentToggle}
+                shape="circle" size="sm" variant="ghost" label={t.chatPersistentToggle}
                 aria-pressed={persistent.active} title={persistentTip} aria-description={persistentTip}
                 disabled={modeLocked || disabled}
                 onClick={event => { if (event.detail === 0 && !drag) persistent.toggle() }}>
-                {!continuous && <InfinityIcon aria-hidden="true" strokeWidth={2.2} />}
+                {!continuous && <InfinityIcon className="kv-effort__mode-icon" aria-hidden="true" strokeWidth={2.2} />}
               </IconButton>
             </span>
           )}

@@ -287,13 +287,23 @@ html[data-focus-source="keyboard"] .kv-agent-picker__agent:focus-visible {
   --effort-inactive: color-mix(in srgb, var(--text) 14%, var(--theme-surface));
 }
 
-/* The final stop stays on the same rail, underneath the moving thumb. */
+/* Separate surface for the mode, with the same drag target in both states. */
 .kv-effort__infinity {
   position: absolute;
   top: 50%;
   transform: translate(-50%, -50%);
   display: inline-flex;
   border-radius: 50%;
+  background: color-mix(in srgb, var(--effort-mid) 9%, var(--theme-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--effort-mid) 19%, transparent);
+}
+
+.kv-effort__mode-icon {
+  color: var(--effort-ink);
+}
+
+.dark .kv-effort__mode-icon {
+  color: var(--effort-night);
 }
 
 .kv-effort__orbit {
@@ -309,6 +319,10 @@ html[data-focus-source="keyboard"] .kv-agent-picker__agent:focus-visible {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .kv-effort__knob:has(.kv-effort__orbit) > svg:first-child {
+    opacity: .48;
+  }
+
   .kv-effort__orbit {
     display: block;
     stroke-dasharray: 14 42;
@@ -346,7 +360,7 @@ html[data-focus-source="keyboard"] .kv-agent-picker__agent:focus-visible {
   pointer-events: none;
 }
 
-.kv-effort__progress svg {
+.kv-effort__progress > svg {
   overflow: visible;
   border-radius: 99px;
   box-shadow: 0 2px 7px rgb(14 24 48 / 8%);
@@ -401,6 +415,12 @@ html[data-focus-source="keyboard"] .kv-effort__dot:focus-visible::after {
   border-radius: 50%;
   background: white;
   box-shadow: 0 1px 3px rgb(8 21 48 / 11%), 0 3px 10px rgb(8 21 48 / 13%);
+}
+
+.kv-effort__continuous .kv-effort__knob {
+  background: linear-gradient(140deg, var(--effort-last), var(--effort-ink));
+  color: var(--effort-highlight);
+  box-shadow: 0 2px 7px color-mix(in srgb, var(--effort-mid) 32%, transparent);
 }
 
 .kv-effort__knob:empty::after {
