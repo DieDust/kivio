@@ -312,30 +312,6 @@ html[data-focus-source="keyboard"] .kv-agent-picker__agent:focus-visible {
   color: var(--effort-night);
 }
 
-.kv-effort__orbit {
-  display: none;
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  pointer-events: none;
-}
-
-@keyframes kv-effort-orbit {
-  to { stroke-dashoffset: -56; }
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .kv-effort__knob:has(.kv-effort__orbit) > svg:first-child {
-    opacity: .48;
-  }
-
-  .kv-effort__orbit {
-    display: block;
-    stroke-dasharray: 14 42;
-    animation: kv-effort-orbit 1.8s linear infinite;
-  }
-}
-
 .kv-effort__track.is-placeholder::before {
   content: '';
   position: absolute;
@@ -479,8 +455,13 @@ html[data-focus-source="keyboard"] .kv-effort__dot:focus-visible::after {
 }
 
 .kv-effort__continuous .kv-effort__knob {
-  background: linear-gradient(140deg, var(--effort-last), var(--effort-ink));
-  color: var(--effort-highlight);
+  background: transparent;
+  box-shadow: none;
+}
+
+/* In the slider the canvas already provides the glass behind the glyph. */
+.has-material > .kv-effort__knob .kv-persistent-mark::before {
+  display: none;
 }
 
 .has-material > .kv-effort__knob {

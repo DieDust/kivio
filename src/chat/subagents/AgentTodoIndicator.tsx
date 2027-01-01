@@ -116,7 +116,7 @@ export function AgentTodoIndicator({ todoState, placement = 'titlebar' }: AgentT
         type="button"
         className={
           inStatusBar
-            ? 'flex h-[22px] shrink-0 items-center gap-1.5 rounded-[6px] px-1.5 text-[12px] font-medium text-neutral-700 transition-colors duration-[var(--kv-dur-instant)] hover:bg-neutral-900/[0.05]'
+            ? 'chat-todo-status shrink-0 gap-1.5 rounded-lg px-1.5 transition-colors duration-[var(--kv-dur-instant)] hover:bg-neutral-900/[0.05]'
             : `flex h-8 min-w-0 max-w-[18rem] shrink items-center gap-1.5 rounded-lg px-2 text-[12px] font-medium transition duration-[var(--kv-dur-instant)] active:scale-[0.97] ${
                 allDone
                   ? 'text-neutral-500 hover:bg-neutral-900/[0.05] hover:text-neutral-800'
@@ -129,9 +129,9 @@ export function AgentTodoIndicator({ todoState, placement = 'titlebar' }: AgentT
         onClick={() => setOpen((value) => !value)}
       >
         {allDone ? (
-          <CheckCircle2 size={14} strokeWidth={2} className="shrink-0 text-success" />
+          <CheckCircle2 size={inStatusBar ? 16 : 14} strokeWidth={2} className="shrink-0 text-success" />
         ) : (
-          <ListTodo size={14} strokeWidth={2} className="shrink-0 text-neutral-500" />
+          <ListTodo size={inStatusBar ? 16 : 14} strokeWidth={2} className="shrink-0 text-neutral-500" />
         )}
         <span className="shrink-0 tabular-nums">
           <span className="chat-todo-caption">{allDone ? t.agentTodoChipDone : t.agentTodoChip} </span>{completedCount}/{countedTotal}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Circle, Infinity as InfinityIcon } from 'lucide-react'
+import { PersistentMark } from './PersistentMark'
 import { useLang, useT } from '../components/i18n'
 
 type Props = { startedAt?: number | null; cancelling?: boolean }
@@ -21,15 +21,7 @@ export function PersistentStatus({ startedAt, cancelling }: Props) {
   )
   return (
     <div className="chat-persistent-run" title={hint} aria-label={t.chatPersistentMode} role="group">
-      <span className="chat-persistent-orbit" aria-hidden="true">
-        <Circle className="chat-persistent-ring" strokeWidth={0.5} />
-        {!cancelling && <span className="chat-persistent-tracer">
-          <Circle strokeWidth={0.6} strokeDasharray="6 64" opacity={0.5} />
-          <Circle strokeWidth={0.8} strokeDasharray="3 64" strokeDashoffset={-3} />
-          <Circle strokeWidth={2.25} strokeDasharray="0.01 64" strokeDashoffset={-6} />
-        </span>}
-        <InfinityIcon size={19} strokeWidth={1.8} />
-      </span>
+      <PersistentMark running={!cancelling} />
       <span className="chat-persistent-label">{cancelling ? t.chatStopping : t.chatPersistentProcessing}</span>
       {startedAt != null && <span role="timer" className="chat-persistent-clock">
         {seconds >= 3600 && <span><b>{Math.floor(seconds / 3600)}</b>{t.chatPersistentHours}</span>}

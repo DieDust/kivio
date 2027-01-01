@@ -1,4 +1,5 @@
 import { EffortTrack } from './EffortTrack'
+import { PersistentMark } from './PersistentMark'
 import { effortPalette, stepPosition, trackInset as TRACK_INSET } from './effortAppearance'
 import { beginEffortDrag, effortStops } from './effortDrag'
 import { environmentReadScope, environmentView, subscribeReadScope } from '../api/environmentView'
@@ -1024,10 +1025,7 @@ function EffortSlider({
         >
           <EffortTrack ratio={ratio} mark={mark} held={drag != null} automatic={shownIndex < 0}
             level={paintLevel} stops={stops} effortEnd={effortEnd} knobRef={knobRef}
-            knobIcon={continuous && <>
-              <InfinityIcon aria-hidden="true" size={16} strokeWidth={2.2} />
-              {persistent?.running && <InfinityIcon aria-hidden="true" size={16} strokeWidth={2.6} className="kv-effort__orbit" />}
-            </>} />
+            knobIcon={continuous && <PersistentMark running={persistent?.running} />} />
           {steps.map((step, index) => (
             <button
               key={step.value}

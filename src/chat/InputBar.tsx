@@ -6,7 +6,7 @@ import { cloneElement, isValidElement, memo, useCallback, useEffect, useLayoutEf
 import { open } from '../api/environmentDialog'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import { ArrowUp, Check, ChevronDown, Infinity as InfinityIcon, Layers, MessageSquarePlus, MessageSquareText, Square, Terminal, TextQuote, WandSparkles, X } from 'lucide-react'
+import { ArrowUp, Check, ChevronDown, Layers, MessageSquarePlus, MessageSquareText, Square, Terminal, TextQuote, WandSparkles, X } from 'lucide-react'
 import { FileIcon } from '../components/FileIcon'
 import { SkillIcon } from '../settings/public/icons'
 import { ChatAttachments } from './ChatAttachments'
@@ -26,6 +26,7 @@ import { MultiModelSelector } from './MultiModelSelector'
 import { isPersistentDraft, persistentPrefix, persistentRestriction, type PersistentPicker } from './composer/persistentMode'
 import { AgentTodoIndicator } from './subagents/AgentTodoIndicator'
 import { PersistentStatus } from './PersistentStatus'
+import { PersistentMark } from './PersistentMark'
 import { Button, IconButton } from '../components/Button'
 import { TextArea } from '../settings/public/controls'
 import { notifyError } from '../components/appNoticeStore'
@@ -2225,7 +2226,7 @@ export const InputBar = memo(function InputBar({
             {persistentActive && <PersistentStatus key={persistent.startedAt} startedAt={persistent.startedAt} cancelling={cancelling} />}
             {persistentDraft && !persistentActive && (
               <div className="flex min-h-7 min-w-0 items-center gap-1.5 text-muted-foreground" title={t.chatPersistentDescription}>
-                <InfinityIcon size={16} aria-hidden="true" />
+                <PersistentMark />
                 <span className="font-medium">{t.chatPersistentMode}</span>
                 <IconButton size="xs" variant="ghost" label={t.chatPersistentOff}
                   onClick={() => {

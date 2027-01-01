@@ -12,10 +12,15 @@ describe('PersistentStatus', () => {
     vi.setSystemTime(100_000)
     const view = render(<PersistentStatus startedAt={41_000} />)
     expect(screen.getByText('处理中')).toBeVisible()
+    const mark = view.container.querySelector('.kv-persistent-mark')!
+    expect(mark).toHaveAttribute('aria-hidden', 'true')
+    expect(mark.querySelector('.kv-persistent-mark__orbit')).not.toBeNull()
+    expect(screen.queryByRole('button')).toBeNull()
     expect(screen.queryByText('持续处理中')).toBeNull()
     expect(screen.getByRole('timer')).toHaveTextContent('59秒')
     act(() => { vi.advanceTimersByTime(1000) })
     expect(screen.getByRole('timer')).toHaveTextContent('1分钟0秒')
+    expect(view.container.querySelector('.kv-persistent-mark')).toBe(mark)
     view.unmount()
     expect(vi.getTimerCount()).toBe(0)
     vi.setSystemTime(41_000 + 12_842_000)
@@ -23,7 +28,8 @@ describe('PersistentStatus', () => {
     expect(screen.getByRole('timer')).toHaveTextContent('3小时34分钟2秒')
     back.rerender(<PersistentStatus startedAt={41_000} cancelling />)
     expect(screen.getByText('正在停止')).toBeVisible()
-    expect(back.container.querySelector('.chat-persistent-tracer')).toBeNull()
+    expect(back.container.querySelector('.kv-persistent-mark')).not.toBeNull()
+    expect(back.container.querySelector('.kv-persistent-mark__orbit')).toBeNull()
   })
 
   it('uses localized elapsed time and never displays a negative or invented duration', async () => {
