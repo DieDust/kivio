@@ -58,6 +58,25 @@ describe('effort track', () => {
       expect(sample(900).squeeze).toBe(0)
     },
   )
+  it('settles small adjustments sooner and keeps the same response across frame rates', () => {
+    const sample = (distancePx: number, interval: number) => {
+      const motion = new EffortMotion(base)
+      const target = { ...base, release: { from: base.ratio + distancePx / 300, at: 0, distancePx } }
+      const at = (ms: number) => motion.frame(target, ms).ratio
+      const start = at(0)
+      for (let ms = interval; ms < 80; ms += interval) at(ms)
+      return [start, at(80), at(205), at(300)]
+    }
+    const short = sample(5, 16)
+    expect(short).toEqual(sample(5, 7))
+    expect(short[0]).toBeGreaterThan(base.ratio)
+    expect(short[1]).toBeLessThan(base.ratio)
+    expect(short[2]).toBe(base.ratio)
+    const long = sample(60, 16)
+    expect(long[2]).toBeLessThan(base.ratio)
+    expect(long[3]).toBe(base.ratio)
+  })
+
   it('interrupts a return immediately on re-grab or reduced motion and tolerates missed frames', () => {
     const motion = new EffortMotion(base)
     const returning = { ...base, ratio: 2 / 3, release: { from: 0.86, at: 0 } }

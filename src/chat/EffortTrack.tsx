@@ -43,16 +43,16 @@ export function EffortTrack({ ratio, mark, steps, held, automatic, cancelled = f
   useLayoutEffect(() => {
     const now = performance.now()
     const previous = target.current
-    const hit = impact.sample(mark, now)
+    const hit = impact.sample(held ? ratio : mark, now)
     const burst = previous.burst + Number(hit && !cancelled && !reduced && count > 1 && (held || previous.held))
     const release = previous.held && !held && !reduced && ratio !== mark
-      ? { from: ratio, at: now } : undefined
+      ? { from: ratio, at: now, distancePx: Math.abs(mark - ratio) * Math.max(0, width - 2 * trackInset) } : undefined
     const next = { ratio: held ? ratio : mark, held, reduced, burst, release }
     target.current = next
     // Pointerup can move farther than the last move event. Start at its
     // exact position before paint, then use the existing liquid clock.
     if (!held) render(motion.frame(next, now))
-  }, [cancelled, count, held, impact, mark, motion, ratio, reduced])
+  }, [cancelled, count, held, impact, mark, motion, ratio, reduced, width])
 
   // Keep one clock for the lifetime of a visible track. Pointer events update
   // the target without cancelling the next frame or restarting the glint.

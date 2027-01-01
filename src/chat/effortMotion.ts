@@ -6,7 +6,7 @@ export type WaterTarget = {
   held: boolean
   reduced: boolean
   burst: number
-  release?: { from: number; at: number }
+  release?: { from: number; at: number; distancePx?: number }
 }
 
 // Approach with an underdamped spring, then absorb the first overshoot.
@@ -14,7 +14,10 @@ export type WaterTarget = {
 function releasePose(t: WaterTarget, now: number) {
   const mark = bound(t.ratio)
   if (!t.release || t.held || t.reduced) return { position: mark, squeeze: 0 }
-  const seconds = (now - t.release.at) / 1000
+  // Short corrections settle sooner. Keep a single spring cycle and the
+  // same overshoot proportion for longer pulls (roughly one thumb wide).
+  const durationScale = 0.6 + 0.4 * bound((t.release.distancePx ?? 28) / 28)
+  const seconds = (now - t.release.at) / (1000 * durationScale)
   if (seconds <= 0) return { position: bound(t.release.from), squeeze: 0 }
   const frequency = 24
   const damping = 18

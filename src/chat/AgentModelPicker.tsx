@@ -806,11 +806,11 @@ function EffortSlider({
 }) {
   const t = useT()
   const zh = useLang() === 'zh'
-  const trackRef = useRef<HTMLDivElement>(null)
   const knobRef = useRef<HTMLSpanElement>(null)
   const dotRefs = useRef<(HTMLButtonElement | null)[]>([])
   type Point = { ratio: number; index: number }
-  type Drag = Point & { pointer: number; offset: number }
+  type Rail = { start: number; travel: number }
+  type Drag = Point & Rail & { pointer: number }
   // Pointerup can arrive before React paints the last move. Retain every
   // crossing synchronously, even for a quick reversal in a single frame.
   const gesture = useRef<Drag | null>(null)
@@ -881,19 +881,17 @@ function EffortSlider({
   const mark = shownIndex >= 0 ? stepRatio(shownIndex, count) : 0
   const ratio = preview?.ratio ?? mark
 
-  const pointAt = (clientX: number, offset: number, previous: number): Point | null => {
-    const rect = trackRef.current?.getBoundingClientRect()
-    if (!rect || !count) return null
-    const usable = Math.max(1, rect.width - TRACK_INSET * 2)
-    const position = count === 1 ? 1 : Math.min(1, Math.max(0, (clientX - offset - rect.left - TRACK_INSET) / usable))
-    // The outer fifth of each interval belongs to the adjacent mark.
-    // Between capture zones keep the last hit, even after reversing.
+  const pointAt = (clientX: number, rail: Rail, previous: number): Point | null => {
+    const position = count === 1 ? 1 : Math.min(1, Math.max(0, (clientX - rail.start) / rail.travel))
     const target = position * (count - 1)
-    const captureRadius = 0.2 + Number.EPSILON * count // Include the exact boundary in both directions.
+    // Keep the outer fifth on wide tracks. On compact tracks allow up to
+    // a thumb radius, leaving a neutral zone even with many levels.
+    const radius = TRACK_INSET * (count - 1) / rail.travel
+    const captureRadius = Math.min(0.3, Math.max(0.2, radius)) + Number.EPSILON * count
     let index = previous
     if (index < 0) {
-      // A CLI default may have no explicit starting level.
-      index = -1
+      // A rail press starts at the nearest enabled mark. Only a drag
+      // remembers the last mark reached when reversing direction.
       for (let i = 0; i < count; i++) {
         if (!steps[i].disabled && (index < 0 || Math.abs(i - target) < Math.abs(index - target))) index = i
       }
@@ -993,7 +991,6 @@ function EffortSlider({
         </div>
       ) : count > 0 && (
         <div
-          ref={trackRef}
           role="group"
           aria-label={t.chatThinkingEffort}
           aria-disabled={disabled || undefined}
@@ -1001,28 +998,34 @@ function EffortSlider({
           className={`kv-effort__track${drag != null ? ' is-dragging' : ''}${disabled ? ' is-disabled' : ''}`}
           onPointerDown={(event) => {
             if (gesture.current || disabled || event.button !== 0) return
+            // Measure once so rapid pointer samples never force a layout.
+            const rect = event.currentTarget.getBoundingClientRect()
             const knob = knobRef.current?.getBoundingClientRect()
             const grabbed = knob && knob.width > 0 && event.clientX >= knob.left && event.clientX <= knob.right
-            // Grabbing the knob preserves the grip. Direct clicks on a
-            // mark use its whole button as a target, including the edges.
-            const anchor = grabbed ? knob : dotRefs.current.find(node => node === event.target)?.getBoundingClientRect()
-            const offset = anchor?.width ? event.clientX - anchor.left - anchor.width / 2 : 0
-            const point = pointAt(event.clientX, offset, shownIndex)
+            const offset = grabbed ? event.clientX - knob.left - knob.width / 2 : 0
+            const rail = { start: rect.left + TRACK_INSET + offset, travel: Math.max(1, rect.width - 2 * TRACK_INSET) }
+            const point = pointAt(event.clientX, rail, grabbed ? shownIndex : -1)
             if (!point) return
             event.preventDefault()
             event.currentTarget.setPointerCapture?.(event.pointerId)
-            setDrag({ ...point, pointer: event.pointerId, offset })
+            setDrag({ ...point, ...rail, pointer: event.pointerId })
           }}
           onPointerMove={(event) => {
             const active = gesture.current
             if (!active || event.pointerId !== active.pointer) return
-            const point = pointAt(event.clientX, active.offset, active.index)
-            if (point) setDrag({ ...active, ...point })
+            // A fast turn can cross a mark and come back in one frame.
+            // Process the crossings in order and paint only the last sample.
+            let index = active.index
+            for (const sample of event.nativeEvent.getCoalescedEvents?.() ?? []) {
+              index = pointAt(sample.clientX, active, index)?.index ?? index
+            }
+            const point = pointAt(event.clientX, active, index)
+            if (point && (point.ratio !== active.ratio || point.index !== active.index)) setDrag({ ...active, ...point })
           }}
           onPointerUp={(event) => {
             const active = gesture.current
             if (!active || event.pointerId !== active.pointer) return
-            const point = pointAt(event.clientX, active.offset, active.index)
+            const point = pointAt(event.clientX, active, active.index)
             setDrag(null)
             if (!point) return
             release(point)
