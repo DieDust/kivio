@@ -2170,6 +2170,11 @@ export const Sidebar = memo(function Sidebar({
                         className={`kv-sidebar-group${isDragging ? ' is-dragging' : ''}`}
                       >
                         <div
+                          onContextMenu={event => {
+                            event.preventDefault()
+                            event.stopPropagation()
+                            setProjectMenuState({ projectId: project.id, anchor: { left: event.clientX, top: event.clientY } })
+                          }}
                           onPointerDown={(e) => projectDrag.startDrag(e, project.id)}
                           className={`kv-sidebar-group-row kv-folder-row group relative flex min-w-0 items-center ${
                             active ? 'is-active' : ''
@@ -2523,7 +2528,8 @@ export const Sidebar = memo(function Sidebar({
       {projectMenuState && menuProject && (
         <ProjectContextMenu
           anchor={projectMenuState.anchor}
-          hasRootFolder={Boolean((menuProject.root_path ?? menuProject.rootPath ?? '').trim())}
+          name={menuProject.name}
+          rootFolder={(menuProject.root_path ?? menuProject.rootPath ?? '').trim()}
           onRename={() => {
             setDialogProject(menuProject)
             setProjectError('')

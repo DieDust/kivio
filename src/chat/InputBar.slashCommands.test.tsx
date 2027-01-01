@@ -501,6 +501,50 @@ describe('InputBar with real command editor', () => {
     expect(window.location.hash).toBe('#chat/mcp')
   })
 
+  it('pastes a local Kivio link as a clickable reference and sends the existing @ format without a trailing space', async () => {
+    const id = 'conv_00000000-0000-4000-8000-000000000001'
+    const open = vi.fn()
+    const send = vi.fn().mockResolvedValue(true)
+    setComposerConversationsLocal([{ id, title: 'Project [notes]' }])
+    render(<InputBar conversationId="conv_dest" onSend={send} onOpenConversation={open} />)
+    paste('kivio://chat/' + id)
+    const editor = screen.getByRole('textbox')
+    const link = editor.querySelector('[data-conversation-mention]')
+    expect(link).toHaveTextContent('Project （notes）')
+    expect(editor).not.toHaveTextContent('kivio://')
+    expect(open).not.toHaveBeenCalled()
+    fireEvent.click(link!)
+    expect(open).toHaveBeenCalledWith(id)
+    fireEvent.keyDown(link!, { key: 'Enter' })
+    expect(open).toHaveBeenCalledTimes(2)
+    expect(send).not.toHaveBeenCalled()
+    fireEvent.keyDown(editor, { key: 'Enter' })
+    await waitFor(() => expect(send).toHaveBeenCalledWith('@[Project （notes）](chat:' + id + ')', [], expect.anything()))
+  })
+
+  it('keeps a self-link clickable, and undoes the whole paste as one operation', () => {
+    const id = 'conv_self'
+    setComposerConversationsLocal([{ id, title: 'Current' }])
+    render(<InputBar conversationId={id} onSend={() => {}} onOpenConversation={() => {}} />)
+    const editor = screen.getByRole('textbox')
+    paste('kivio://chat/' + id)
+    expect(screen.getByRole('link', { name: 'Current' })).toBeInTheDocument()
+    fireEvent.keyDown(editor, { key: 'z', keyCode: 90, ctrlKey: true })
+    expect(editor.textContent).toBe('')
+    expect(editor.querySelector('[data-conversation-mention]')).toBeNull()
+  })
+
+  it('never resolves a local clipboard link against a remote device', () => {
+    selectEnvironmentView('remote-links', false)
+    try {
+      setComposerConversationsLocal([{ id: 'conv_other', title: 'Unrelated' }])
+      render(<InputBar conversationId="conv_remote" onSend={() => {}} />)
+      paste('kivio://chat/conv_other')
+      expect(screen.getByRole('textbox')).toHaveTextContent('kivio://chat/conv_other')
+      expect(screen.queryByRole('link')).toBeNull()
+    } finally { selectEnvironmentView('', true) }
+  })
+
   it('lists conversations in @ menu, excludes current chat, supports remote search, inserts inline chips, and sends canonical tokens', async () => {
     setComposerConversationsLocal([
       { id: 'conv_current', title: '当前对话', updatedAt: 300 },

@@ -17,11 +17,18 @@ const bot = {
   needsYouCount: location.search === '?needsYou' ? 1 : 0,
 }
 setBotsSnapshotLocal({ bots: [bot] })
-const parent = { id: 'parent', title: '侧栏交互体验反馈问卷', updated_at: 2 }
+const copyMode = location.search === '?copy'
+const parent = { id: copyMode ? 'conv_parent' : 'parent', title: '侧栏交互体验反馈问卷', updated_at: 2,
+  ...(copyMode ? { project_id: 'demo', message_count: 2, worktree: { path: 'D:/Kivio/fix' } } : {}) }
+if (copyMode) {
+  document.getElementById('root').style.cssText = 'width: 260px; padding: 32px 10px; background:var(--bg-sidebar); min-height:100vh'
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText: async value => { document.documentElement.dataset.copiedText = value } } })
+}
 const branch = { id: 'branch', title: '反馈详情', updated_at: 1, forked_from: { conversation_id: parent.id } }
 createRoot(document.getElementById('root')).render(React.createElement(React.Fragment, null,
   React.createElement(ConversationList, {
-    lang: 'zh', compact: true, projects: [], sets: [], conversations: [parent, branch],
+    lang: 'zh', compact: true, projects: copyMode ? [{ id: 'demo', name: 'Kivio', root_path: 'D:/Kivio' }] : [],
+    sets: [], conversations: [parent, branch], onOpenInPopout: copyMode ? () => {} : undefined,
   }),
   React.createElement(ChatDockTabContext.Provider, { value: tab => { window.openedTab = tab } },
     React.createElement(SidebarBotsSection, {

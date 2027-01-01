@@ -1264,9 +1264,9 @@ pub(crate) fn open_chat_settings_window(app: &AppHandle) -> Result<(), String> {
     open_settings_route(app, "chat/settings")
 }
 
-pub(crate) fn open_plugin_details(
+pub(crate) fn open_desktop_link(
     app: &AppHandle,
-    link: &crate::plugin_link::PluginLink,
+    link: &crate::desktop_link::DesktopLink,
 ) -> Result<(), String> {
     open_settings_route(app, &link.route())
 }

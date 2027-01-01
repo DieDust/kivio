@@ -1,11 +1,15 @@
 import { FolderIcon as Folder } from '../components/FileIcon'
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { ChevronRight, Copy, Download, Hash, Layers, RotateCcw, SquareArrowOutUpRight, Trash2 } from 'lucide-react'
+import { ChevronRight, Copy, Download, FileText, Hash, Layers, Link2, RotateCcw, SquareArrowOutUpRight, Trash2 } from 'lucide-react'
 import { i18n, type Lang } from '../components/i18n'
 import type { ChatProject, ChatSet } from './types'
 import { useCloseAnimation } from './useCloseAnimation'
 import { useClampedMenuPosition } from './useClampedMenuPosition'
+import { copySidebarText } from './sidebarCopy'
+import { api, isTauriRuntime } from '../api/tauri'
+import { environmentView } from '../api/environmentView'
+import { chatApi } from './api'
 import { isRemoteWebSession } from '../api/remoteBridge'
 
 export interface ConversationMenuAnchor {
@@ -15,6 +19,7 @@ export interface ConversationMenuAnchor {
 
 interface ConversationContextMenuProps {
   anchor: ConversationMenuAnchor
+  copyTarget?: { id: string; title: string; worktree?: string | null }
   conversationFolder?: string
   conversationProjectId?: string | null
   conversationSetId?: string | null
@@ -60,6 +65,7 @@ function shortNativeId(id: string): string {
 
 export function ConversationContextMenu({
   anchor,
+  copyTarget,
   conversationFolder,
   conversationProjectId,
   conversationSetId,
@@ -82,17 +88,31 @@ export function ConversationContextMenu({
 }: ConversationContextMenuProps) {
   const t = i18n[lang]
   const remoteWeb = isRemoteWebSession()
+  const local = !remoteWeb && environmentView().primaryLocal
+  const [desktopLinks, setDesktopLinks] = useState(!isTauriRuntime())
+  useEffect(() => {
+    if (!local || !isTauriRuntime()) return
+    // Dev and test installers deliberately do not register the kivio:// scheme.
+    void api.getAppIdentifier().then(id => setDesktopLinks(id === 'com.zmair.kivio')).catch(() => {})
+  }, [local])
+  const canLink = local && desktopLinks && /^conv_[a-zA-Z0-9_-]{1,128}$/.test(copyTarget?.id ?? '')
+  const project = projects.find(item => conversationProjectId ? item.id === conversationProjectId : item.name === conversationFolder)
+  const workdir = copyTarget?.worktree?.trim() || (project?.root_path ?? project?.rootPath)?.trim()
   const menuRef = useRef<HTMLDivElement>(null)
   const pos = useClampedMenuPosition(menuRef, anchor)
   const submenuRef = useRef<HTMLDivElement>(null)
-  const [submenu, setSubmenu] = useState<{ kind: 'project' | 'set'; anchor: ConversationMenuAnchor } | null>(null)
-  const openSubmenu = (kind: 'project' | 'set', button: HTMLButtonElement) => {
+  const [submenu, setSubmenu] = useState<{ kind: 'project' | 'set' | 'copy'; anchor: ConversationMenuAnchor } | null>(null)
+  const openSubmenu = (kind: 'project' | 'set' | 'copy', button: HTMLButtonElement) => {
     const rect = button.getBoundingClientRect()
     setSubmenu({ kind, anchor: { left: rect.right + 4, top: rect.top } })
   }
   const { closing, startClose, onAnimationEnd } = useCloseAnimation(onCloseProp)
   // 所有内部关闭触发（菜单项动作后 / 外部点击 / Esc）走 startClose，先播退场再卸载
   const onClose = startClose
+  const copy = (value: string | (() => Promise<string>)) => {
+    void copySidebarText(t, value)
+    onClose()
+  }
 
   useEffect(() => {
     const onPointerDown = (e: MouseEvent) => {
@@ -117,6 +137,11 @@ export function ConversationContextMenu({
       className={`kv-menu ${closing ? 'chat-motion-popover-out' : 'chat-motion-popover chat-motion-menu-cascade'} fixed z-[200] min-w-[176px]`}
       style={{ left: pos.left, top: pos.top }}
       role="menu"
+      onMouseOver={event => {
+        const target = event.target
+        if (target instanceof Element && target.closest('[role="menuitem"]:not([aria-haspopup])')
+          && menuRef.current?.contains(target)) setSubmenu(null)
+      }}
       onAnimationEnd={onAnimationEnd}
     >
       <button
@@ -146,6 +171,55 @@ export function ConversationContextMenu({
           <SquareArrowOutUpRight strokeWidth={1.75} />
           {t.chatOpenInNewWindow}
         </button>
+      )}
+
+      {copyTarget && (
+        <div>
+          <button
+            type="button"
+            role="menuitem"
+            className="kv-menu-item"
+            aria-haspopup="menu"
+            aria-expanded={submenu?.kind === 'copy'}
+            onMouseEnter={event => openSubmenu('copy', event.currentTarget)}
+            onClick={event => openSubmenu('copy', event.currentTarget)}
+            onKeyDown={event => {
+              if (event.key === 'ArrowRight') {
+                openSubmenu('copy', event.currentTarget)
+                requestAnimationFrame(() => submenuRef.current?.querySelector('button')?.focus())
+              }
+            }}
+          >
+            <Copy strokeWidth={1.75} />
+            <span className="min-w-0 flex-1">{t.chatMessageCopy}</span>
+            <ChevronRight size={16} className="shrink-0 text-neutral-400" />
+          </button>
+          {!closing && submenu?.kind === 'copy' && (
+            <ConversationSubmenu anchor={submenu.anchor} label={t.chatMessageCopy} menuRef={submenuRef}>
+              {canLink ? (
+                <button type="button" role="menuitem" className="kv-menu-item" onClick={() => copy('kivio://chat/' + copyTarget.id)}>
+                  <Link2 strokeWidth={1.75} />{t.chatCopyDeepLink}
+                </button>
+              ) : (
+                <button type="button" role="menuitem" className="kv-menu-item" onClick={() => copy(copyTarget.id)}>
+                  <Hash strokeWidth={1.75} />{t.chatCopyId}
+                </button>
+              )}
+              {local && (
+                <button type="button" role="menuitem" className="kv-menu-item" onClick={() => copy(() => chatApi.conversationMarkdown(copyTarget.id, lang))}>
+                  <FileText strokeWidth={1.75} />{t.chatCopyAsMarkdown}
+                </button>
+              )}
+              <button type="button" role="menuitem" className="kv-menu-item" onClick={() => copy(copyTarget.title)}>
+                <Copy strokeWidth={1.75} />{t.chatCopyTitle}
+              </button>
+              <button type="button" role="menuitem" className="kv-menu-item" disabled={!workdir}
+                title={workdir || t.chatPickFolderFirst} onClick={() => workdir && copy(workdir)}>
+                <Folder />{t.chatCopyWorkdir}
+              </button>
+            </ConversationSubmenu>
+          )}
+        </div>
       )}
 
       {!isBotConversation && (
@@ -315,8 +389,7 @@ export function ConversationContextMenu({
             title={nativeSessionId ? t.chatNativeSessionCopy : undefined}
             onClick={() => {
               if (!nativeSessionId) return
-              void navigator.clipboard.writeText(nativeSessionId)
-              onClose()
+              copy(nativeSessionId)
             }}
           >
             {nativeSessionId ? <Copy strokeWidth={1.75} /> : <Hash strokeWidth={1.75} />}

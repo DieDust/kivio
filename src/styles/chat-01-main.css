@@ -1063,11 +1063,18 @@ button.chat-inline-entity {
   text-align: left;
   vertical-align: baseline;
 }
+.chat-conversation-mention[role="link"] {
+  cursor: pointer;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.chat-conversation-mention[role="link"]:hover,
 button.chat-inline-entity:hover {
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
 }
+.chat-conversation-mention[role="link"]:focus-visible,
 button.chat-inline-entity:focus-visible {
   outline: 2px solid var(--ring, var(--accent));
   outline-offset: 2px;

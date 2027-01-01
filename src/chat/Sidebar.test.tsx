@@ -1675,6 +1675,18 @@ describe('Sidebar view choice', () => {
     }
   })
 
+  it('copies a project name on right-click without a directory or opening the project', async () => {
+    const user = userEvent.setup()
+    const { props } = setup()
+    const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue()
+    render(<Sidebar {...props} />)
+    await user.click(await screen.findByRole('button', { name: '项目', current: false }))
+    fireEvent.contextMenu(await screen.findByText(project1.name))
+    expect(screen.getByRole('menuitem', { name: '复制工作目录' })).toBeDisabled()
+    await user.click(screen.getByRole('menuitem', { name: '复制项目名称' }))
+    expect(write).toHaveBeenCalledWith(project1.name)
+  })
+
   it('does not let project group drag hijack a conversation click inside Projects when pointer jitters horizontally', async () => {
     const user = userEvent.setup()
     const { props, projectChat } = setup()

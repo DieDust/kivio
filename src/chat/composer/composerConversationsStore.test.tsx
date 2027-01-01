@@ -10,6 +10,7 @@ import {
   prettifyConversationMentions,
   setComposerConversationsLocal,
 } from './composerConversationsStore'
+import { conversationLinksForPaste } from './composerConversationMentions'
 import { conversationTitleSource } from '../conversationTitle'
 import { OpenDelegatedConversation } from '../subagents/delegation'
 import { MessageBubble } from '../MessageBubble'
@@ -18,6 +19,25 @@ import type { ChatMessage } from '../types'
 describe('composerConversationsStore & conversation mentions', () => {
   beforeEach(() => {
     clearComposerConversationsLocal()
+  })
+
+  it('converts pasted links with Chinese or English text, preserving everything outside each link', () => {
+    setComposerConversationsLocal([{ id: 'conv_a', title: 'Plan' }])
+    const raw = '参考kivio://chat/conv_a，然后看 kivio://chat/conv_b。'
+    expect(conversationLinksForPaste(raw, '开始：', '')).toBe('参考@[Plan](chat:conv_a)，然后看 @[conv_b](chat:conv_b)。')
+    expect(conversationLinksForPaste('kivio://chat/conv_a', 'See ', '.')).toBe('@[Plan](chat:conv_a)')
+    expect(conversationLinksForPaste('kivio://chat/conv_a', 'See ', '?token=abc')).toBe('kivio://chat/conv_a')
+  })
+
+  it('leaves literal code, quoted text, nested URLs and malformed routes alone', () => {
+    const link = 'kivio://chat/conv_a'
+    for (const text of [
+      '`' + link + '`', '```ts\n' + link + '\n```', '~~~\n' + link + '\n~~~', '    ' + link, '> ' + link,
+      'https://other/' + link, '[title](' + link + ')', link + '/other', link + '%2fmore', link + '#section',
+      link + '?device=x', link + '.other', 'kivio://chat/conv_', 'kivio://chat/../db', link + 'x'.repeat(128),
+    ]) expect(conversationLinksForPaste(text, '', '')).toBe(text)
+    expect(conversationLinksForPaste(link, 'prefix `', '`')).toBe(link)
+    expect(conversationLinksForPaste(link, '```\n', '\n```')).toBe(link)
   })
 
   it('formats, parses, prettifies, and normalizes conversation mentions while ignoring code spans and emails', () => {

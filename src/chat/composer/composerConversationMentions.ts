@@ -143,6 +143,51 @@ export function formatComposerConversationMention(conversationId: string, title:
   return `@[${sanitizeConversationMentionTitle(title)}](chat:${conversationId.trim()})`
 }
 
+// Convert only links deliberately pasted in the local composer. Keep the
+// existing mention token on the wire, so title lookup never blocks sending.
+export function conversationLinksForPaste(
+  text: string, before: string, after: string,
+): string {
+  if (!text.includes('kivio://chat/')) return text
+  const conversations = getComposerConversationsSnapshot()
+  const draft = before + text + after
+  const stop = before.length + text.length
+  let fence = ''
+  let inline = ''
+  let offset = 0
+  let result = ''
+  let cursor = before.length
+  for (const line of draft.split('\n')) {
+    if (offset >= stop) break
+    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1]
+    if (marker) {
+      if (!fence) fence = marker
+      else if (marker.startsWith(fence) && !line.trim().slice(marker.length)) fence = ''
+      inline = ''
+    } else if (!fence && !/^(?:\s*>| {4}|\t)/.test(line)) {
+      for (const match of line.matchAll(/`+|kivio:\/\/chat\/(conv_[a-zA-Z0-9_-]+)/g)) {
+        if (match[0][0] === '`') {
+          if (!inline) inline = match[0]
+          else if (match[0] === inline) inline = ''
+          continue
+        }
+        const id = match[1]
+        const start = offset + match.index
+        const end = start + match[0].length
+        if (inline || start < cursor || end > stop || id.length > 128) continue
+        if (!isBoundaryBefore(draft, start) || draft.slice(Math.max(0, start - 2), start) === '](') continue
+        const tail = draft.slice(end, end + 2)
+        if (tail && !/^(?:[\s\p{Script=Han}，。！？；：、）】,!)\]"'”’;]|[.?](?:\s|$))/u.test(tail)) continue
+        const title = resolveConversationMentionTitle(conversations, id, id)
+        result += draft.slice(cursor, start) + formatComposerConversationMention(id, title)
+        cursor = end
+      }
+    }
+    offset += line.length + 1
+  }
+  return result + draft.slice(cursor, stop)
+}
+
 export interface ConversationMentionMatch {
   start: number
   end: number

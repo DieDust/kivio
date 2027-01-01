@@ -31,6 +31,8 @@ import { useLang, useT } from '../components/i18n'
 import { api, type ChatToolDefinition, type ChatMcpServer, type RunningSubmitMode } from '../api/tauri'
 import { isMac } from './platform'
 import { chatApi } from './api'
+import { isRemoteWebSession } from '../api/remoteBridge'
+import { conversationLinksForPaste } from './composer/composerConversationMentions'
 import type { AdditionalDirectory, AgentPlanMode, AgentPlanState, AgentTodoState, ChatAssistant, ChatSet, ModelRef, PendingAttachment, WebSearchMode } from './types'
 import {
   buildSlashCommands,
@@ -326,6 +328,7 @@ export interface InputBarProps {
   onStopBackgroundWait?: () => void
   cancelVisible?: boolean
   cancelling?: boolean
+  onOpenConversation?: (id: string) => void
   onOpenSettings?: () => void
   onOpenTools?: () => void
   onNewChat?: () => void | Promise<void>
@@ -415,6 +418,7 @@ export const InputBar = memo(function InputBar({
   onStopBackgroundWait,
   cancelVisible,
   cancelling,
+  onOpenConversation,
   onOpenSettings,
   onOpenTools,
   onNewChat,
@@ -1506,6 +1510,23 @@ export const InputBar = memo(function InputBar({
     operationScope?: AttachmentOperationScope,
     insertion = editorRef.current?.captureAttachmentInsertion({ replaceSelection: true }),
   ) => {
+    // Resolve the paste synchronously. A native clipboard read would race
+    // the browser's default insertion and an immediate Enter keypress.
+    const editor = editorRef.current
+    const clipText = e.clipboardData.getData('text/plain')
+    if (editor && !composerLocked && !optimizeBusy && draftView.primaryLocal && !isRemoteWebSession()
+      && !knownNativePaths?.length && !e.clipboardData.files.length
+      && clipText.length <= PASTE_TEXT_ATTACHMENT_THRESHOLD && clipText.includes('kivio://chat/')) {
+      const { value, selectionStart, selectionEnd } = editor
+      const linked = conversationLinksForPaste(clipText, value.slice(0, selectionStart), value.slice(selectionEnd))
+      if (linked !== clipText) {
+        e.preventDefault()
+        insertion?.release()
+        if (menuTarget) menuTarget.insertText(linked)
+        else editor.replaceText(selectionStart, selectionEnd, linked)
+        return
+      }
+    }
     if (composerLocked || optimizeBusy || (!isTauriRuntime() && !menuTarget)) {
       insertion?.release()
       return
@@ -1513,7 +1534,6 @@ export const InputBar = memo(function InputBar({
 
     const scope = operationScope ?? beginComposerAttachmentOperation(draftScopeRef.current.key)
     try {
-      const clipText = e.clipboardData.getData('text/plain')
       const spreadsheetText = preferSpreadsheetText(clipText, e.clipboardData.getData('text/html'))
       const attachableClipboardFiles = spreadsheetText ? [] : Array.from(e.clipboardData.files).filter(isAttachableClipboardFile)
       const textarea = editorRef.current
@@ -2287,6 +2307,7 @@ export const InputBar = memo(function InputBar({
                 readOnly={sendPending || optimizeBusy}
                 busy={sendPending || optimizeBusy}
                 onChange={handleInput}
+                onOpenConversation={onOpenConversation}
                 onPaste={(e) => { if (e.clipboardData) void handlePaste({ clipboardData: e.clipboardData, preventDefault: () => e.preventDefault() }) }}
                 onContextMenu={composerContextMenu.onContextMenu}
                 onKeyDown={handleKeyDown}
