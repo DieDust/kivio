@@ -502,7 +502,7 @@ describe('InputBar with real command editor', () => {
   })
 
   it('pastes a local Kivio link as a clickable reference and sends the existing @ format without a trailing space', async () => {
-    const id = 'conv_80148a9b-f902-4e1d-b722-28e60fe2f67c'
+    const id = 'conv_00000000-0000-4000-8000-000000000001'
     const open = vi.fn()
     const send = vi.fn().mockResolvedValue(true)
     setComposerConversationsLocal([{ id, title: 'Project [notes]' }])
@@ -515,6 +515,8 @@ describe('InputBar with real command editor', () => {
     expect(open).not.toHaveBeenCalled()
     fireEvent.click(link!)
     expect(open).toHaveBeenCalledWith(id)
+    fireEvent.keyDown(link!, { key: 'Enter' })
+    expect(open).toHaveBeenCalledTimes(2)
     expect(send).not.toHaveBeenCalled()
     fireEvent.keyDown(editor, { key: 'Enter' })
     await waitFor(() => expect(send).toHaveBeenCalledWith('@[Project （notes）](chat:' + id + ')', [], expect.anything()))
