@@ -28,7 +28,7 @@ export function motionClass(closing: boolean) {
  * centre in sync with the drawer without resizing the virtual list every frame. */
 export function useWorkspaceDrawer(panel: RefObject<HTMLElement>, open: boolean, inline: boolean, width: number) {
   const motion = useRef<{ from: number; to: number; animations: Animation[] }>()
-  const previous = useRef(false)
+  const previous = useRef(open)
   useLayoutEffect(() => {
     const node = panel.current
     const last = previous.current
@@ -63,6 +63,5 @@ export function useWorkspaceDrawer(panel: RefObject<HTMLElement>, open: boolean,
   useLayoutEffect(() => () => {
     motion.current?.animations.forEach(animation => animation.cancel())
     motion.current = undefined
-    previous.current = false
   }, [])
 }

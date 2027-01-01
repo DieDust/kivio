@@ -1,4 +1,4 @@
-import { useRef } from 'react'
+import { StrictMode, useRef } from 'react'
 import { render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useWorkspaceDrawer } from './workspacePanelMotion'
@@ -38,6 +38,19 @@ it('moves the reader and composer together and reverses from the painted positio
     vi.stubGlobal('matchMedia', () => ({ matches: true }))
     view.rerender(<Fixture open={false} inline={false} />)
     expect(animate).toHaveBeenCalledTimes(7)
+  } finally {
+    Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value: original })
+  }
+})
+
+it('does not slide on initial open mount even under StrictMode', () => {
+  const animate = vi.fn(() => ({ effect: { getComputedTiming: () => ({ progress: 1 }) }, cancel: vi.fn() }))
+  const original = HTMLElement.prototype.animate
+  Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value: animate })
+  try {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }))
+    render(<StrictMode><Fixture open /></StrictMode>)
+    expect(animate).not.toHaveBeenCalled()
   } finally {
     Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value: original })
   }
