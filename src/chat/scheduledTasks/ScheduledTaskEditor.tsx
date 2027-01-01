@@ -662,7 +662,7 @@ export function ScheduledTaskEditor({ task, template, onClose, onSaved, initialT
   const searchReady = results?.query === query
 
   const headerExtra = (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       {tab === 'settings' && (
         <Button
           size="sm"
@@ -750,9 +750,9 @@ export function ScheduledTaskEditor({ task, template, onClose, onSaved, initialT
         className="flex min-h-0 flex-1 flex-col overflow-hidden"
         onSubmit={event => { event.preventDefault(); void save() }}
       >
-        <fieldset disabled={saving} className="kv-task-editor-split m-0 min-w-0 border-0 p-0">
+        <div className="kv-task-editor-split custom-scrollbar">
           {/* Left column: Name, Prompt, Precheck */}
-          <div className="kv-task-editor-left custom-scrollbar">
+          <fieldset disabled={saving} className="kv-task-editor-left custom-scrollbar">
             <div className="kv-task-field">
               <label className="kv-task-field-label" htmlFor={`${fieldId}-name`}>{t.chatSchedulesName}</label>
               <Input
@@ -791,7 +791,7 @@ export function ScheduledTaskEditor({ task, template, onClose, onSaved, initialT
 
             {schedule.kind !== 'webhook' && (
               <div className="kv-task-field">
-                <span className="kv-task-field-label flex items-center gap-1.5">
+                <span className="kv-task-field-label kv-task-precheck-label">
                   <Terminal size={12.5} strokeWidth={1.75} aria-hidden="true" />
                   <label htmlFor={`${fieldId}-precheck`}>{t.chatSchedulesPrecheckLabel}</label>
                 </span>
@@ -820,10 +820,10 @@ export function ScheduledTaskEditor({ task, template, onClose, onSaved, initialT
                 </div>
               </div>
             )}
-          </div>
+          </fieldset>
 
           {/* Right column: Schedule, Missed-run Grace, Target */}
-          <div className="kv-task-editor-right custom-scrollbar">
+          <fieldset disabled={saving} className="kv-task-editor-right custom-scrollbar">
             {/* Schedule */}
             <div className="kv-task-field">
               <span className="kv-task-field-label">{t.chatSchedulesSchedule}</span>
@@ -1294,7 +1294,7 @@ export function ScheduledTaskEditor({ task, template, onClose, onSaved, initialT
                     </div>
                   ) : (
                     <div className="kv-task-field">
-                      <span className="kv-task-field-label">{t.chatSchedulesChooseConversation}</span>
+                      {showConversationSearch && <span className="kv-task-field-label">{t.chatSchedulesChooseConversation}</span>}
                       {conversationId && (
                         <div className="kv-task-conv-selected">
                           <MessageSquare size={15} strokeWidth={1.75} className="shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
@@ -1302,14 +1302,16 @@ export function ScheduledTaskEditor({ task, template, onClose, onSaved, initialT
                             <p className="m-0 truncate text-[13px] font-medium text-[var(--text)]">{selected?.title || conversationId}</p>
                             {selected && <p className="m-0 mt-0.5 truncate text-[11.5px] text-[var(--text-muted)]">{conversationLocation(selected)}</p>}
                           </div>
-                          {onOpenConversation && !conversationDeleted && (
-                            <Button size="sm" variant="ghost" onClick={() => { void openConversation(conversationId) }}>
-                              {t.chatSchedulesOpenConversation}
+                          <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
+                            {onOpenConversation && !conversationDeleted && (
+                              <Button size="sm" variant="ghost" onClick={() => { void openConversation(conversationId) }}>
+                                {t.chatSchedulesOpenConversation}
+                              </Button>
+                            )}
+                            <Button size="sm" variant="ghost" onClick={() => setChoosingConversation(true)}>
+                              {t.chatSchedulesChangeConversation}
                             </Button>
-                          )}
-                          <Button size="sm" variant="ghost" onClick={() => setChoosingConversation(true)}>
-                            {t.chatSchedulesChangeConversation}
-                          </Button>
+                          </div>
                         </div>
                       )}
                       {showConversationSearch && (
@@ -1374,10 +1376,10 @@ export function ScheduledTaskEditor({ task, template, onClose, onSaved, initialT
             {/* 定时执行降档与静默（按单任务覆盖轻量模型/思考等级，无实质变化时不打扰） */}
             <div className="kv-task-field">
               <span className="kv-task-field-label">
-                {lang === 'zh' ? '成本降档与静默模式' : 'Efficiency & Quiet Mode'}
+                {lang === 'zh' ? '运行设置与通知' : 'Run settings and notifications'}
               </span>
               <div className="kv-task-panel">
-                <div className="kv-task-panel-body space-y-3">
+                <div className="kv-task-panel-body">
                   {targetIsExternalCli ? (
                     <p className="kv-task-field-hint m-0">
                       {lang === 'zh'
@@ -1388,7 +1390,7 @@ export function ScheduledTaskEditor({ task, template, onClose, onSaved, initialT
                     <div className="kv-task-grid-2">
                       <div className="kv-task-field">
                         <span className="kv-task-field-label">
-                          {lang === 'zh' ? '单次运行模型覆盖' : 'Run Model Override'}
+                          {lang === 'zh' ? '任务模型' : 'Task model'}
                         </span>
                         <BuiltinModelSelectField
                           providerId={providerIdOverride}
@@ -1401,7 +1403,7 @@ export function ScheduledTaskEditor({ task, template, onClose, onSaved, initialT
                         />
                       </div>
                       <BuiltinThinkingSelectField
-                        label={lang === 'zh' ? '思考等级覆盖' : 'Thinking Effort Override'}
+                        label={lang === 'zh' ? '思考强度' : 'Thinking effort'}
                         defaultLabel={lang === 'zh' ? '跟随对话默认' : 'Follow chat default'}
                         providerId={effectiveOverrideModelProviderId}
                         model={effectiveOverrideModel}
@@ -1413,18 +1415,18 @@ export function ScheduledTaskEditor({ task, template, onClose, onSaved, initialT
                   <div className="flex items-start justify-between gap-3 border-t border-[color-mix(in_srgb,var(--text)_6%,transparent)] pt-2.5">
                     <div className="min-w-0 flex-1">
                       <div className="text-[12.5px] font-medium text-[var(--text)]">
-                        {lang === 'zh' ? '无实质变化时静默（NO_CHANGE）' : 'Stay quiet when nothing changed (NO_CHANGE)'}
+                        {lang === 'zh' ? '无变化时保持静默' : 'Stay quiet when nothing changes'}
                       </div>
                       <p className="kv-task-field-hint mt-0.5">
                         {lang === 'zh'
-                          ? '若本次巡检回复 NO_CHANGE，仅记录在运行日志中，不向对话追加气泡、不推送提醒。'
-                          : 'When the run replies NO_CHANGE, log it silently without adding bubbles or sending notifications.'}
+                          ? '回复 NO_CHANGE 时仅写入运行日志，不发消息或通知。'
+                          : 'Log NO_CHANGE results without sending a message or notification.'}
                       </p>
                     </div>
                     <div className="pt-0.5">
                       <Toggle
                         checked={silentOnNoChange}
-                        ariaLabel={lang === 'zh' ? '无实质变化时静默（NO_CHANGE）' : 'Stay quiet when nothing changed'}
+                        ariaLabel={lang === 'zh' ? '无变化时保持静默' : 'Stay quiet when nothing changes'}
                         onChange={setSilentOnNoChange}
                       />
                     </div>
@@ -1432,8 +1434,8 @@ export function ScheduledTaskEditor({ task, template, onClose, onSaved, initialT
                 </div>
               </div>
             </div>
-          </div>
-        </fieldset>
+          </fieldset>
+        </div>
 
         <ErrorNotice message={error} />
         <footer className="kv-task-dialog-footer">
@@ -1442,7 +1444,7 @@ export function ScheduledTaskEditor({ task, template, onClose, onSaved, initialT
               <Toggle checked={enabled} onChange={setEnabled} disabled={saving} ariaLabel={t.chatSchedulesEnabled} />
               <span>{t.chatSchedulesEnabled}</span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
               <Button variant="ghost" onClick={() => { void requestClose() }} disabled={saving}>{t.cancel}</Button>
               <Button disabled={!canSave} onClick={() => { void save(true) }}>{t.chatSchedulesSaveAndRun}</Button>
               <Button type="submit" variant="primary" disabled={!canSave}>{t.save}</Button>

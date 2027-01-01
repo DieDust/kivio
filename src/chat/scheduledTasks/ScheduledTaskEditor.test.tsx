@@ -375,9 +375,9 @@ describe('ScheduledTaskEditor', () => {
 
   it('saves per-task thinking effort override and NO_CHANGE quiet mode', async () => {
     render(<ScheduledTaskEditor task={task} onClose={() => undefined} onSaved={() => undefined} />)
-    fireEvent.click(screen.getByRole('button', { name: '思考等级覆盖' }))
+    fireEvent.click(screen.getByRole('button', { name: '思考强度' }))
     fireEvent.click(await screen.findByRole('option', { name: '低' }))
-    fireEvent.click(screen.getByLabelText('无实质变化时静默（NO_CHANGE）'))
+    fireEvent.click(screen.getByLabelText('无变化时保持静默'))
     await ready()
     fireEvent.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(api.scheduledTaskSave).toHaveBeenCalledWith(expect.objectContaining({
@@ -419,7 +419,7 @@ describe('ScheduledTaskEditor', () => {
       offMode: 'unsupported',
     })
     render(<ScheduledTaskEditor task={task} onClose={() => undefined} onSaved={() => undefined} />)
-    const thinkingBtn = await screen.findByRole('button', { name: '思考等级覆盖' })
+    const thinkingBtn = await screen.findByRole('button', { name: '思考强度' })
     fireEvent.click(thinkingBtn)
     expect(await screen.findByRole('option', { name: 'XHigh' })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: 'Max' })).toBeInTheDocument()
@@ -438,7 +438,7 @@ describe('ScheduledTaskEditor', () => {
     })
     render(<ScheduledTaskEditor task={{ ...task, id: 'task-no-think' }} onClose={() => undefined} onSaved={() => undefined} />)
     await waitFor(() => {
-      expect(screen.getAllByRole('button', { name: '思考等级覆盖' })).toHaveLength(1)
+      expect(screen.getAllByRole('button', { name: '思考强度' })).toHaveLength(1)
     })
   })
 
@@ -463,8 +463,8 @@ describe('ScheduledTaskEditor', () => {
     }
     render(<ScheduledTaskEditor task={taskWithOverrides} onClose={() => undefined} onSaved={() => undefined} />)
     await screen.findByText('External CLI Thread')
-    expect(screen.queryByRole('button', { name: '思考等级覆盖' })).toBeNull()
-    expect(screen.queryByText('单次运行模型覆盖')).toBeNull()
+    expect(screen.queryByRole('button', { name: '思考强度' })).toBeNull()
+    expect(screen.queryByText('任务模型')).toBeNull()
     await ready()
     fireEvent.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(api.scheduledTaskSave).toHaveBeenCalledWith(expect.objectContaining({

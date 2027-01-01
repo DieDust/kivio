@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh"><head><meta charset="UTF-8"><title>Scheduled task editor</title></head>
+<body><div id="root"></div><script type="module">
+import React from 'react'
+import { createRoot } from 'react-dom/client'
+import { ScheduledTaskEditor } from '/src/chat/scheduledTasks/ScheduledTaskEditor.tsx'
+import { LangContext } from '/src/components/i18n.ts'
+import { chatApi } from '/src/chat/api.ts'
+import { api } from '/src/api/tauri.ts'
+import '/src/styles/app.css'
+import '/src/chat/scheduledTasks/tasks.css'
+
+const lang = new URLSearchParams(location.search).get('lang') === 'en' ? 'en' : 'zh'
+document.documentElement.lang = lang
+const zh = lang === 'zh'
+const task = {
+  id: 'scheduled', name: zh ? '每日项目简报' : 'Daily briefing',
+  prompt: zh ? '查看项目进展，整理今天需要关注的事项。' : 'Summarize the project and flag items that need review.',
+  schedule: { kind: 'daily', hour: 9, minute: 0 },
+  conversationId: 'chat', enabled: true, status: 'active', nextRunAt: 2000000000, runCount: 0, source: 'user',
+}
+api.scheduledTaskPreview = async () => [2000000000]
+api.scheduledTaskRuns = async () => []
+api.onScheduledTasksChanged = async () => () => {}
+chatApi.getProjects = async () => []
+chatApi.getConversationSummaries = async () => [{
+  id: 'chat', title: zh ? '项目进展与待办事项整理' : 'Project updates and follow-ups',
+  folder: zh ? '工作室' : 'Studio', revision: 0, provider_id: 'provider', model: 'model',
+  preview: '', message_count: 0, created_at: 1, updated_at: 1,
+}]
+createRoot(document.getElementById('root')).render(React.createElement(LangContext.Provider, { value: lang },
+  React.createElement(ScheduledTaskEditor, {task, onClose() {}, onSaved() {}, onOpenConversation() {}})))
+</script></body></html>
