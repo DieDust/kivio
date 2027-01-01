@@ -581,6 +581,7 @@ html.macos .kv-tasks-header {
 
 .kv-task-dialog-title-group {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   min-width: 0;
@@ -844,12 +845,17 @@ html.macos .kv-tasks-header {
 /* Conversation picker inside target panel */
 .kv-task-conv-selected {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--theme-surface-border);
-  border-radius: 10px;
-  background: var(--theme-surface);
+}
+
+.kv-task-precheck-label {
+  justify-content: flex-start;
+}
+
+.kv-task-conv-selected > div:first-of-type {
+  flex-basis: 120px;
 }
 
 .kv-task-conv-list {
@@ -1476,46 +1482,77 @@ button.kv-task-health-cell:hover {
 
 /* ── Dual-pane Editor Dialog ─────────────────────────────────── */
 
+/* Keep the height constraint on a regular grid. A fieldset's anonymous
+   content box can grow to the full height of the form in WebView2. */
 .kv-task-editor-split {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(300px, 0.95fr);
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   flex: 1;
   min-height: 0;
   overflow: hidden;
 }
 
-.kv-task-editor-left {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 18px 20px;
-  overflow-y: auto;
-  min-height: 0;
-}
-
+.kv-task-editor-left,
 .kv-task-editor-right {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 18px 20px;
-  border-left: 1px solid var(--theme-surface-border);
-  background: var(--theme-surface-soft);
-  overflow-y: auto;
+  gap: 18px;
+  min-width: 0;
   min-height: 0;
+  margin: 0;
+  padding: 18px 20px 22px;
+  border: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
-@media (max-width: 760px) {
+.kv-task-editor-right {
+  border-left: 1px solid var(--theme-surface-border);
+  background: var(--theme-surface-soft);
+}
+
+.kv-task-editor-split > fieldset > .kv-task-field {
+  flex: none;
+}
+
+.kv-task-editor-split .kv-task-panel {
+  background: var(--theme-surface);
+  border-radius: var(--radius-lg);
+}
+
+.kv-task-editor-split .kv-task-field-label {
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 800px) {
   .kv-task-editor-split {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: max-content max-content;
     overflow-y: auto;
+    overscroll-behavior: contain;
   }
   .kv-task-editor-left,
   .kv-task-editor-right {
     overflow: visible;
+    padding: 16px;
   }
   .kv-task-editor-right {
     border-left: 0;
     border-top: 1px solid var(--theme-surface-border);
+  }
+}
+
+@media (max-width: 480px) {
+  .kv-task-dialog-header,
+  .kv-task-dialog-footer {
+    padding: 10px 14px;
+  }
+
+  .kv-task-dialog-title-group,
+  .kv-task-dialog-footer-bar {
+    gap: 8px;
   }
 }
 
