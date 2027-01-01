@@ -1,5 +1,6 @@
 import { chatApi } from './api'
 import { createChatExecutionOwner, type ExecutionLease } from './chatExecutionOwner'
+import { isUserFollowUpToolCall, isUserSteerToolCall } from './segments'
 import { assistantTurnSpan } from './messageGroups'
 import { createStreamPreviewOwner } from './streamPreviewOwner'
 import type { Conversation } from './types'
@@ -7,8 +8,8 @@ import type { Conversation } from './types'
 type ExecutionOwner = ReturnType<typeof createChatExecutionOwner>
 type PreviewOwner = ReturnType<typeof createStreamPreviewOwner>
 type SettlementPorts = Parameters<ExecutionOwner['finish']>[2]
-type Persistence = Pick<typeof chatApi, 'regenerateMessage' | 'replyWithModel'>
-type Command = 'regenerate' | 'replyWithModel'
+type Persistence = Pick<typeof chatApi, 'regenerateMessage' | 'retryFailedReply' | 'replyWithModel'>
+type Command = 'regenerate' | 'retry' | 'replyWithModel'
 
 export type RunCommandPresentationEvent =
   | { kind: 'truncated'; conversation: Conversation; removedMessageIds: string[] }
@@ -43,7 +44,7 @@ function errorFrom(value: unknown, fallback: string): Error {
         : fallback)
 }
 
-/** Owns two follow-up commands and their execution lifetime. The view only
+/** Owns follow-up commands and their execution lifetime. The view only
  * projects semantic events; it never has to infer when to release a run. */
 export function createChatRunCommands({
   executionOwner, previewOwner, persistence, settlementPorts, presentation,
@@ -77,9 +78,9 @@ export function createChatRunCommands({
       }
       return { kind: 'persisted', conversation: updated }
     } catch (value) {
-      const error = errorFrom(value, command === 'regenerate' ? '重新生成失败' : '换模型回答失败')
+      const error = errorFrom(value, command === 'replyWithModel' ? '换模型回答失败' : '重新生成失败')
       console.error(`Failed to ${command}:`, value)
-      const clearPreview = command === 'regenerate' && !previewOwner.freeze(conversationId)
+      const clearPreview = command !== 'replyWithModel' && !previewOwner.freeze(conversationId)
       try {
         presentation.present({ kind: 'failed', conversationId, command, error, clearPreview })
       } catch (presentationError) {
@@ -99,9 +100,9 @@ export function createChatRunCommands({
   const abortStart = async (
     command: Command, conversationId: string, lease: ExecutionLease, value: unknown,
   ): Promise<RunCommandResult> => {
-    const error = errorFrom(value, command === 'regenerate' ? '重新生成失败' : '换模型回答失败')
+    const error = errorFrom(value, command === 'replyWithModel' ? '换模型回答失败' : '重新生成失败')
     console.error('Failed to start Chat run command:', value)
-    const clearPreview = command === 'regenerate' && !previewOwner.freeze(conversationId)
+    const clearPreview = command !== 'replyWithModel' && !previewOwner.freeze(conversationId)
     try {
       presentation.present({ kind: 'failed', conversationId, command, error, clearPreview })
     } catch (presentationError) {
@@ -118,6 +119,41 @@ export function createChatRunCommands({
   }
 
   return {
+    async retry({ conversation, messageId, tailId, unsavedError }: {
+      conversation: Conversation | null
+      messageId: string
+      tailId: string
+      unsavedError: string
+    }): Promise<RunCommandResult> {
+      if (!conversation) return rejected(null, 'no_conversation')
+      const { id: conversationId, messages } = conversation
+      if (executionOwner.snapshot(conversationId).inFlight) return rejected(conversationId, 'busy')
+      let index = messages.length - 1
+      while (index >= 0 && messages[index].role !== 'user') index--
+      if (index < 0 || messages[index].id !== messageId || messages.at(-1)?.id !== tailId) {
+        return rejected(conversationId, 'not_last_turn')
+      }
+      // Never clear an interrupted preview if the durable transcript doesn't
+      // contain its user injections yet. A later reload can reconcile them.
+      const inputs = previewOwner.summary(conversationId)?.toolCalls.filter(
+        call => isUserSteerToolCall(call) || isUserFollowUpToolCall(call),
+      )
+      if (inputs?.length) {
+        const saved = new Set(messages.slice(index + 1).flatMap(m => m.tool_calls ?? m.toolCalls ?? []).map(c => c.id))
+        if (inputs.some(call => !saved.has(call.id))) return rejected(conversationId, 'invalid_target', unsavedError)
+      }
+      const startedAt = now()
+      const lease = executionOwner.begin({ conversationId, kind: 'regenerate', startedAt })
+      if (!lease) return rejected(conversationId, 'busy')
+      try {
+        previewOwner.begin(conversationId, startedAt)
+        presentation.present({ kind: 'started', conversationId, command: 'retry' })
+      } catch (error) {
+        return abortStart('retry', conversationId, lease, error)
+      }
+      return execute('retry', conversationId, lease, () =>
+        persistence.retryFailedReply(conversationId, messageId, tailId))
+    },
     async regenerate({ conversation, messageId, newContent }: {
       conversation: Conversation | null
       messageId: string

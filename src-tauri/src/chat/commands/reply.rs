@@ -200,6 +200,39 @@ impl Drop for SilentReplyTerminal<'_> {
     }
 }
 
+// External adapters send a new text request, unlike the native session which
+// resumes its recorded history. Carry forward the user's additions in order.
+pub(super) fn external_retry_input(conversation: &Conversation, original: String) -> String {
+    let Some(index) = conversation.messages.iter().rposition(|m| m.role == "user") else {
+        return original;
+    };
+    let mut calls = conversation.messages[index + 1..]
+        .iter()
+        .filter(|m| m.role == "assistant" && !super::messages::is_subagent_report(m))
+        .flat_map(|m| &m.tool_calls)
+        .peekable();
+    if calls.peek().is_none() {
+        return original;
+    }
+    let mut input = format!("Continue the interrupted request. Check prior results before retrying any action. Do not repeat completed actions.\n\n{original}");
+    for call in calls {
+        if call.source != "native" || !matches!(call.name.as_str(), "user_steer" | "user_follow_up")
+        {
+            continue;
+        }
+        if let Some(text) = call
+            .structured_content
+            .as_ref()
+            .filter(|data| data["type"].as_str() == Some(call.name.as_str()))
+            .and_then(|data| data["text"].as_str())
+        {
+            input.push_str("\n\n");
+            input.push_str(text);
+        }
+    }
+    input
+}
+
 pub(super) async fn complete_assistant_reply(
     app: &AppHandle,
     state: &State<'_, AppState>,
@@ -512,6 +545,11 @@ fn prepare_assistant_reply<'a: 'prepare, 'state: 'a, 'prepare>(
                 })
                 .transpose()?
                 .unwrap_or_default();
+            let latest_user_text = if resumed_jobs.is_some() {
+                external_retry_input(conversation, latest_user_text)
+            } else {
+                latest_user_text
+            };
             // 外部 CLI 也要带附件：图片走各协议原生块 / 降级，文件走路径说明。图片路径已由调用方
             // 算好（last_user_image_paths）；文件路径从最后一条 user 消息现解析（best-effort）。
             let latest_user_file_paths = latest_user
@@ -1233,7 +1271,7 @@ fn prepare_assistant_reply<'a: 'prepare, 'state: 'a, 'prepare>(
         }
         if let Some(jobs) = resumed_jobs {
             conversation_context.push_str(
-                "\n\nThe previous process ended mid-turn. Continue the original user request from \
+                "\n\nThe previous attempt ended mid-turn. Continue the original user request from \
              the recorded tool results. Do not repeat recorded tool effects. If an effect has no \
              saved result, verify its state before attempting it again.",
             );

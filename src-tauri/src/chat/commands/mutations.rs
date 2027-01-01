@@ -439,6 +439,36 @@ pub(super) fn restore_todo_state_from_history(conversation: &mut Conversation) {
     }
 }
 
+pub(super) fn reply_input(
+    app: &AppHandle,
+    conversation_id: &str,
+    message: &crate::chat::ChatMessage,
+) -> String {
+    let attachment_dir = if message.attachments.is_empty() {
+        None
+    } else {
+        conversation_attachments_dir(app, conversation_id).ok()
+    };
+    let mut api_content = compose_user_content_for_api(
+        &message.content,
+        &message.attachments,
+        attachment_dir.as_deref(),
+    );
+    // 虚拟文本附件（memory://）正文只存在附件记录里、不在 message.content 中：
+    // 重新生成时同样要内联，否则模型只会看到原始短提示词或空内容。
+    let text_attachments = text_attachments_from_attachments(&message.attachments);
+    if !text_attachments.is_empty() {
+        api_content = compose_text_attachments_for_api(&api_content, &text_attachments);
+    }
+    api_content = crate::chat::conversation_mentions::compose_conversation_mentions_for_api(
+        app,
+        conversation_id,
+        &api_content,
+        &message.content,
+    );
+    api_content
+}
+
 /// 重新生成助手回复（移除该条及之后的消息，再基于此前上下文请求新回复）。
 /// `new_content`：编辑用户提问并重新生成——仅当目标是 user 消息时有效，先替换其内容
 /// 再走截断+重生成（附件保留；一个原子命令，避免"改了历史但不重生成"的不一致状态）。
@@ -532,31 +562,8 @@ pub(crate) async fn chat_regenerate_message(
         );
     }
 
-    let last_user_api_content = last_turn_user(&conversation.messages).map(|message| {
-        let attachment_dir = if message.attachments.is_empty() {
-            None
-        } else {
-            conversation_attachments_dir(&app, &conversation_id).ok()
-        };
-        let mut api_content = compose_user_content_for_api(
-            &message.content,
-            &message.attachments,
-            attachment_dir.as_deref(),
-        );
-        // 虚拟文本附件（memory://）正文只存在附件记录里、不在 message.content 中：
-        // 重新生成时同样要内联，否则模型只会看到原始短提示词或空内容。
-        let text_attachments = text_attachments_from_attachments(&message.attachments);
-        if !text_attachments.is_empty() {
-            api_content = compose_text_attachments_for_api(&api_content, &text_attachments);
-        }
-        api_content = crate::chat::conversation_mentions::compose_conversation_mentions_for_api(
-            &app,
-            &conversation_id,
-            &api_content,
-            &message.content,
-        );
-        api_content
-    });
+    let last_user_api_content = last_turn_user(&conversation.messages)
+        .map(|message| reply_input(&app, &conversation_id, message));
     let last_user_image_paths = last_turn_user(&conversation.messages)
         .map(|message| {
             stored_image_paths_for_attachments(&app, &conversation_id, &message.attachments)

@@ -16,6 +16,8 @@ const KIND_META: Record<
   { Icon: typeof AlertTriangle; label: keyof I18n; tone: string }
 > = {
   provider_unavailable: { Icon: PlugZap, label: 'chatDegradedProviderUnavailable', tone: 'amber' },
+  model_step_limit: { Icon: Gauge, label: 'chatDegradedStepLimit', tone: 'amber' },
+  tool_loop: { Icon: AlertTriangle, label: 'chatDegradedToolLoop', tone: 'amber' },
   rate_limited: { Icon: Gauge, label: 'chatDegradedRateLimited', tone: 'amber' },
   context_overflow: { Icon: Scissors, label: 'chatDegradedContextOverflow', tone: 'amber' },
   timeout: { Icon: PlugZap, label: 'chatDegradedTimeout', tone: 'amber' },
@@ -44,23 +46,33 @@ export function DegradedAnswerCard({ degraded }: { degraded: DegradedAnswer }) {
   const t = useT()
   // Old framework verdicts are no longer part of collaboration.
   if (degraded.kind === 'collaboration_incomplete') return null
-  const meta = KIND_META[degraded.kind] ?? KIND_META.unknown
+  // Older transcripts and transport failures only have the SDK's plain text.
+  const raw = degraded.detail?.trim() || degraded.reason.trim()
+  let kind = degraded.kind
+  if (kind === 'unknown') {
+    if (raw === 'Agent model step limit exceeded') kind = 'model_step_limit'
+    if (raw === 'Agent stopped after repeating identical unproductive tool calls') kind = 'tool_loop'
+  }
+  const localReason = kind === 'model_step_limit' ? t.chatDegradedStepLimitHint
+    : kind === 'tool_loop' ? t.chatDegradedToolLoopHint
+      : raw === 'Agent run timeout exceeded' ? t.chatDegradedRunTimeout : undefined
+  const meta = KIND_META[kind] ?? KIND_META.unknown
   const tone = TONE_CLASS[meta.tone] ?? TONE_CLASS.red
   const { Icon } = meta
-  const detail = degraded.detail?.trim()
+  const detail = localReason || raw === degraded.reason.trim() ? undefined : raw
 
   return (
     <div
       className={`my-2 w-full min-w-0 max-w-full rounded-xl border px-3.5 py-3 ${tone.border}`}
       role="status"
-      data-degraded-kind={degraded.kind}
+      data-degraded-kind={kind}
     >
       <div className="flex min-w-0 items-start gap-2.5">
         <Icon size={15} strokeWidth={2} className={`mt-0.5 shrink-0 ${tone.icon}`} />
         <div className="min-w-0 flex-1">
           <div className={`text-[13px] font-medium ${tone.label}`}>{t[meta.label]}</div>
           <p className="mt-1 min-w-0 [overflow-wrap:anywhere] text-[12px] leading-relaxed text-neutral-600">
-            {degraded.reason}
+            {localReason ?? degraded.reason}
           </p>
 
           {detail && (

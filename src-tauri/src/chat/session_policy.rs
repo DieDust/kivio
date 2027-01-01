@@ -599,6 +599,22 @@ fn application_result(
         AgentRunStatus::Recovered | AgentRunStatus::CompactionBlocked => {
             policy.recovery.take_degraded()
         }
+        AgentRunStatus::Failed(
+            cause @ kivio_agent_sdk::agent::AgentFailure::LimitExceeded { limit },
+        ) => {
+            use kivio_agent_sdk::agent::error::RunLimit;
+            let kind = match limit {
+                RunLimit::ModelSteps => "model_step_limit",
+                RunLimit::DoomLoop => "tool_loop",
+                RunLimit::Timeout => "timeout",
+            };
+            Some(crate::chat::recovery_policy::DegradedAnswer {
+                kind: kind.into(),
+                reason: cause.to_string(),
+                detail: None,
+                text: cause.to_string(),
+            })
+        }
         AgentRunStatus::Failed(kivio_agent_sdk::agent::AgentFailure::Model { stage, source }) => {
             if let Some(error) = policy
                 .context

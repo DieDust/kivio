@@ -2455,6 +2455,16 @@ const ChatEditor = memo(function ChatEditor({
     presentation: { present: presentRunCommandEvent },
   }), [chatApi, executionOwner, previewOwner, settlementPorts, presentRunCommandEvent])
 
+  const handleRetryMessage = useCallback(async (messageId: string, tailId: string) => {
+    const conversation = currentConversationRef.current
+    const result = await runCommands.retry({
+      conversation, messageId, tailId, unsavedError: i18n[uiLangRef.current].chatRetryPendingInputs,
+    })
+    if (conversation && result.kind === 'rejected' && result.reason === 'invalid_target') {
+      void reloadConversation(conversation.id)
+    }
+  }, [runCommands, reloadConversation])
+
   const handleRegenerateMessage = useCallback(async (messageId: string, newContent?: string) => {
     await runCommands.regenerate({
       conversation: currentConversationRef.current,
@@ -3320,6 +3330,7 @@ const ChatEditor = memo(function ChatEditor({
       assistantStreamStatsByMessageId,
       onUpdateMessage: handleUpdateMessage,
       onRegenerateMessage: handleRegenerateMessage,
+      onRetryMessage: handleRetryMessage,
       onReplyWithModel: (
         usesExternalRuntime || activeAgentPlanMode !== 'act' || Boolean(activeBotId)
           ? undefined
@@ -3373,6 +3384,7 @@ const ChatEditor = memo(function ChatEditor({
     handleSendInteractivePrompt,
     handleForkMessage,
     handleRegenerateMessage,
+    handleRetryMessage,
     handleReplyWithModel,
     handleRewindMessage,
     handleSaveMessageToNote,

@@ -50,7 +50,7 @@ export type LiveRenderItem =
 export type RenderItem =
   | HistoryRenderItem
   | LiveRenderItem
-  | { kind: 'error'; key: 'error'; degraded?: DegradedAnswer; retryMessageId: string | null }
+  | { kind: 'error'; key: 'error'; degraded?: DegradedAnswer; retryMessageId: string | null; retryTailId: string }
 
 export type CachedSettledTimelineProjection = {
   folded: ReturnType<typeof foldMessageGroups>
@@ -210,6 +210,9 @@ export function measurementKey(item: RenderItem): string {
 }
 
 export function streamErrorDegraded(error: string, t: I18n): DegradedAnswer {
+  if (error === t.chatReplyFailedRetry || error === t.chatMsgReplyFailed) {
+    return { kind: 'unknown', reason: t.chatRetryNoDetails, text: error }
+  }
   const normalized = error.toLowerCase()
   const kind: DegradedAnswer['kind'] =
     normalized.includes('stream_read_error')

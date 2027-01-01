@@ -1552,6 +1552,19 @@ async fn dispatch_direct_rust_command(
                 .await,
             )
         }
+        "chat_retry_failed_reply" => {
+            let state = app.state::<crate::state::AppState>();
+            ok_result(
+                crate::chat::commands::send::chat_retry_failed_reply(
+                    app.clone(),
+                    state,
+                    req_arg(&args, "conversationId", "conversation_id")?,
+                    req_arg(&args, "messageId", "message_id")?,
+                    req_arg(&args, "tailId", "tail_id")?,
+                )
+                .await,
+            )
+        }
         "chat_send_message" => {
             let state = app.state::<crate::state::AppState>();
             ok_result(

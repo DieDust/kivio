@@ -34,6 +34,60 @@ pub(crate) async fn chat_continue_goal(
     state: State<'_, AppState>,
     conversation_id: String,
 ) -> Result<serde_json::Value, String> {
+    continue_turn(app, state, conversation_id, None).await
+}
+
+/// A retry never edits history. The failure, tool receipts and injected user
+/// messages are the inputs to the next run on the same session leaf.
+#[cfg_attr(feature = "desktop", tauri::command)]
+pub(crate) async fn chat_retry_failed_reply(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    conversation_id: String,
+    message_id: String,
+    tail_id: String,
+) -> Result<serde_json::Value, String> {
+    continue_turn(app, state, conversation_id, Some((message_id, tail_id))).await
+}
+
+pub(super) fn retry_question<'a>(
+    messages: &'a [ChatMessage],
+    message_id: &str,
+    tail_id: &str,
+) -> Result<&'a ChatMessage, String> {
+    const STALE: &str = "Retry target changed";
+    if messages.last().map(|m| m.id.as_str()) != Some(tail_id) {
+        return Err(STALE.into());
+    }
+    for message in messages.iter().rev() {
+        if message.role == "user" && message.id == message_id {
+            return Ok(message);
+        }
+        if super::messages::is_subagent_report(message) {
+            continue;
+        }
+        // A successful sibling, a newer question or a completed retry makes
+        // the old button obsolete, even if a second window still shows it.
+        if message.role != "assistant"
+            || (message.stream_outcome.as_deref() != Some("error")
+                && !message
+                    .degraded
+                    .as_ref()
+                    .is_some_and(|d| d.kind != "collaboration_incomplete"))
+        {
+            return Err(STALE.into());
+        }
+    }
+    Err(STALE.into())
+}
+
+async fn continue_turn(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    conversation_id: String,
+    retry: Option<(String, String)>,
+) -> Result<serde_json::Value, String> {
+    use crate::chat::agent::AgentRunEntry;
     let Some(send_reservation) = ChatSendReservation::try_acquire(state.inner(), &conversation_id)
     else {
         return Ok(serde_json::json!({ "success": false, "error": CHAT_REPLY_BUSY_ERROR }));
@@ -46,10 +100,27 @@ pub(crate) async fn chat_continue_goal(
             moved.moved_to_label, moved.moved_to_thread_id
         ));
     }
-    let goal = conversation.goal_state.as_ref().ok_or("No Goal exists")?;
-    if !crate::chat::goal::is_running(goal.status) {
-        return Err("Goal is not active".into());
-    }
+    let (entry, content, images, skill, resumed_jobs) = if let Some((user_id, tail_id)) = retry {
+        let question = retry_question(&conversation.messages, &user_id, &tail_id)?;
+        let images =
+            stored_image_paths_for_attachments(&app, &conversation_id, &question.attachments)?;
+        let content = super::mutations::reply_input(&app, &conversation_id, question);
+        let skill = question.active_skill_id.clone();
+        let continuation = (question.id != tail_id).then_some(&[] as &[String]);
+        (
+            AgentRunEntry::Regenerate,
+            Some(content),
+            images,
+            skill,
+            continuation,
+        )
+    } else {
+        let goal = conversation.goal_state.as_ref().ok_or("No Goal exists")?;
+        if !crate::chat::goal::is_running(goal.status) {
+            return Err("Goal is not active".into());
+        }
+        (AgentRunEntry::Send, None, Vec::new(), None, None)
+    };
     if !state
         .sub_agents
         .resume_user_turn(&conversation_id, interruption_epoch)
@@ -62,11 +133,11 @@ pub(crate) async fn chat_continue_goal(
         &state,
         &mut conversation,
         None,
-        None,
-        &[],
-        None,
-        crate::chat::agent::AgentRunEntry::Send,
-        None,
+        content.as_deref(),
+        &images,
+        skill.as_deref(),
+        entry,
+        resumed_jobs,
         Default::default(),
     )
     .await;
