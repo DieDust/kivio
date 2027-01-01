@@ -45,6 +45,8 @@ export interface QueuedMessage {
   botDirectReply?: BotDirectReplyQuote
   /** 已提交「立刻引导」、等下一个轮次边界生效。仍在队列里（见下方自愈规则）。 */
   steering: boolean
+  /** Finish this step before preparing images, skills or a new Goal in a full turn. */
+  handoff?: boolean
   /** 正在提交原生 follow-up；确认前不能撤回或被普通 drain 抢走。 */
   followingUp?: boolean
   /** 对端拒绝 follow-up 后显示一次降级提示，消息仍由本地队列轮末发送。 */
@@ -110,7 +112,7 @@ export function useMessageQueue({ onSendMessage, onRestoreToComposer, onPendingC
       }
       for (const [id, items] of Object.entries(pending)) {
         pending[id] = items.map(item => isQueuedSubmitted(item)
-          ? { ...item, steering: false, followingUp: false, needsReview: true }
+          ? { ...item, steering: false, handoff: false, followingUp: false, needsReview: true }
           : item)
       }
       if (Object.keys(pending).length) pendingByEnvironment.set(view.environmentId, pending)
@@ -141,7 +143,7 @@ export function useMessageQueue({ onSendMessage, onRestoreToComposer, onPendingC
     setQueued(next)
     callbacksRef.current.onPendingChange?.(
       conversationId,
-      nextItems.some((item) => !isQueuedSubmitted(item)),
+      nextItems.some((item) => item.handoff || !isQueuedSubmitted(item)),
     )
   }, [view])
 
@@ -287,9 +289,9 @@ export function useMessageQueue({ onSendMessage, onRestoreToComposer, onPendingC
       item.id === messageId ? { ...item, steering: true, steerRejected: false } : item
     )))
     const submitted = find(conversationId, messageId)
-    let accepted = false
+    let receipt: boolean | 'handoff' = false
     try {
-      accepted = await chatApi.steerMessage(
+      receipt = await chatApi.steerMessage(
         conversationId,
         message.id,
         message.content,
@@ -300,10 +302,10 @@ export function useMessageQueue({ onSendMessage, onRestoreToComposer, onPendingC
     }
     patch(conversationId, (items) => items.map((item) => (
       item === submitted
-        ? { ...item, steering: accepted, steerRejected: !accepted }
+        ? { ...item, steering: Boolean(receipt), handoff: receipt === 'handoff', steerRejected: !receipt }
         : item
     )))
-    return accepted
+    return Boolean(receipt)
   }, [view, patch])
 
   const followUp = useCallback(async (
@@ -350,7 +352,7 @@ export function useMessageQueue({ onSendMessage, onRestoreToComposer, onPendingC
       if (!items.some(isQueuedSubmitted)) return items
       return items.map((item) => (
         isQueuedSubmitted(item)
-          ? { ...item, followingUp: false, steering: false }
+          ? { ...item, followingUp: false, steering: false, handoff: false }
           : item
       ))
     })
@@ -373,11 +375,14 @@ export function useMessageQueue({ onSendMessage, onRestoreToComposer, onPendingC
           if (injectionId) confirm(conversation.id, injectionId)
         }
       }
+      // Receipts can race the final event. An unconsumed explicit insert
+      // keeps priority over ordinary queued work even before its RPC resolves.
+      const insert = queuedRef.current[conversation.id]?.find(item => item.steering)
       releaseSubmitted(conversation.id)
       // The prior delivery awaits the whole run. Its settlement transfers ownership
       // before that promise resolves so the next queued message can start.
       deliveringRef.current.delete(conversation.id)
-      return drain(conversation)
+      return drain(conversation, insert?.id)
     }
     releaseSubmitted(conversationId)
   }, [view, confirm, drain, hasQueued, releaseSubmitted])

@@ -15,10 +15,9 @@ import {
   MessageSquareText,
   Play,
   RotateCcw,
-  Terminal,
 } from 'lucide-react'
 import { FileIcon } from '../components/FileIcon'
-import { SkillIcon } from '../settings/public/icons'
+import { InlineCommand } from './composer/InlineCommand'
 import { isSourceCodeFile } from '../components/fileIconVisual'
 import {
   findComposerFileMentions,
@@ -2176,20 +2175,7 @@ function renderUserTextEntities(
     spans.push({
       start: match.start,
       end: match.end,
-      node: (
-        <span
-          key={`cmd-${idx}-${match.start}`}
-          className="chat-inline-entity"
-          data-entity-kind={match.kind}
-          title={match.token}
-        >
-          {match.kind === 'skill'
-            ? <SkillIcon size={14} strokeWidth={1.85} className="inline-block h-[0.95em] w-[0.95em]" />
-            : <Terminal size="0.95em" strokeWidth={1.85} className="inline-block" aria-hidden="true" />}
-          {'\u2060'}
-          <span>{match.name}</span>
-        </span>
-      ),
+      node: <InlineCommand key={`cmd-${idx}-${match.start}`} {...match} />,
     })
   }
 

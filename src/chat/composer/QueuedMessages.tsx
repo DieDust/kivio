@@ -32,6 +32,12 @@ export function QueuedMessages({
               id: message.id, role: 'user', content: message.content, timestamp: 0,
               attachments: message.attachments,
             }} />
+            {message.handoff && (
+              <div className="flex items-center justify-end gap-1 pb-2 text-xs text-neutral-500" role="status">
+                <Clock3 size={12} aria-hidden="true" />
+                {t.chatSteerHandoff}
+              </div>
+            )}
             {!submitted && (() => {
               const statusText = message.needsReview
                 ? lang === 'zh' ? '发送结果尚未确认，请先查看原对话，避免重复发送。' : 'Delivery is unconfirmed. Check the original conversation before retrying.'

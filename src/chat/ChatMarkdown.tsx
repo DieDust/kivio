@@ -1,7 +1,7 @@
 import { createContext, isValidElement, memo, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ComponentPropsWithoutRef, type ReactNode } from 'react'
 import { useT } from '../components/i18n'
-import { Code2, ExternalLink, Eye, Loader2, MessageSquareText, Terminal } from 'lucide-react'
-import { SkillIcon } from '../settings/public/icons'
+import { Code2, ExternalLink, Eye, Loader2, MessageSquareText } from 'lucide-react'
+import { InlineCommand } from './composer/InlineCommand'
 import type { BlockProps, Components, UrlTransform } from 'streamdown'
 import { Block, defaultRehypePlugins, defaultRemarkPlugins, normalizeHtmlIndentation, parseMarkdownIntoBlocks } from 'streamdown'
 import 'streamdown/styles.css'
@@ -1789,17 +1789,7 @@ function MarkdownInlineCode(props: AstElementProps<'code'>) {
     )
   }
   const cmdOrSkill = parseInlineCommandOrSkill(trimmed)
-  if (cmdOrSkill) {
-    return (
-      <span className="chat-inline-entity" data-entity-kind={cmdOrSkill.kind} title={trimmed}>
-        {cmdOrSkill.kind === 'skill'
-          ? <SkillIcon size={14} strokeWidth={1.85} className="inline-block h-[0.95em] w-[0.95em]" />
-          : <Terminal size="0.95em" strokeWidth={1.85} className="inline-block" aria-hidden="true" />}
-        {'\u2060'}
-        <span>{cmdOrSkill.name}</span>
-      </span>
-    )
-  }
+  if (cmdOrSkill) return <InlineCommand {...cmdOrSkill} />
   const file = parseInlineFileReference(trimmed, false)
   if (file) return <InlineFileEntity file={file} conversationId={context.conversationId} />
   return <PlainInlineCode {...props} />

@@ -15,6 +15,7 @@ it.each(['steerMessage', 'followUpMessage'] as const)('%s preserves disk and vir
   ])).toBe(true)
   expect(invoke).toHaveBeenCalledWith(method === 'steerMessage' ? 'chat_steer_message' : 'chat_follow_up_message', {
     conversationId: 'c1', [method === 'steerMessage' ? 'steerId' : 'followUpId']: 'q1', content: 'Look',
+    ...(method === 'steerMessage' && { allowTurnHandoff: true }),
     attachments: ['/tmp/screen.png', '/tmp/notes.pdf'],
     textAttachments: [{ name: 'paste.txt', content: 'source' }],
   })

@@ -1620,6 +1620,7 @@ async fn dispatch_direct_rust_command(
                     req_arg(&args, "content", "content")?,
                     opt_arg(&args, "attachments", "attachments")?,
                     opt_arg(&args, "textAttachments", "text_attachments")?,
+                    opt_arg(&args, "allowTurnHandoff", "allow_turn_handoff")?,
                 )
                 .await,
             )

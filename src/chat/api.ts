@@ -1933,7 +1933,7 @@ export function chatApiFor(view?: EnvironmentView) {
     steerId: string,
     content: string,
     attachments: PendingAttachment[] = [],
-  ): Promise<boolean> {
+  ): Promise<boolean | 'handoff'> {
     if (!isTauriRuntime()) return false
     const diskPaths = attachments.filter((attachment) => attachment.content === undefined)
       .map((attachment) => attachment.path)
@@ -1942,7 +1942,10 @@ export function chatApiFor(view?: EnvironmentView) {
         attachment.content !== undefined
       ))
       .map((attachment) => ({ name: attachment.name, content: attachment.content }))
-    return await invoke<boolean>('chat_steer_message', {
+    // A handoff ends the current step cooperatively. The queue still owns
+    // the complete input and sends it through normal preparation at settlement.
+    return await invoke<boolean | 'handoff'>('chat_steer_message', {
+      allowTurnHandoff: true,
       conversationId,
       steerId,
       content,

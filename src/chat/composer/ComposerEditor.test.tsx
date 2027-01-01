@@ -48,7 +48,7 @@ describe('ComposerEditor', () => {
     expect(editor.current!.value).toBe('')
   })
 
-  it('renders command and skill atoms as icon + clean name while preserving plain-text serialization', () => {
+  it('keeps command slashes and skill glyphs distinct while preserving plain-text serialization', () => {
     const text = '先 /plan 然后请用/review 最后 /compact '
     const { editor, textbox } = setup(text)
     const chips = textbox.querySelectorAll('[data-command]')
@@ -56,8 +56,9 @@ describe('ComposerEditor', () => {
     expect(chips[0]).toHaveAttribute('data-command-kind', 'command')
     expect(chips[1]).toHaveAttribute('data-command-kind', 'skill')
     expect(chips[2]).toHaveAttribute('data-command-kind', 'command')
-    expect(textbox.querySelectorAll('svg')).toHaveLength(3)
-    expect(textbox.textContent).toBe('先 plan 然后请用review 最后 compact ')
+    expect(textbox.querySelectorAll('svg')).toHaveLength(1)
+    expect(chips[0].querySelector('svg')).toBeNull()
+    expect(textbox.textContent).toBe('先 /plan 然后请用review 最后 /compact ')
     expect(editor.current!.value).toBe(text)
   })
 

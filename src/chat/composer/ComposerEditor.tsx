@@ -560,9 +560,9 @@ export const ComposerEditor = forwardRef<ComposerEditorHandle, Props>(function C
           dom.dataset.commandKind = kind
           const command = current.current.commands.find(item => item.id === node.attrs.id)
           dom.title = command?.description ? `${node.attrs.token}\n${command.description}` : node.attrs.token
-          dom.append(createCommandGlyphElement(kind, 14))
+          if (kind === 'skill') dom.append(createCommandGlyphElement(kind, 14))
           const label = document.createElement('span')
-          label.textContent = String(node.attrs.token).replace(/^[/$]+/, '')
+          label.textContent = kind === 'command' ? node.attrs.token : String(node.attrs.token).replace(/^[/$]+/, '')
           dom.append(label)
           return { dom }
         },

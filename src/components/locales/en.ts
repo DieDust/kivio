@@ -2601,6 +2601,7 @@ export const en = {
   chatQueueRestore: 'Click to move back to the composer',
   chatQueueRemove: 'Remove from queue',
   chatFollowUpRejected: 'Queue failed — sends after this run',
+  chatSteerHandoff: 'Sending next when this step finishes',
   chatSteerRejected: 'Not inserted; still queued. You can retry.',
   chatQueueInsert: 'Send now',
   chatQueueInsertUnavailable: 'This runtime cannot insert messages; sends after this run',

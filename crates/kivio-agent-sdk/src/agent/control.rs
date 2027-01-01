@@ -32,6 +32,11 @@ pub trait AgentRunControl: Send + Sync {
     fn has_pending(&self, _kind: InputKind) -> bool {
         false
     }
+    /// The host needs to prepare the next input in a fresh turn (e.g. a new
+    /// tool set). Finish the current model/tool step without cancelling it.
+    fn yield_after_step(&self) -> bool {
+        false
+    }
     fn wait_inactive(&self) -> AgentHostFuture<'_, ()>;
 }
 
@@ -123,6 +128,10 @@ impl AgentRunHandle {
 
     pub fn take_follow_up(&self) -> Vec<SteeringMessage> {
         self.take(InputKind::FollowUp)
+    }
+
+    pub(crate) fn yield_after_step(&self) -> bool {
+        self.control.yield_after_step()
     }
 
     pub fn has_pending(&self, kind: InputKind) -> bool {
