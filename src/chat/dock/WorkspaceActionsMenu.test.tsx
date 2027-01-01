@@ -719,6 +719,8 @@ describe('WorkspaceActionsMenu', () => {
       expect(panel).toHaveAttribute('inert')
       expect(panel).toBeInTheDocument()
       act(() => { vi.advanceTimersByTime(200) })
+      expect(panel).toBeInTheDocument()
+      act(() => { vi.advanceTimersByTime(140) })
       expect(panel).not.toBeInTheDocument()
     } finally {
       vi.useRealTimers()

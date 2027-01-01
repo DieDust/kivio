@@ -3,6 +3,8 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 const SHIFT_DURATION_MS = 320
 const SHIFT_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)' // --kv-ease-standard
 
+export const panelShiftTiming = { duration: SHIFT_DURATION_MS, easing: SHIFT_EASING }
+
 type Rect = { left: number; width: number }
 
 /** 对齐点：主区内容居中，取中心；标题栏控件靠左，取左缘。 */
@@ -166,7 +168,7 @@ export function usePanelShiftMotion(
       if (anchor === 'center') stopClip.current = followDrawerEdges(row, host)
       const animation = target.animate(
         [{ transform: `translateX(${dx}px)` }, { transform: 'translateX(0)' }],
-        { duration: SHIFT_DURATION_MS, easing: SHIFT_EASING },
+        panelShiftTiming,
       )
       animationRef.current = animation
       const finish = () => {

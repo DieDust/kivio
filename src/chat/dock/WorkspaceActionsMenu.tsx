@@ -26,7 +26,8 @@ import type { ChatMessage, ConversationContextState } from '../types'
 import { dockApi } from './api'
 import { loadCachedVcsRefs, readCachedVcsRefs } from './vcsRefsCache'
 import { PANEL_ICON, PANEL_SCOPE_ATTR, PanelRow, PanelSection, PanelSkeletonRows, SplitRow } from './WorkspacePanelParts'
-import { usePresence } from './workspacePanelMotion'
+import { usePresence, useWorkspaceDrawer } from './workspacePanelMotion'
+import { panelShiftTiming } from '../usePanelShiftMotion'
 import { requestDockSubagent } from './dockPreview'
 import { AgentAvatar } from '../subagents/AgentAvatar'
 import { BackgroundTaskIcon } from './BackgroundTaskIcon'
@@ -221,7 +222,7 @@ function WorkspaceActionsPanel({
     setPublishing(false)
   }
   const open = inline ? (autoOpen ?? Boolean(projectName)) : !conversationChanged && popoverOpen
-  const presence = usePresence(open, conversationChanged)
+  const presence = usePresence(open, conversationChanged, panelShiftTiming.duration)
   const panelMotion = presence.closing ? 'chat-workspace-drawer is-closing' : 'chat-workspace-drawer'
   const showGit = Boolean(projectName)
   const local = isEmbeddedDock()
@@ -236,6 +237,7 @@ function WorkspaceActionsPanel({
   const [place, setPlace] = useState({ top: 0, right: PANEL_EDGE, width: PANEL_WIDTH })
   const wrapRef = useRef<HTMLDivElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
+  useWorkspaceDrawer(panelRef, open, inline, PANEL_WIDTH + PANEL_GAP)
   const [busy, setBusy] = useState<GitAction | 'branch' | 'init' | null>(null)
   /** 动作完成后在按钮原位显示几秒结果，代替弹窗/通知（参照 T3 的 inline success）。 */
   const [done, setDone] = useState<string | null>(null)
