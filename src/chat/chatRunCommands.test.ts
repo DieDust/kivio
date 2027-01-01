@@ -16,13 +16,49 @@ const conversation = (messages: ChatMessage[]): Conversation => ({
 })
 
 describe('chat run commands', () => {
+  it('appends the retry without truncating history, even after a second failure', async () => {
+    const turn = conversation([user('u', 'original'), { ...assistant('a1', 'partial'), stream_outcome: 'error' }])
+    const saved = conversation([...turn.messages, assistant('a2', 'done')])
+    const retryFailedReply = vi.fn().mockRejectedValueOnce(new Error('timeout')).mockResolvedValue(saved)
+    const persistence = { retryFailedReply, regenerateMessage: vi.fn(), replyWithModel: vi.fn() }
+    const executionOwner = createChatExecutionOwner()
+    const previewOwner = createStreamPreviewOwner()
+    const events: RunCommandPresentationEvent[] = []
+    const commands = createChatRunCommands({
+      executionOwner, previewOwner, persistence,
+      settlementPorts: {
+        completeWithConversation: vi.fn(), completeTerminal: vi.fn(),
+        abandonPreview: vi.fn(), settleQueue: vi.fn(),
+      },
+      presentation: { present: event => events.push(event) },
+    })
+    const request = { conversation: turn, messageId: 'u', tailId: 'a1', unsavedError: 'sync first' }
+    previewOwner.begin('a', 100)
+    const pending = { id: 'steer', source: 'native' as const, name: 'user_steer', status: 'completed' as const,
+      structured_content: { type: 'user_steer', steer_id: 'one', text: 'correction' } }
+    previewOwner.summary('a')!.toolCalls.push(pending)
+    previewOwner.freeze('a')
+    expect(await commands.retry(request)).toMatchObject({ kind: 'rejected', reason: 'invalid_target' })
+    expect(previewOwner.summary('a')!.toolCalls).toEqual([pending])
+    turn.messages[1].tool_calls = [pending]
+    expect(await commands.retry({ ...request, tailId: 'old' })).toMatchObject({ kind: 'rejected' })
+    expect(await commands.retry(request)).toMatchObject({ kind: 'failed' })
+    expect(turn.messages.map(m => m.content)).toEqual(['original', 'partial'])
+    expect(await commands.retry(request)).toMatchObject({ kind: 'persisted', conversation: saved })
+    expect(retryFailedReply.mock.calls).toEqual([['a', 'u', 'a1'], ['a', 'u', 'a1']])
+    expect(events.some(event => event.kind === 'truncated')).toBe(false)
+    expect(persistence.regenerateMessage).not.toHaveBeenCalled()
+    expect(executionOwner.snapshot('a').inFlight).toBe(false)
+    previewOwner.dispose()
+  })
+
   it('regenerates an edited user turn after optimistic truncation and settles its queue', async () => {
     const existing = conversation([
       user('u1', 'first'), assistant('a1', 'answer'), user('u2', 'old'), assistant('a2', 'old answer'),
     ])
     const persisted = conversation([user('u1', 'first'), assistant('a1', 'answer'), user('u2', 'new')])
     const regenerateMessage = vi.fn().mockResolvedValue(persisted)
-    const persistence = { regenerateMessage, replyWithModel: vi.fn() }
+    const persistence = { retryFailedReply: vi.fn(), regenerateMessage, replyWithModel: vi.fn() }
     const executionOwner = createChatExecutionOwner()
     const previewOwner = createStreamPreviewOwner()
     const events: RunCommandPresentationEvent[] = []
@@ -63,7 +99,7 @@ describe('chat run commands', () => {
     const order: string[] = []
     const commands = createChatRunCommands({
       executionOwner, previewOwner,
-      persistence: { regenerateMessage: vi.fn(), replyWithModel }, now: () => 200,
+      persistence: { retryFailedReply: vi.fn(), regenerateMessage: vi.fn(), replyWithModel }, now: () => 200,
       newGroupId: () => 'must-not-be-used',
       settlementPorts: {
         completeWithConversation: vi.fn(), completeTerminal: vi.fn().mockResolvedValue(undefined),
@@ -100,7 +136,7 @@ describe('chat run commands', () => {
     const replyWithModel = vi.fn()
     const commands = createChatRunCommands({
       executionOwner, previewOwner,
-      persistence: { regenerateMessage, replyWithModel },
+      persistence: { retryFailedReply: vi.fn(), regenerateMessage, replyWithModel },
       settlementPorts: {
         completeWithConversation: vi.fn(), completeTerminal: vi.fn().mockResolvedValue(undefined),
         abandonPreview: vi.fn(), settleQueue: vi.fn(),
@@ -138,7 +174,7 @@ describe('chat run commands', () => {
     }
     const commands = createChatRunCommands({
       executionOwner, previewOwner,
-      persistence: { regenerateMessage: vi.fn().mockRejectedValue(new Error('model failed')), replyWithModel: vi.fn() },
+      persistence: { retryFailedReply: vi.fn(), regenerateMessage: vi.fn().mockRejectedValue(new Error('model failed')), replyWithModel: vi.fn() },
       settlementPorts,
       presentation: { present: (event) => { events.push(event) } },
     })
@@ -168,7 +204,7 @@ describe('chat run commands', () => {
     }
     const commands = createChatRunCommands({
       executionOwner, previewOwner,
-      persistence: { regenerateMessage, replyWithModel: vi.fn() },
+      persistence: { retryFailedReply: vi.fn(), regenerateMessage, replyWithModel: vi.fn() },
       settlementPorts, presentation: { present: vi.fn() },
     })
     const first = commands.regenerate({ conversation: existing, messageId: 'a1' })
@@ -202,7 +238,7 @@ describe('chat run commands', () => {
     }
     const commands = createChatRunCommands({
       executionOwner, previewOwner,
-      persistence: { regenerateMessage, replyWithModel: vi.fn() },
+      persistence: { retryFailedReply: vi.fn(), regenerateMessage, replyWithModel: vi.fn() },
       settlementPorts,
       presentation: { present: (event) => {
         if (event.kind === 'truncated') throw new Error('view failed')
@@ -231,7 +267,7 @@ describe('chat run commands', () => {
     }
     const commands = createChatRunCommands({
       executionOwner, previewOwner, newGroupId,
-      persistence: { regenerateMessage: vi.fn(), replyWithModel },
+      persistence: { retryFailedReply: vi.fn(), regenerateMessage: vi.fn(), replyWithModel },
       settlementPorts,
       presentation: { present: (event) => { events.push(event) } },
     })

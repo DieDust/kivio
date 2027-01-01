@@ -46,6 +46,7 @@ pub struct ApplicationRunConfig<'a> {
     /// 决定本 run 是否暴露 `search_web`（ThirdParty）或请求内置搜索（Builtin，且模型支持）。
     pub web_search_mode: crate::chat::types::WebSearchMode,
     pub max_output_tokens: u32,
+    pub(crate) automatic_planning: bool,
     pub max_model_steps: Option<u32>,
     pub retry_attempts: usize,
     pub provider_tools_fallback_prompt: crate::chat::agent_preparation::PreparedChatPrompt,
@@ -98,6 +99,7 @@ pub struct ApplicationRunResult {
     /// 本轮降级兜底的结构化描述（模型失败但已产出工具结果）。None = 正常回答。
     /// 落到 `ChatMessage.degraded`，前端据此渲染错误卡片。
     pub degraded: Option<crate::chat::recovery_policy::DegradedAnswer>,
+    pub(crate) limit_summary: bool,
     /// 模型原生生成的图片（Gemini native image gen，任务 07-24）：跨轮累积的
     /// `GenerateOutput.images`，reply 侧落成 assistant 消息级 artifacts。空 = 未出图。
     pub images: Vec<crate::chat::model::GeneratedImageData>,
@@ -150,6 +152,10 @@ pub(crate) struct AppSessionPolicy<'a> {
     bot_turn_context: Option<String>,
     fallback_prompt: crate::chat::agent_preparation::PreparedChatPrompt,
     tried_skill_only_tools: bool,
+    auto_plan: Option<super::auto_plan::AutoPlan>,
+    wait_check: super::wait_diagnostics::WaitDiagnostics,
+    commands: std::sync::Arc<crate::native_tools::background_registry::BackgroundCommandRegistry>,
+    limit_summary: bool,
     pub(crate) context: crate::chat::context_policy::ContextPolicy<'a>,
     pub(crate) recovery: crate::chat::recovery_policy::RecoveryPolicy,
 }
@@ -167,6 +173,12 @@ impl<'a> AppSessionPolicy<'a> {
             bot_turn_context: config.bot_turn_context.clone(),
             fallback_prompt: config.provider_tools_fallback_prompt.clone(),
             tried_skill_only_tools: false,
+            auto_plan: config
+                .automatic_planning
+                .then(super::auto_plan::AutoPlan::default),
+            wait_check: Default::default(),
+            commands: config.state.background_commands_handle(),
+            limit_summary: false,
             context: crate::chat::context_policy::ContextPolicy::new(config.state, config, host),
             recovery: crate::chat::recovery_policy::RecoveryPolicy::new(
                 &config.provider,
@@ -262,6 +274,10 @@ impl SessionPolicy for AppSessionPolicy<'_> {
     ) -> PolicyFuture<'a, Result<Vec<RuntimeMessage>, String>> {
         Box::pin(async move {
             let context = self.prompt_context(prompt, control).await?;
+            if let Some(plan) = &mut self.auto_plan {
+                plan.on_input();
+                self.wait_check = Default::default();
+            }
             let mut messages = Vec::new();
             crate::chat::workflow_hooks::inject_context(&mut messages, &context);
             Ok(messages)
@@ -375,13 +391,133 @@ impl SessionPolicy for AppSessionPolicy<'_> {
         self.context.context_rejected(phase, progress);
     }
 
+    fn on_final_model_step(&mut self) {
+        self.limit_summary = true;
+    }
+
+    fn verified_wait(&self) -> bool {
+        self.auto_plan.as_ref().is_some_and(|plan| plan.waiting())
+    }
+
+    fn finish_turn<'a>(
+        &'a mut self,
+        run: RunSnapshot<'a>,
+        control: AgentRunHandle,
+    ) -> PolicyFuture<'a, Result<crate::chat::agent::session::TurnDecision, String>> {
+        use crate::chat::agent::{content::InputKind, session::TurnDecision};
+        Box::pin(async move {
+            if let Some(plan) = &mut self.auto_plan {
+                let owned = |id: &str| {
+                    self.commands
+                        .snapshot(id, Some(&self.conversation_id))
+                        .filter(|job| {
+                            job.conversation_id.as_deref() == Some(self.conversation_id.as_str())
+                                && matches!(
+                                    job.status,
+                                    crate::native_tools::BackgroundCommandStatus::Running
+                                )
+                        })
+                };
+                let live = |id: &str| owned(id).is_some();
+                let jobs = plan.observe(run.tool_records, live);
+                self.wait_check.reminder = None;
+                if !jobs.is_empty() {
+                    let pending = || {
+                        control.has_pending(InputKind::Steer)
+                            || control.has_pending(InputKind::FollowUp)
+                    };
+                    if pending() {
+                        return Ok(TurnDecision::Default);
+                    }
+                    self.wait_check
+                        .inspect(jobs.iter().filter_map(|id| owned(id)).collect())
+                        .await;
+                    if pending() || !jobs.iter().all(|id| live(id)) {
+                        self.wait_check = Default::default();
+                        return Ok(TurnDecision::Default);
+                    }
+                    if self.wait_check.paused.is_some() {
+                        return Ok(TurnDecision::Stop);
+                    }
+                    // Let the model investigate immediately when the review is due.
+                    if self.wait_check.reminder.is_some() {
+                        return Ok(TurnDecision::Default);
+                    }
+                    let elapsed = run
+                        .tool_records
+                        .iter()
+                        .rev()
+                        .take(jobs.len())
+                        .filter_map(|call| call.duration_ms)
+                        .max()
+                        .unwrap_or(0);
+                    let delay = plan.poll_interval_ms().saturating_sub(elapsed);
+                    if delay > 0 {
+                        // Subscribe before rechecking to cover exit during observation.
+                        // The SDK races finish_turn against cancellation.
+                        let mut changes = self.commands.subscribe();
+                        let deadline =
+                            tokio::time::Instant::now() + std::time::Duration::from_millis(delay);
+                        let mut running = jobs.iter().all(|id| live(id));
+                        while running {
+                            if pending() {
+                                break;
+                            }
+                            tokio::select! {
+                                _ = tokio::time::sleep_until(deadline) => break,
+                                changed = changes.changed() => {
+                                    running = changed.is_ok() && jobs.iter().all(|id| live(id));
+                                },
+                                _ = tokio::time::sleep(std::time::Duration::from_millis(250)) => {}
+                            }
+                        }
+                    }
+                    return Ok(TurnDecision::Default);
+                }
+                // Let the SDK consume pending user input before deciding to pause.
+                if plan.stalled()
+                    && !control.has_pending(InputKind::Steer)
+                    && !control.has_pending(InputKind::FollowUp)
+                {
+                    return Ok(TurnDecision::Stop);
+                }
+            }
+            Ok(TurnDecision::Default)
+        })
+    }
+
     fn prepare_request<'a>(
         &'a mut self,
         _run: RunSnapshot<'a>,
         request: &'a mut crate::chat::agent::provider_runtime::ModelCall,
-        _control: AgentRunHandle,
+        control: AgentRunHandle,
     ) -> PolicyFuture<'a, Result<(), String>> {
-        Box::pin(async move { self.context.fit_request_output(request) })
+        Box::pin(async move {
+            if let Some(plan) = &self.auto_plan {
+                // Follow-ups are admitted at the answer boundary. If one is waiting
+                // behind a poll or stalled tools, summarize once to reach that boundary.
+                if plan.stalled()
+                    || (plan.waiting()
+                        && control.has_pending(crate::chat::agent::content::InputKind::FollowUp))
+                {
+                    request.tools.clear();
+                }
+                if let Some(reminder) = &self.wait_check.reminder {
+                    if !request.tools.is_empty() {
+                        request.history.push(RuntimeMessage::text(
+                            crate::chat::model::ModelRole::User,
+                            reminder.clone(),
+                        ));
+                    }
+                } else if plan.stalled() || (plan.review_due() && !request.tools.is_empty()) {
+                    request.history.push(RuntimeMessage::text(
+                        crate::chat::model::ModelRole::User,
+                        super::auto_plan::REVIEW.to_owned(),
+                    ));
+                }
+            }
+            self.context.fit_request_output(request)
+        })
     }
 
     fn transform_context<'a>(
@@ -520,11 +656,7 @@ pub(crate) async fn run_session(
         initial_cache_usage: config.initial_cache_usage,
         report_context: config.depth == 0,
         limits: kivio_agent_sdk::agent::types::RunLimits {
-            max_model_steps: std::num::NonZeroU32::new(
-                config
-                    .max_model_steps
-                    .unwrap_or(if config.depth == 0 { 100 } else { 40 }),
-            ),
+            max_model_steps: config.max_model_steps.and_then(std::num::NonZeroU32::new),
             timeout: None,
         },
     };
@@ -596,8 +728,42 @@ fn application_result(
         policy.context.finish_run(result.history.context());
     use crate::chat::agent::types::AgentRunStatus;
     let degraded = match &result.status {
+        AgentRunStatus::Completed if policy.wait_check.paused.is_some() => {
+            Some(crate::chat::recovery_policy::DegradedAnswer {
+                kind: "background_wait".into(),
+                reason: "Background work is still running. Progress is unclear.".into(),
+                detail: policy.wait_check.paused.take(),
+                text: String::new(),
+            })
+        }
+        AgentRunStatus::Completed
+            if policy.auto_plan.as_ref().is_some_and(|plan| plan.stalled()) =>
+        {
+            Some(crate::chat::recovery_policy::DegradedAnswer {
+                kind: "progress_paused".into(),
+                reason: "Paused after repeated tool rounds without new results".into(),
+                detail: None,
+                text: String::new(),
+            })
+        }
         AgentRunStatus::Recovered | AgentRunStatus::CompactionBlocked => {
             policy.recovery.take_degraded()
+        }
+        AgentRunStatus::Failed(
+            cause @ kivio_agent_sdk::agent::AgentFailure::LimitExceeded { limit },
+        ) => {
+            use kivio_agent_sdk::agent::error::RunLimit;
+            let kind = match limit {
+                RunLimit::ModelSteps => "model_step_limit",
+                RunLimit::DoomLoop => "tool_loop",
+                RunLimit::Timeout => "timeout",
+            };
+            Some(crate::chat::recovery_policy::DegradedAnswer {
+                kind: kind.into(),
+                reason: cause.to_string(),
+                detail: None,
+                text: cause.to_string(),
+            })
         }
         AgentRunStatus::Failed(kivio_agent_sdk::agent::AgentFailure::Model { stage, source }) => {
             if let Some(error) = policy
@@ -634,6 +800,7 @@ fn application_result(
         compaction_boundaries,
         compaction_summary,
         degraded,
+        limit_summary: policy.limit_summary,
         images: result.images,
     }
 }

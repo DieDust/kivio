@@ -869,6 +869,8 @@ export type ThreadWorkflowRun = {
 }
 
 export type BackgroundTaskInfo = {
+  /** Included only on an explicit, conversation-scoped log request. */
+  logTail?: string | null
   id: string
   source: 'builtin' | 'external'
   /** builtin 恒为 'bash'；external 为 claude 的 task_type（local_bash / local_agent / …）。 */
@@ -2711,8 +2713,8 @@ export const api = {
       'chat_skills_open_folder',
     ),
   /** Background tasks 面板列表（按对话过滤）：内置后台命令 + 外部 CLI 后台任务。 */
-  chatListBackgroundTasks: (conversationId: string) =>
-    invokeEntity<BackgroundTaskInfo[]>('chat_list_background_tasks', { conversationId }),
+  chatListBackgroundTasks: (conversationId: string, logJobId?: string) =>
+    invokeEntity<BackgroundTaskInfo[]>('chat_list_background_tasks', { conversationId, logJobId }),
   chatClearFinishedBackgroundTasks: (conversationId: string) =>
     invokeEntity<void>('chat_clear_finished_background_tasks', { conversationId }),
   chatStopExternalBackgroundTask: (conversationId: string, taskId: string) =>

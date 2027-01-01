@@ -47,6 +47,17 @@ const taskPrompt = 'Task probe ' + randomUUID()
 const taskAnswer = 'Task result ' + randomUUID()
 let taskCalls = 0
 let completions = 0
+const retryProbe = {
+  marker: 'Original request ' + randomUUID(),
+  notes: 'Project notes. '.repeat(200).trim(),
+  steer: 'Adjust the scope ' + randomUUID(),
+  follow: 'Also cover tests ' + randomUUID(),
+  done: 'Continued ' + randomUUID(),
+  started: Promise.withResolvers(),
+  release: Promise.withResolvers(),
+  complete: false,
+  resumedInputs: '',
+}
 const pendingReply = Promise.withResolvers()
 const interruptedReply = Promise.withResolvers()
 const background = Promise.withResolvers()
@@ -88,7 +99,19 @@ const provider = httpServer(async (req, res) => {
     await linkedBots.respond(body, message)
     if (body.stream) {
       const users = JSON.stringify(body.messages.filter(m => m.role === 'user'))
-      if (users.includes(transfer.result)) {
+      if (users.includes(retryProbe.marker)) {
+        if (retryProbe.complete) {
+          retryProbe.resumedInputs = users
+          message.content = retryProbe.done
+        } else if (users.includes(retryProbe.follow) && users.includes(retryProbe.steer)) {
+          res.writeHead(400, { 'Content-Type': 'application/json' })
+          return res.end(JSON.stringify({ error: { type: 'invalid_request_error', message: 'Injected fixture failure' } }))
+        } else {
+          retryProbe.started.resolve(true)
+          await retryProbe.release.promise
+          message.content = users.includes(retryProbe.steer) ? 'Adjusted the scope' : 'Partial progress'
+        }
+      } else if (users.includes(transfer.result)) {
         transfer.resumed++
         message.content = transfer.resume
       } else if (users.includes(transfer.offline)) {
@@ -282,6 +305,52 @@ async function rpc(cmd, args, commandId, replay = false) {
   return value.conversation
 }
 
+// Exercise persisted history and the actual model payload, not only the UI projection.
+async function verifyFailedRetry(selection) {
+  const { id: conversationId } = await rpc('chat_create_conversation', selection, randomUUID())
+  // Avoid the generated-title request triggering the probe before the main run.
+  await rpc('chat_update_conversation', { conversationId, title: 'Retry fixture' }, randomUUID())
+  const read = async () => (await rpc('chat_get_conversation', { conversationId })).messages
+  const messageId = 'msg_' + randomUUID()
+  const running = command('chat_send_message', {
+    conversationId, userMessageId: messageId, content: retryProbe.marker + '\n' + retryProbe.notes, attachments: [],
+  }, randomUUID())
+  try {
+    check(await Promise.race([retryProbe.started.promise, running.then(() => false), sleep(15000, false, { ref: false })]),
+      'model did not start the retry fixture')
+    check(await command('chat_steer_message', {
+      conversationId, steerId: randomUUID(), content: retryProbe.steer, attachments: [],
+    }, randomUUID()), 'steer rejected')
+    check(await command('chat_follow_up_message', {
+      conversationId, followUpId: randomUUID(), content: retryProbe.follow, attachments: [],
+    }, randomUUID()), 'follow-up rejected')
+  } finally {
+    retryProbe.release.resolve()
+  }
+  const failed = await running
+  const before = await read()
+  check(!failed.success && before.at(-1)?.degraded?.kind === 'invalid_request', 'missing saved failure')
+  const repeat = await command('chat_retry_failed_reply', {
+    conversationId, messageId, tailId: before.at(-1).id,
+  }, randomUUID())
+  const twice = await read()
+  check(!repeat.success && twice.length === before.length + 1 && twice.at(-1).degraded?.kind === 'invalid_request',
+    'a second failure should keep both attempts')
+  const args = { conversationId, messageId, tailId: twice.at(-1).id }
+  retryProbe.complete = true
+  await rpc('chat_retry_failed_reply', args, randomUUID())
+  const after = await read()
+  check(after.length === twice.length + 1 && after.at(-1).content.includes(retryProbe.done), 'retry did not append')
+  check(before.every((m, i) => m.id === after[i].id && m.content === after[i].content
+    && JSON.stringify(m.tool_calls) === JSON.stringify(after[i].tool_calls)), 'retry rewrote earlier messages')
+  check([retryProbe.steer, retryProbe.follow].every(text => JSON.stringify(before.at(-1).tool_calls ?? []).includes(text)),
+    'missing injected messages')
+  check([retryProbe.marker, retryProbe.notes, retryProbe.steer, retryProbe.follow].every(
+    text => retryProbe.resumedInputs.split(text).length === 2), 'retry lost or duplicated a user input')
+  await request('/rpc', { cmd: 'chat_retry_failed_reply', args, commandId: randomUUID() }, 400)
+  check((await read()).length === after.length, 'stale retry changed the conversation')
+}
+
 async function verifyMarket(environmentId) {
   const peerRoot = join(home, 'market-peer')
   const peerId = (await cli('status', peerRoot)).environmentId
@@ -471,6 +540,8 @@ try {
   const send = { conversationId, content: prompt, userMessageId, attachments: [] }
   await rpc('chat_send_message', send, sendId)
   verifyTurn(await read(), userMessageId)
+  phase = 'failed reply recovery with steering and follow-up'
+  await verifyFailedRetry(selection)
   phase = 'Bot and scheduled task execution'
   const { homeConversation } = await command('bots_create', {
     input: { name: 'Standalone Bot', runtime: selection, includeSchedules: false },
@@ -520,7 +591,7 @@ try {
     clearTimeout(timer)
     check(result.code === 1 && !(await cli('status')).running, 'host stayed live after losing ownership')
   }
-  console.log('PASS standalone host:', frontend, 'status, bind failure, lock, auth, local model turn, Bot task, crash recovery, receipts, WebSocket events, shutdown')
+  console.log('PASS standalone host:', frontend, 'status, bind failure, lock, auth, local model turn, retry with steering, Bot task, crash recovery, receipts, WebSocket events, shutdown')
 } catch (error) {
   // Never print child output, HTTP bodies, WebSocket URLs or authentication material.
   const reason = error instanceof CheckFailed ? error.message : error.code ?? error.name

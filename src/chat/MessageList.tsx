@@ -111,6 +111,7 @@ import {
   rowRevision,
   sameLiveStreamEdges,
   selectLiveStreamEdges,
+  resolvedDegradedKind,
   streamErrorDegraded,
   syncVirtualizerDomPositions,
   useSelectedRowKeys,
@@ -160,6 +161,7 @@ export interface MessageListProps {
   agentPlanState?: AgentPlanState | null
   assistantStreamStatsByMessageId?: Record<string, AssistantStreamStats>
   onUpdateMessage?: (messageId: string, content: string) => Promise<void>
+  onRetryMessage?: (messageId: string, tailId: string) => Promise<void>
   onRegenerateMessage?: (messageId: string, newContent?: string) => Promise<void>
   onReplyWithModel?: (messageId: string, providerId: string, model: string) => Promise<void>
   sessionProviderId?: string
@@ -304,6 +306,7 @@ function MessageListBase({
   assistantStreamStatsByMessageId = {},
   onUpdateMessage,
   onRegenerateMessage,
+  onRetryMessage,
   onReplyWithModel,
   sessionProviderId = '',
   sessionModel = '',
@@ -1067,16 +1070,18 @@ function MessageListBase({
   }, [agentHandoffs, appendCompactionSlot, beforeGap, externalHistory, folded, forkOrigin, messages, paged, liveGroupModels, liveRowModel, messageIndexById, settledTimeline])
 
   const errorItem = useMemo<RenderItem | null>(() => {
+    if (streaming && !streamFrozen && !error) return null
     const last = tail.at(-1)
     let index = tail.length - 1
     let degraded: DegradedAnswer | undefined
     let hasExternalError = false
     let hasOtherReply = false
-    // 只检查当前轮。按原问题重试会替换此后的回复，所以要保留同轮其他有效回答。
+    // A successful continuation supersedes earlier failures in the same turn.
+    // A failed model in a multi-answer group still needs its own notice.
     for (; index >= 0 && tail[index].role === 'assistant'; index--) {
       const message = tail[index]
       if (message.degraded && message.degraded.kind !== 'collaboration_incomplete') {
-        degraded ??= message.degraded
+        if (!hasOtherReply || message.group_id || message.groupId) degraded ??= message.degraded
       } else if ((message.stream_outcome ?? message.streamOutcome) === 'error'
         && !message.id.startsWith('subagent-result-') && !(message.irc_message ?? message.ircMessage)) {
         hasExternalError = true
@@ -1086,20 +1091,21 @@ function MessageListBase({
       }
     }
     if (error) {
-      const saved = last?.role === 'assistant' && (last.stream_outcome ?? last.streamOutcome) === 'error' ? last.degraded : null
-      degraded = saved && (saved.detail === error || saved.reason === error)
-        ? saved
+      const generic = error === i18n.zh.chatReplyFailedRetry || error === i18n.en.chatReplyFailedRetry
+      degraded = degraded && (generic || degraded.detail === error || degraded.reason === error)
+        ? degraded
         : streamErrorDegraded(error, i18n[lang])
     }
     const retryMessageId = hasOtherReply ? null : tail[index]?.role === 'user' ? tail[index].id : null
+    const retryTailId = last?.id ?? ''
     if (!degraded) {
-      if (!hasExternalError || !retryMessageId || !onRegenerateMessage || streaming || streamFrozen) {
+      if (!hasExternalError || !retryMessageId || !onRetryMessage || streaming || streamFrozen) {
         return null
       }
-      return { kind: 'error', key: 'error', retryMessageId }
+      return { kind: 'error', key: 'error', retryMessageId, retryTailId }
     }
-    return { kind: 'error', key: 'error', degraded, retryMessageId }
-  }, [error, lang, onRegenerateMessage, streamFrozen, streaming, tail])
+    return { kind: 'error', key: 'error', degraded, retryMessageId, retryTailId }
+  }, [error, lang, onRetryMessage, streamFrozen, streaming, tail])
 
   const [multiAnswerViewMode] = useMultiAnswerViewMode()
   const hasHistoryGroup = useMemo(
@@ -3158,14 +3164,18 @@ function MessageListBase({
             />
           )
         case 'error': {
-          const { degraded, retryMessageId } = item
+          const { degraded, retryMessageId, retryTailId } = item
+          const resume = degraded && ['background_wait', 'progress_paused', 'model_step_limit', 'tool_loop'].includes(resolvedDegradedKind(degraded))
+          const runAgain = retryMessageId && onRetryMessage
+            ? () => void onRetryMessage(retryMessageId, retryTailId)
+            : undefined
           // A failed reply can leave a frozen preview. The run command, not
           // the preview state, guards against concurrent regeneration.
           return (
             <div className="chat-motion-fade-up flex w-full min-w-0 flex-col items-start gap-2 py-3">
-              {degraded && <DegradedAnswerCard degraded={degraded} />}
-              {retryMessageId && onRegenerateMessage && (
-                <Button size="sm" onClick={() => void onRegenerateMessage(retryMessageId)}>
+              {degraded && <DegradedAnswerCard conversationId={conversationId} degraded={degraded} onContinue={resume ? runAgain : undefined} />}
+              {!resume && runAgain && (
+                <Button size="sm" onClick={runAgain}>
                   <RotateCcw size={13} strokeWidth={2} />
                   {i18n[lang].chatRetry}
                 </Button>
@@ -3184,6 +3194,7 @@ function MessageListBase({
       legacyPlanMessageId,
       onUpdateMessage,
       onRegenerateMessage,
+      onRetryMessage,
       onReplyWithModel,
       onForkMessage,
       onRewindMessage,

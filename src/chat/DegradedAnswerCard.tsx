@@ -1,4 +1,7 @@
-import { AlertTriangle, Ban, Gauge, MessageSquareOff, PlugZap, Scissors } from 'lucide-react'
+import { AlertTriangle, Ban, CirclePause, Gauge, MessageSquareOff, Play, PlugZap, Scissors } from 'lucide-react'
+import { BackgroundWaitCard } from './BackgroundWaitCard'
+import { Button } from '../components/Button'
+import { resolvedDegradedKind } from './messageTimelineModel'
 import { useT } from '../components/i18n'
 import type { I18n } from '../components/i18n'
 import type { DegradedAnswer } from './types'
@@ -16,6 +19,9 @@ const KIND_META: Record<
   { Icon: typeof AlertTriangle; label: keyof I18n; tone: string }
 > = {
   provider_unavailable: { Icon: PlugZap, label: 'chatDegradedProviderUnavailable', tone: 'amber' },
+  progress_paused: { Icon: CirclePause, label: 'chatProgressPaused', tone: 'pause' },
+  model_step_limit: { Icon: Gauge, label: 'chatDegradedStepLimit', tone: 'pause' },
+  tool_loop: { Icon: CirclePause, label: 'chatDegradedToolLoop', tone: 'pause' },
   rate_limited: { Icon: Gauge, label: 'chatDegradedRateLimited', tone: 'amber' },
   context_overflow: { Icon: Scissors, label: 'chatDegradedContextOverflow', tone: 'amber' },
   timeout: { Icon: PlugZap, label: 'chatDegradedTimeout', tone: 'amber' },
@@ -28,6 +34,11 @@ const KIND_META: Record<
 }
 
 const TONE_CLASS: Record<string, { border: string; icon: string; label: string }> = {
+  pause: {
+    border: 'border-border bg-surface-soft',
+    icon: 'text-muted-foreground',
+    label: 'text-foreground',
+  },
   amber: {
     border: 'border-amber-200/80 bg-amber-50/60 dark:border-amber-900/50 dark:bg-amber-950/25',
     icon: 'text-warning',
@@ -40,27 +51,40 @@ const TONE_CLASS: Record<string, { border: string; icon: string; label: string }
   },
 }
 
-export function DegradedAnswerCard({ degraded }: { degraded: DegradedAnswer }) {
+export function DegradedAnswerCard({ conversationId, degraded, onContinue }: {
+  conversationId?: string | null
+  degraded: DegradedAnswer
+  onContinue?: () => void
+}) {
   const t = useT()
   // Old framework verdicts are no longer part of collaboration.
   if (degraded.kind === 'collaboration_incomplete') return null
-  const meta = KIND_META[degraded.kind] ?? KIND_META.unknown
+  if (degraded.kind === 'background_wait') {
+    return <BackgroundWaitCard conversationId={conversationId ?? null} detail={degraded.detail} onContinue={onContinue} />
+  }
+  const raw = degraded.detail?.trim() || degraded.reason.trim()
+  const kind = resolvedDegradedKind(degraded)
+  const localReason = kind === 'progress_paused' ? t.chatProgressPausedHint
+    : kind === 'model_step_limit' ? t.chatDegradedStepLimitHint
+      : kind === 'tool_loop' ? t.chatDegradedToolLoopHint
+        : raw === 'Agent run timeout exceeded' ? t.chatDegradedRunTimeout : undefined
+  const meta = KIND_META[kind] ?? KIND_META.unknown
   const tone = TONE_CLASS[meta.tone] ?? TONE_CLASS.red
   const { Icon } = meta
-  const detail = degraded.detail?.trim()
+  const detail = localReason || raw === degraded.reason.trim() ? undefined : raw
 
   return (
     <div
       className={`my-2 w-full min-w-0 max-w-full rounded-xl border px-3.5 py-3 ${tone.border}`}
       role="status"
-      data-degraded-kind={degraded.kind}
+      data-degraded-kind={kind}
     >
-      <div className="flex min-w-0 items-start gap-2.5">
+      <div className="flex min-w-0 flex-wrap items-start gap-2.5">
         <Icon size={15} strokeWidth={2} className={`mt-0.5 shrink-0 ${tone.icon}`} />
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-52">
           <div className={`text-[13px] font-medium ${tone.label}`}>{t[meta.label]}</div>
-          <p className="mt-1 min-w-0 [overflow-wrap:anywhere] text-[12px] leading-relaxed text-neutral-600">
-            {degraded.reason}
+          <p className="mt-1 min-w-0 [overflow-wrap:anywhere] text-[12px] leading-relaxed text-muted-foreground">
+            {localReason ?? degraded.reason}
           </p>
 
           {detail && (
@@ -69,6 +93,14 @@ export function DegradedAnswerCard({ degraded }: { degraded: DegradedAnswer }) {
             </pre>
           )}
         </div>
+        {onContinue && (
+          <div className="ml-auto self-center">
+            <Button size="sm" onClick={onContinue}>
+              <Play size={13} aria-hidden="true" />
+              {t.chatContinueRun}
+            </Button>
+          </div>
+        )}
       </div>
     </div>
   )

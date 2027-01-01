@@ -555,6 +555,7 @@ pub const COMMAND_POLICIES: &[CommandPolicy] = &[
     session_basic("chat_cancel_goal", false),
     session_basic("chat_set_goal_user_queue_pending", false),
     session_basic("chat_continue_goal", false),
+    session_basic("chat_retry_failed_reply", false),
     session_basic("chat_send_message", false),
     session_basic("chat_cancel_stream", false),
     session_basic_full_scope("chat_stop_run", false, ReceiptRequirement::Required),

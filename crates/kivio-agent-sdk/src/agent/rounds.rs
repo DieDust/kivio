@@ -43,6 +43,13 @@ pub(crate) enum DoomCheck {
 }
 
 impl LoopDetector {
+    /// A verified wait breaks consecutive calls, but does not repair failed edits.
+    pub(super) fn break_call_streak(&mut self) {
+        self.last_signature = None;
+        self.identical_coding_streak = 0;
+        self.identical_error_streak = 0;
+    }
+
     fn canonical_signature(tool_name: &str, args: &serde_json::Value) -> (String, String) {
         (
             tool_name.to_string(),
@@ -1235,6 +1242,26 @@ mod tests {
         }
         detector.observe("read", &args, false, Some("CIRCUIT BREAKER:"));
         assert!(matches!(detector.preflight("read", &args), DoomCheck::Halt));
+    }
+
+    #[test]
+    fn verified_wait_does_not_accumulate_a_read_streak() {
+        let mut detector = LoopDetector::default();
+        let args = serde_json::json!({"path":"proc://test"});
+        for _ in 0..15 {
+            assert!(matches!(
+                detector.preflight("read", &args),
+                DoomCheck::Allow
+            ));
+            detector.observe("read", &args, true, None);
+            detector.break_call_streak();
+        }
+        detector.observe("read", &args, true, None);
+        detector.observe("read", &args, true, None);
+        assert!(matches!(
+            detector.preflight("read", &args),
+            DoomCheck::CircuitBreak(_)
+        ));
     }
 
     #[test]

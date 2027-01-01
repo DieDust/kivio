@@ -6010,3 +6010,25 @@ async fn bot_approval_remembers_an_explicit_permanent_grant() {
         [signature]
     );
 }
+
+#[test]
+fn retry_only_resumes_the_current_incomplete_turn_without_changing_it() {
+    use super::send::retry_question;
+    let mut messages = vec![test_chat_message("u", "user", "initial", 1)];
+    assert!(retry_question(&messages, "u", "u").is_ok());
+    let mut partial = test_chat_message("failed", "assistant", "work so far", 2);
+    partial.stream_outcome = Some("error".into());
+    messages.push(partial);
+    let before = serde_json::to_value(&messages).unwrap();
+    assert_eq!(
+        retry_question(&messages, "u", "failed").unwrap().content,
+        "initial"
+    );
+    assert_eq!(before, serde_json::to_value(&messages).unwrap());
+    assert!(retry_question(&messages, "u", "u").is_err());
+    messages.push(test_chat_message("success", "assistant", "done", 3));
+    assert!(retry_question(&messages, "u", "success").is_err());
+    assert!(retry_question(&messages, "u", "failed").is_err());
+    messages.push(test_chat_message("u2", "user", "new", 4));
+    assert!(retry_question(&messages, "u", "u2").is_err());
+}

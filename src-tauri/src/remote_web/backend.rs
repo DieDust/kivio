@@ -1038,6 +1038,7 @@ async fn dispatch_direct_rust_command(
                 crate::chat::commands::interaction::chat_list_background_tasks(
                     state,
                     opt_arg(&args, "conversationId", "conversation_id")?,
+                    opt_arg(&args, "logJobId", "log_job_id")?,
                 ),
             )
         }
@@ -1548,6 +1549,19 @@ async fn dispatch_direct_rust_command(
                     app.clone(),
                     state,
                     req_arg(&args, "conversationId", "conversation_id")?,
+                )
+                .await,
+            )
+        }
+        "chat_retry_failed_reply" => {
+            let state = app.state::<crate::state::AppState>();
+            ok_result(
+                crate::chat::commands::send::chat_retry_failed_reply(
+                    app.clone(),
+                    state,
+                    req_arg(&args, "conversationId", "conversation_id")?,
+                    req_arg(&args, "messageId", "message_id")?,
+                    req_arg(&args, "tailId", "tail_id")?,
                 )
                 .await,
             )

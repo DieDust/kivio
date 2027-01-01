@@ -50,7 +50,7 @@ export type LiveRenderItem =
 export type RenderItem =
   | HistoryRenderItem
   | LiveRenderItem
-  | { kind: 'error'; key: 'error'; degraded?: DegradedAnswer; retryMessageId: string | null }
+  | { kind: 'error'; key: 'error'; degraded?: DegradedAnswer; retryMessageId: string | null; retryTailId: string }
 
 export type CachedSettledTimelineProjection = {
   folded: ReturnType<typeof foldMessageGroups>
@@ -209,7 +209,19 @@ export function measurementKey(item: RenderItem): string {
   return rowRevision(item, chatMessageLayoutRevision)
 }
 
+/** A stored failure or a transport-only error can predate structured limit kinds. */
+export function resolvedDegradedKind(degraded: DegradedAnswer) {
+  if (degraded.kind !== 'unknown') return degraded.kind
+  const raw = degraded.detail?.trim() || degraded.reason.trim()
+  if (raw === 'Agent model step limit exceeded') return 'model_step_limit'
+  if (raw === 'Agent stopped after repeating identical unproductive tool calls') return 'tool_loop'
+  return degraded.kind
+}
+
 export function streamErrorDegraded(error: string, t: I18n): DegradedAnswer {
+  if (error === t.chatReplyFailedRetry || error === t.chatMsgReplyFailed) {
+    return { kind: 'unknown', reason: t.chatRetryNoDetails, text: error }
+  }
   const normalized = error.toLowerCase()
   const kind: DegradedAnswer['kind'] =
     normalized.includes('stream_read_error')

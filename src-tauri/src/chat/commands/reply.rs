@@ -50,6 +50,7 @@ pub(crate) struct ReplyOptions<'a> {
     pub model: Option<&'a str>,
     pub thinking_level: Option<&'a str>,
     pub silent_on_no_change: bool,
+    pub(crate) background: bool,
     pub(crate) silent_terminal: Option<&'a SilentReplyTerminal<'a>>,
 }
 
@@ -198,6 +199,39 @@ impl Drop for SilentReplyTerminal<'_> {
     fn drop(&mut self) {
         self.finish(None);
     }
+}
+
+// External adapters send a new text request, unlike the native session which
+// resumes its recorded history. Carry forward the user's additions in order.
+pub(super) fn external_retry_input(conversation: &Conversation, original: String) -> String {
+    let Some(index) = conversation.messages.iter().rposition(|m| m.role == "user") else {
+        return original;
+    };
+    let mut calls = conversation.messages[index + 1..]
+        .iter()
+        .filter(|m| m.role == "assistant" && !super::messages::is_subagent_report(m))
+        .flat_map(|m| &m.tool_calls)
+        .peekable();
+    if calls.peek().is_none() {
+        return original;
+    }
+    let mut input = format!("Continue the interrupted request. Check prior results before retrying any action. Do not repeat completed actions.\n\n{original}");
+    for call in calls {
+        if call.source != "native" || !matches!(call.name.as_str(), "user_steer" | "user_follow_up")
+        {
+            continue;
+        }
+        if let Some(text) = call
+            .structured_content
+            .as_ref()
+            .filter(|data| data["type"].as_str() == Some(call.name.as_str()))
+            .and_then(|data| data["text"].as_str())
+        {
+            input.push_str("\n\n");
+            input.push_str(text);
+        }
+    }
+    input
 }
 
 pub(super) async fn complete_assistant_reply(
@@ -512,6 +546,11 @@ fn prepare_assistant_reply<'a: 'prepare, 'state: 'a, 'prepare>(
                 })
                 .transpose()?
                 .unwrap_or_default();
+            let latest_user_text = if resumed_jobs.is_some() {
+                external_retry_input(conversation, latest_user_text)
+            } else {
+                latest_user_text
+            };
             // 外部 CLI 也要带附件：图片走各协议原生块 / 降级，文件走路径说明。图片路径已由调用方
             // 算好（last_user_image_paths）；文件路径从最后一条 user 消息现解析（best-effort）。
             let latest_user_file_paths = latest_user
@@ -1233,13 +1272,37 @@ fn prepare_assistant_reply<'a: 'prepare, 'state: 'a, 'prepare>(
         }
         if let Some(jobs) = resumed_jobs {
             conversation_context.push_str(
-                "\n\nThe previous process ended mid-turn. Continue the original user request from \
+                "\n\nThe previous attempt ended mid-turn. Continue the original user request from \
              the recorded tool results. Do not repeat recorded tool effects. If an effect has no \
              saved result, verify its state before attempting it again.",
             );
+            if conversation
+                .messages
+                .last()
+                .and_then(|m| m.degraded.as_ref())
+                .is_some_and(|d| d.kind == "background_wait")
+            {
+                conversation_context.push_str(
+                    " The user chose to resume monitoring. Verify the original job IDs in the recorded receipts. If a job is still running, continue waiting for that job. If it exited, verify the result. If stopped or missing, report that status and do not relaunch it automatically.",
+                );
+            } else if conversation
+                .messages
+                .iter()
+                .rev()
+                .take_while(|m| m.role == "assistant")
+                .any(|m| {
+                    m.degraded
+                        .as_ref()
+                        .is_some_and(|d| matches!(d.kind.as_str(), "progress_paused" | "tool_loop"))
+                })
+            {
+                conversation_context.push_str(
+                    " The user chose to continue after a pause. Review the repeated actions, choose a different approach, and report any blocker you cannot resolve.",
+                );
+            }
             if !jobs.is_empty() {
                 conversation_context.push_str(&format!(
-                " Restored subagent jobs: {}. Use wait for those assignments rather than dispatching them again.",
+                " Restored subagent jobs: {}. Their results are delivered automatically. Do not dispatch the same assignments again.",
                 jobs.join(", ")
             ));
             }
@@ -1254,6 +1317,29 @@ fn prepare_assistant_reply<'a: 'prepare, 'state: 'a, 'prepare>(
         }
 
         prepared_prompt.context.push_str(&conversation_context);
+        // Explicit Goal and Plan sessions own their own stopping rules.
+        let automatic_planning = conversation.agent_runtime.kind
+            == crate::chat::types::AgentRuntimeKind::Builtin
+            && !plan_mode
+            && !builder_mode
+            && !probe
+            && !options.background
+            && !is_delegated_child
+            && arm.is_none()
+            && conversation.bot_id.is_none()
+            && !conversation
+                .goal_state
+                .as_ref()
+                .is_some_and(|goal| crate::chat::goal::is_running(goal.status))
+            && tools.iter().any(|tool| {
+                tool.source == "native" && tool.name == crate::chat::todo::TODO_WRITE_TOOL_NAME
+            });
+        if automatic_planning {
+            prepared_prompt.context.push_str("\n\n");
+            prepared_prompt
+                .context
+                .push_str(crate::chat::auto_plan::INSTRUCTIONS);
+        }
         // Goal tools are absent from the provider-tools fallback, so only the tool run gets this.
         if let Some(goal_prompt) =
             crate::chat::goal::format_prompt(conversation.goal_state.as_ref())
@@ -1482,7 +1568,12 @@ fn prepare_assistant_reply<'a: 'prepare, 'state: 'a, 'prepare>(
             thinking_level,
             web_search_mode,
             max_output_tokens,
-            max_model_steps: Some(if plan_mode { 60 } else { 100 }),
+            automatic_planning,
+            max_model_steps: if automatic_planning {
+                None
+            } else {
+                Some(if plan_mode { 60 } else { 100 })
+            },
             retry_attempts,
             provider_tools_fallback_prompt,
             initial_cache_usage: super::context::conversation_cache_usage(conversation, &settings),
@@ -1645,6 +1736,26 @@ fn finish_prepared_reply<'a, 'state: 'a>(
                 });
         }
 
+        // Fixed-limit interactive modes may return a successful tool-free
+        // summary. Keep that text and expose the same continuation as a limit error.
+        if result.limit_summary
+            && result.degraded.is_none()
+            && matches!(
+                result.status,
+                crate::chat::agent::types::AgentRunStatus::Completed
+            )
+            && arm.is_none()
+            && !options.background
+            && conversation.bot_id.is_none()
+            && (plan_mode || conversation.agent_runtime.is_chat())
+        {
+            result.degraded = Some(crate::chat::recovery_policy::DegradedAnswer {
+                kind: "model_step_limit".into(),
+                reason: "Agent model step limit exceeded".into(),
+                detail: None,
+                text: String::new(),
+            });
+        }
         let refreshed = crate::chat::repository::repository(app)
             .get(app, &conversation.id)
             .await

@@ -39,6 +39,7 @@ pub(crate) struct RunState {
     pub(crate) segment_builder: SegmentBuilder,
     pub(crate) step_number: u32,
     pub(crate) model_steps: u32,
+    final_model_step: bool,
     pub(crate) provider_tools_unsupported: bool,
     pub(crate) fallback_prompt: Option<super::session::PromptUpdate>,
     /// One retry per consecutive empty planning streak; reset after a valid response.
@@ -210,10 +211,13 @@ pub(crate) async fn prepare_model_request(
     }
     check_model_budget(env, state)?;
     call.history = history;
+    state.final_model_step = false;
     if let Some(max) = env.config.limits.max_model_steps.map(|n| n.get()) {
         if max >= 12 {
             let remaining = max.saturating_sub(state.model_steps);
-            if remaining == 1 && !call.tools.is_empty() {
+            state.final_model_step = remaining == 1;
+            if state.final_model_step && !call.tools.is_empty() {
+                session.on_final_model_step();
                 call.tools.clear();
                 call.history.push(super::history::RuntimeMessage::text(
                     crate::model::ModelRole::User,
@@ -490,6 +494,11 @@ async fn admit_injections(
     use super::injection::{
         validate_inputs, DropReason, InjectionAdmission, InjectionError, InjectionOutcome,
     };
+    // A final synthesis cannot act on optional reminders. Steering and child
+    // reports are handled separately and retain their original priority.
+    if boundary == InjectionBoundary::BeforeFinish && state.final_model_step {
+        return Ok(());
+    }
     let mut messages = 0usize;
     let mut bytes = 0usize;
     // The candidate answer is not in history yet, so sources see one copy that includes it.
@@ -850,6 +859,7 @@ async fn run_agent_loop_inner(
         segment_builder: SegmentBuilder::new(),
         step_number: 0,
         model_steps: 0,
+        final_model_step: false,
         provider_tools_unsupported: false,
         fallback_prompt: None,
         planning_empty_retried: false,
@@ -936,6 +946,9 @@ async fn run_agent_loop_inner(
                             let mut result = cancelled_run_result_from_state(&mut state);
                             result.status = super::types::AgentRunStatus::Completed;
                             return Ok(result);
+                        }
+                        if session.verified_wait() {
+                            state.loop_detector.break_call_streak();
                         }
                         drop(turn);
                         // Crash-safety draft after each completed tool round. The final write

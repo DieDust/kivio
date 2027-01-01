@@ -677,6 +677,7 @@ pub fn run() {
             chat::goal::chat_cancel_goal,
             chat::goal::chat_set_goal_user_queue_pending,
             chat::commands::send::chat_continue_goal,
+            chat::commands::send::chat_retry_failed_reply,
             chat::commands::send::chat_send_message,
             chat::commands::interaction::chat_cancel_stream,
             chat::sub_agent::commands::chat_subagent_snapshot,

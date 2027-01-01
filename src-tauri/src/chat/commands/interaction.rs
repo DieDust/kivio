@@ -518,8 +518,23 @@ pub(crate) fn clear_request_debug_records(state: State<AppState>) {
 pub(crate) fn chat_list_background_tasks(
     state: State<AppState>,
     conversation_id: Option<String>,
+    log_job_id: Option<String>,
 ) -> Vec<serde_json::Value> {
-    background_task_rows(&state, conversation_id.as_deref())
+    let mut rows = background_task_rows(&state, conversation_id.as_deref());
+    // Log tails are opt-in. Periodic status updates never copy command output.
+    if let (Some(owner), Some(id)) = (conversation_id.as_deref(), log_job_id.as_deref()) {
+        if let Some(row) = rows
+            .iter_mut()
+            .find(|r| r["source"] == "builtin" && r["id"] == id)
+        {
+            row["logTail"] = serde_json::json!(kivio_tools::native_tools::background_log_tail(
+                state.inner(),
+                owner,
+                id
+            ));
+        }
+    }
+    rows
 }
 
 pub(crate) fn background_task_rows(
