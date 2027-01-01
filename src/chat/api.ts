@@ -1039,6 +1039,34 @@ const mockChatApi = {
     return conversation
   },
 
+  async retryFailedReply(conversationId: string, messageId: string, tailId: string): Promise<Conversation> {
+    const conversations = loadMockConversations()
+    const index = conversations.findIndex((item) => item.id === conversationId)
+    if (index < 0) throw new Error('Conversation not found')
+    const conversation = { ...conversations[index] }
+    if (conversation.messages.at(-1)?.id !== tailId) {
+      throw new Error('Retry target changed')
+    }
+    const question = conversation.messages.find((message) => message.id === messageId && message.role === 'user')
+    if (!question) throw new Error('Retry target changed')
+    conversation.messages = [
+      ...conversation.messages,
+      {
+        id: `msg_dev_${crypto.randomUUID()}`,
+        role: 'assistant',
+        content: `（重新生成预览）${question.content.slice(0, 80)}`,
+        timestamp: nowSeconds(),
+      },
+    ]
+    conversation.updated_at = nowSeconds()
+    const contextState = estimateMockContext(conversation)
+    conversation.context_state = contextState
+    conversation.contextState = contextState
+    conversations[index] = conversation
+    saveMockConversations(conversations)
+    return conversation
+  },
+
   async regenerateMessage(conversationId: string, messageId: string, newContent?: string): Promise<Conversation> {
     const conversations = loadMockConversations()
     const index = conversations.findIndex((item) => item.id === conversationId)
@@ -2211,6 +2239,9 @@ export function chatApiFor(view?: EnvironmentView) {
   },
 
   async retryFailedReply(conversationId: string, messageId: string, tailId: string): Promise<Conversation> {
+    if (!isTauriRuntime()) {
+      return mockChatApi.retryFailedReply(conversationId, messageId, tailId)
+    }
     const result = await invoke<{ success: boolean; conversation?: Conversation; error?: string }>(
       'chat_retry_failed_reply', { conversationId, messageId, tailId },
     )
