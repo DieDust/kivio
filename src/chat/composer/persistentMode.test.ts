@@ -2,21 +2,11 @@
 import { act, renderHook } from '@testing-library/react'
 import { getComposerDraft, setComposerDraft } from '../composerDraft'
 import { describe, expect, it } from 'vitest'
-import type { GoalState } from '../types'
 import { createChatExecutionOwner } from '../chatExecutionOwner'
-import { composerGoal, goalCompletedAt, hasPersistentRequest, persistentRestriction, useComposerMode } from './goalPresentation'
-
-const goal: GoalState = {
-  id: 'g', version: 1, objective: '检查商品', status: 'completed', criteria: [],
-  completed_at: 100, completed_message_id: 'result', updated_at: 110,
-}
-const messages = [
-  { id: 'request', role: 'user' as const, timestamp: 90 },
-  { id: 'result', role: 'assistant' as const, timestamp: 95 },
-]
+import { isPersistentDraft, hasPersistentRequest, persistentRestriction, useComposerMode } from './persistentMode'
 
 describe('useComposerMode', () => {
-  it('disarms the picker on navigation, incompatible modes and explicit goals', () => {
+  it('disarms the picker on navigation, incompatible modes and mirrors the goal alias', () => {
     const a = { id: 'persistent-first', available: true }
     const { result, rerender } = renderHook(
       ({ id, available }) => useComposerMode(id, undefined, available, false), { initialProps: a })
@@ -32,8 +22,9 @@ describe('useComposerMode', () => {
     rerender(a)
     expect(result.current.persistent?.selected).toBe(false)
     act(() => setComposerDraft(a.id, { input: '/goal check', quotes: [], attachments: [] }))
-    expect(result.current.persistent).toMatchObject({ active: false, restriction: 'chatPersistentGoalDraft' })
-    expect(result.current.goalDraft).toBe(true)
+    expect(result.current.persistent).toMatchObject({ active: true, selected: false })
+    act(() => result.current.persistent!.toggle())
+    expect(getComposerDraft(a.id)?.input).toBe('check')
   })
 
   it('follows an uncommitted request across chats and restores normal effort after settlement', () => {
@@ -68,19 +59,19 @@ describe('useComposerMode', () => {
     owner.observe({ kind: 'drop', conversationId: a })
   })
 
-  it('keeps a restricted picker visible and never arms a send behind an unfinished goal', () => {
-    const { result, rerender } = renderHook((unfinished: boolean) => useComposerMode(
-      'persistent-restrict', undefined, true, false, persistentRestriction(unfinished, false, 1),
+  it('keeps a restricted picker visible and never arms a send in Plan mode', () => {
+    const { result, rerender } = renderHook((plan: boolean) => useComposerMode(
+      'persistent-restrict', undefined, true, false, persistentRestriction(plan, 1),
     ), { initialProps: false })
     act(() => result.current.persistent!.toggle())
     rerender(true)
-    expect(result.current.persistent).toMatchObject({ active: false, selected: false, restriction: 'chatPersistentGoal' })
+    expect(result.current.persistent).toMatchObject({ active: false, selected: false, restriction: 'chatPersistentPlan' })
     act(() => result.current.persistent!.toggle())
     rerender(false)
     expect(result.current.persistent?.selected).toBe(false)
     expect(result.current.persistent?.restriction).toBeUndefined()
-    expect(persistentRestriction(false, true, 1)).toBe('chatPersistentPlan')
-    expect(persistentRestriction(false, false, 2)).toBe('chatPersistentMultiple')
+    expect(persistentRestriction(true, 1)).toBe('chatPersistentPlan')
+    expect(persistentRestriction(false, 2)).toBe('chatPersistentMultiple')
   })
 
   it('mirrors a typed command and removes only the prefix, preserving image positions and quotes', () => {
@@ -96,42 +87,6 @@ describe('useComposerMode', () => {
   })
 })
 
-describe('composerGoal', () => {
-  it('keeps the completed receipt until a new user turn, including a same-second send', () => {
-    expect(composerGoal(goal, messages)).toBe(goal)
-    expect(composerGoal(goal, [...messages, { id: 'next', role: 'user', timestamp: 100 }])).toBeUndefined()
-    expect(goal.status).toBe('completed')
-  })
-
-  it('does not hide the receipt for assistant summaries or system progress', () => {
-    expect(composerGoal(goal, [...messages, { id: 'summary', role: 'assistant', timestamp: 120 }])).toBe(goal)
-  })
-
-  it.each(['active', 'verifying', 'waiting', 'paused', 'blocked'] as const)('keeps %s goals during follow-up input', (status) => {
-    const current = { ...goal, status }
-    expect(composerGoal(current, [...messages, { id: 'next', role: 'user', timestamp: 200 }])).toBe(current)
-  })
-
-  it('handles protocol casing and persisted state identically after reopening a window', () => {
-    const eventGoal = { ...goal, completed_at: undefined, completed_message_id: undefined,
-      completedAt: 100, completedMessageId: 'result' }
-    const history = [...messages, { id: 'next', role: 'user' as const, timestamp: 100 }]
-    expect(composerGoal(eventGoal, history)).toBeUndefined()
-    expect(composerGoal(JSON.parse(JSON.stringify(goal)), history)).toBeUndefined()
-  })
-
-  it('supports old completed goals and cancelled goals using their saved end time', () => {
-    for (const status of ['completed', 'cancelled'] as const) {
-      const legacy = { ...goal, status, completed_at: undefined, completed_message_id: undefined }
-      expect(composerGoal(legacy, messages)).toBe(legacy)
-      expect(composerGoal(legacy, [...messages, { id: 'next', role: 'user', timestamp: 120 }])).toBeUndefined()
-    }
-    expect(composerGoal(undefined, messages)).toBeUndefined()
-  })
-
-  it('uses completion time independently of later progress updates', () => {
-    expect(goalCompletedAt(goal)).toBe(100)
-    expect(goalCompletedAt({ ...goal, completed_at: undefined })).toBe(110)
-    expect(goalCompletedAt({ ...goal, status: 'active' })).toBeUndefined()
-  })
+it.each(['explain /goal please', '/goals x', '/goal/example', '> /goal task', '`/goal task`', 'https://host/goal'])('leaves literal %s alone', text => {
+  expect(isPersistentDraft(text)).toBe(false)
 })

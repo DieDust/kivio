@@ -8,8 +8,8 @@ import { usePopoverMenu } from '../usePopoverMenu'
 
 interface AgentTodoIndicatorProps {
   todoState?: AgentTodoState | null
-  /** Both composer placements show a compact count and open above the trigger. */
-  placement?: 'titlebar' | 'status' | 'goal'
+  /** The composer shows a compact count and open above the trigger. */
+  placement?: 'titlebar' | 'status'
 }
 
 const EMPTY_TODO_ITEMS: AgentTodoItem[] = []
@@ -81,7 +81,6 @@ export function AgentTodoIndicator({ todoState, placement = 'titlebar' }: AgentT
     }
   }, [open])
   const inStatusBar = placement !== 'titlebar'
-  const inGoal = placement === 'goal'
   const panelRef = useRef<HTMLDivElement>(null)
   const maxHeight = usePopoverMaxHeight(open, panelRef, inStatusBar ? 'up' : 'down')
   const items = todoState?.items ?? EMPTY_TODO_ITEMS
@@ -101,12 +100,10 @@ export function AgentTodoIndicator({ todoState, placement = 'titlebar' }: AgentT
   const allDone = items.length > 0 && !items.some((item) => item.status === 'pending' || item.status === 'in_progress')
 
   if (items.length === 0) return null
-  const panelAnchor = inGoal
-    ? 'bottom-full right-0 mb-3 max-w-full'
-    : inStatusBar ? 'bottom-8 left-0 max-w-[calc(100vw-2rem)]' : 'right-0 top-9 max-w-[calc(100vw-2rem)]'
+  const panelAnchor = inStatusBar ? 'bottom-8 left-0 max-w-[calc(100vw-2rem)]' : 'right-0 top-9 max-w-[calc(100vw-2rem)]'
 
   return (
-    <div ref={containerRef} className={inGoal ? 'chat-goal-todo' : 'relative min-w-0 shrink-0'} data-tauri-drag-region="false"
+    <div ref={containerRef} className="relative min-w-0 shrink-0" data-tauri-drag-region="false"
       onKeyDown={event => {
         if (!open || event.key !== 'Escape') return
         event.preventDefault()

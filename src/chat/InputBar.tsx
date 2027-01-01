@@ -23,7 +23,7 @@ import { ComposerEditor, type AttachmentInsertion, type ComposerEditorHandle } f
 import { canOptimizeComposerText } from './composer/promptOptimize'
 import { AssistantPicker } from './centers/AssistantPicker'
 import { MultiModelSelector } from './MultiModelSelector'
-import { isPersistentDraft, persistentRestriction, type PersistentPicker } from './subagents/goalPresentation'
+import { isPersistentDraft, persistentPrefix, persistentRestriction, type PersistentPicker } from './composer/persistentMode'
 import { AgentTodoIndicator } from './subagents/AgentTodoIndicator'
 import { PersistentStatus } from './PersistentStatus'
 import { Button, IconButton } from '../components/Button'
@@ -145,7 +145,6 @@ function isExternalMcpTool(tool: ChatToolDefinition): boolean {
 
 type SlashCommandId =
   | 'help'
-  | 'goal'
   | 'persistent'
   | 'plan'
   | 'new'
@@ -174,22 +173,13 @@ const LOCAL_SLASH_COMMANDS: LocalSlashCommand[] = [
     keywords: ['help', 'commands', '帮助', '命令'],
   },
   {
-    id: 'goal',
-    slash: '/goal',
-    title: '/goal',
-    description: 'Track a goal across turns',
-    category: 'Local',
-    kind: 'action',
-    keywords: ['goal', 'objective', '目标', '持续执行'],
-  },
-  {
     id: 'persistent',
     slash: '/persistent',
     title: '/persistent',
     description: 'Keep working on this request',
     category: 'Local',
     kind: 'action',
-    keywords: ['persistent', 'continue', '持续', '持续模式', '自动推进'],
+    keywords: ['persistent', 'goal', 'objective', '目标', 'continue', '持续', '持续模式', '自动推进'],
   },
   {
     id: 'plan',
@@ -353,8 +343,6 @@ export interface InputBarProps {
   sendDisabledReason?: string
   agentPlanState?: AgentPlanState | null
   agentTodoState?: AgentTodoState | null
-  goalSlot?: ((todo: ReactNode) => ReactNode) | null
-  unfinishedGoal?: boolean
   persistent?: PersistentPicker
   onAgentPlanModeChange?: (mode: AgentPlanMode) => void | Promise<void>
   enabledSkills?: SlashSkill[]
@@ -376,7 +364,7 @@ export interface InputBarProps {
   appearance?: 'default' | 'embedded'
   /** 外部 CLI 模式：斜杠命令直通 Agent，不展示 Kivio 弹层 */
   usesExternalRuntime?: boolean
-  /** Kivio Chat 不提供 Agent 的 /plan、/goal 和技能命令。 */
+  /** Kivio Chat 不提供 Agent 的 /plan、/persistent 和技能命令。 */
   usesChatRuntime?: boolean
   externalAgentName?: string | null
   conversationId?: string | null
@@ -445,8 +433,6 @@ export const InputBar = memo(function InputBar({
   sendDisabledReason,
   agentPlanState = null,
   agentTodoState = null,
-  goalSlot,
-  unfinishedGoal = false,
   persistent,
   onAgentPlanModeChange,
   enabledSkills = [],
@@ -644,7 +630,7 @@ export const InputBar = memo(function InputBar({
   const agentPlanActive = agentPlanMode === 'plan'
   const builtinAgent = !usesChatRuntime && !usesExternalRuntime
   const persistentDraft = builtinAgent && isPersistentDraft(input)
-  const restriction = persistentRestriction(!!unfinishedGoal, agentPlanActive, replyModels.length)
+  const restriction = persistentRestriction(agentPlanActive, replyModels.length)
   const canPersist = builtinAgent && !botId && !restriction
   const persistentActive = canPersist && persistent?.running
   const persistentSelected = canPersist && persistent?.selected && !persistentDraft
@@ -656,7 +642,7 @@ export const InputBar = memo(function InputBar({
   const modeEntryEnabled = Boolean(onModeChange) && modeOptions.length > 0
   const presetEntryEnabled = Boolean(onPresetChange) && presetOptions.length > 0
   const todoBarVisible = (agentTodoState?.items?.length ?? 0) > 0
-  const todo = todoBarVisible ? <AgentTodoIndicator todoState={agentTodoState} placement={goalSlot ? 'goal' : 'status'} /> : null
+  const todo = todoBarVisible ? <AgentTodoIndicator todoState={agentTodoState} placement="status" /> : null
   const statusBarVisible = Boolean(effectiveSet)
   const activePresetOption = presetOptions.find((option) => option.value === presetValue) ?? presetOptions[0]
   const activePresetPillClass = MODE_PILL_CLASS[activePresetOption?.tone ?? 'neutral']
@@ -765,9 +751,8 @@ export const InputBar = memo(function InputBar({
       }
       const local = LOCAL_SLASH_COMMANDS.filter(command =>
         (command.id !== 'persistent' || canPersist)
-        && (!usesChatRuntime || (command.id !== 'plan' && command.id !== 'goal')))
+        && (!usesChatRuntime || command.id !== 'plan'))
       return buildSlashCommands(local.map(command => {
-        if (command.id === 'goal') return { ...command, description: t.chatGoalDescription }
         if (command.id === 'persistent') return { ...command, description: t.chatPersistentDescription }
         if (command.id === 'reload') return { ...command, description: t.chatSkillReloadDescription }
         return command
@@ -917,6 +902,7 @@ export const InputBar = memo(function InputBar({
       : null
     const rank = (command: SlashCommandDefinition) => {
       const name = command.slash.slice(1).toLowerCase()
+      if (command.id === 'persistent' && normalizedQuery === 'goal') return -1
       if (name === normalizedQuery) return 0
       if (!usesExternalRuntime) return 1
       if (name.startsWith(normalizedQuery)) return 1
@@ -1265,6 +1251,13 @@ export const InputBar = memo(function InputBar({
     const trimmed = input.trim()
     if (changingBranch || sendPending || (!trimmed && quotes.length === 0 && attachments.length === 0)) return
     const codexGoal = usesExternalRuntime && externalAgentName === 'codex' && isCodexGoalDraft(trimmed)
+    if (persistentDraft && canPersist && trimmed.toLowerCase() === '/goal') {
+      // Match accepting the Persistent suggestion even if the menu was dismissed.
+      editorRef.current?.replaceText(0, input.length, '/persistent ')
+      editorRef.current?.focus({ preventScroll: true })
+      setCommandError('')
+      return
+    }
     if (persistentDraft && (!canPersist || trimmed.toLowerCase() === '/persistent')) {
       setCommandError(restriction ? t[restriction] : canPersist ? t.chatPersistentTask : t.chatPersistentConflict)
       return
@@ -1275,7 +1268,7 @@ export const InputBar = memo(function InputBar({
     }
     const action = codexGoal || persistentDraft
       ? undefined
-      : findComposerCommands(input, allSlashCommands).find(item => item.command.kind === 'action' && item.command.id !== 'goal' && item.command.id !== 'persistent')
+      : findComposerCommands(input, allSlashCommands).find(item => item.command.kind === 'action' && item.command.id !== 'persistent')
     if (sendDisabledReason && action?.command.id !== 'reload') return
     if (action) {
       if (disabled) return
@@ -1320,7 +1313,9 @@ export const InputBar = memo(function InputBar({
         ? (body ? `${quotedBlock}\n\n${body}` : quotedBlock)
         : body
     // Serialize once at the send boundary, leaving editor text, images and quote offsets intact.
-    const content = persistentSelected ? `/persistent ${message}` : message
+    const content = persistentDraft
+      ? message.replace(persistentPrefix, '/persistent ')
+      : persistentSelected ? `/persistent ${message}` : message
     const files = attachments.map(attachment => {
       const file = { ...attachment }
       delete file.offset
@@ -2206,7 +2201,7 @@ export const InputBar = memo(function InputBar({
           </div>
         )}
         {/* 状态条：集、目标及任务。 */}
-        {(statusBarVisible || todoBarVisible || goalSlot || persistentActive || persistentDraft) && (
+        {(statusBarVisible || todoBarVisible || persistentActive || persistentDraft) && (
           <div className="chat-composer-status" data-tauri-drag-region="false">
             {statusBarVisible && (
               <div className="chat-composer-environment">
@@ -2234,13 +2229,13 @@ export const InputBar = memo(function InputBar({
                 <span className="font-medium">{t.chatPersistentMode}</span>
                 <IconButton size="xs" variant="ghost" label={t.chatPersistentOff}
                   onClick={() => {
-                    const prefix = input.match(/^\s*\/persistent\s*/i)
+                    const prefix = input.match(persistentPrefix)
                     if (prefix) editorRef.current?.replaceText(0, prefix[0].length, '')
                     editorRef.current?.focus({ preventScroll: true })
                   }}><X /></IconButton>
               </div>
             )}
-            {goalSlot ? goalSlot(todo) : todo}
+            {todo}
           </div>
         )}
 

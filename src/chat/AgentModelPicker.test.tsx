@@ -8,7 +8,7 @@ import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@te
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgentModelPicker, type AgentModelPickerProps } from './AgentModelPicker'
 import { LAST_AGENT_RUNTIME_KEY } from './lastAgentRuntime'
-import { useComposerMode } from './subagents/goalPresentation'
+import { useComposerMode } from './composer/persistentMode'
 import type { AgentRuntimeConfig } from './types'
 import type { ExternalAgentModels } from '../api/externalCliSettings'
 
@@ -1056,13 +1056,13 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
   it('explains the unavailable Persistent button and keeps the underlying effort accessible', async () => {
     const persistent = { active: false, selected: false, running: false, toggle: vi.fn(), onSent: vi.fn() }
     const { rerenderWith } = renderPicker({
-      thinkingLevel: 'high', persistent: { ...persistent, restriction: 'chatPersistentGoal' },
+      thinkingLevel: 'high', persistent: { ...persistent, restriction: 'chatPersistentPlan' },
     })
     await waitFor(() => expect(trigger()).toHaveTextContent('High'))
     openPicker()
     const toggle = screen.getByRole('button', { name: '切换持续模式' })
     expect(toggle).toBeDisabled()
-    expect(toggle.getAttribute('aria-description')).toContain('目标尚未完成')
+    expect(toggle.getAttribute('aria-description')).toContain('切换到执行模式')
     fireEvent.click(toggle)
     expect(persistent.toggle).not.toHaveBeenCalled()
     expect(screen.getByRole('menuitemradio', { name: 'High' })).toBeEnabled()
@@ -1220,7 +1220,7 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
     expect(last).toHaveFocus()
   })
 
-  it('locks a running Persistent turn and skips its disabled endpoint during a goal', async () => {
+  it('locks a running Persistent turn and skips its disabled endpoint in Plan mode', async () => {
     const persistent = { active: true, selected: false, running: true, toggle: vi.fn(), onSent: vi.fn() }
     const { props, rerenderWith } = renderPicker({ thinkingLevel: 'high', persistent })
     await waitFor(() => expect(trigger()).toHaveTextContent('Persistent'))
@@ -1230,7 +1230,7 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
     fireEvent.pointerDown(track, { button: 0, clientX: 412, pointerId: 1 })
     fireEvent.pointerUp(track, { clientX: 12, pointerId: 1 })
     expect(track.previousElementSibling).toHaveTextContent('Persistent')
-    rerenderWith({ persistent: { ...persistent, active: false, running: false, restriction: 'chatPersistentGoal' } })
+    rerenderWith({ persistent: { ...persistent, active: false, running: false, restriction: 'chatPersistentPlan' } })
     fireEvent.pointerDown(track, { button: 0, clientX: 312, pointerId: 1 })
     fireEvent.pointerMove(track, { clientX: 500, pointerId: 1 })
     fireEvent.pointerUp(track, { clientX: 500, pointerId: 1 })

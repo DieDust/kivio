@@ -10,14 +10,35 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 /// Only explicit, leading requests select this mode. Do not infer it from
 /// quoted text, skill content, earlier messages, or a model's effort setting.
-pub(super) fn persistent_task(content: &str) -> Option<&str> {
+fn persistent_command(content: &str) -> Option<(&str, &str)> {
     let text = content.trim_start();
-    let (command, task) = text.split_at_checked("/persistent".len())?;
-    if !command.eq_ignore_ascii_case("/persistent") || !task.starts_with(char::is_whitespace) {
-        return None;
+    let (command, task) = text.split_at(text.find(char::is_whitespace).unwrap_or(text.len()));
+    (command.eq_ignore_ascii_case("/persistent") || command.eq_ignore_ascii_case("/goal"))
+        .then(|| (command, task.trim()))
+}
+
+/// Retries can refer to a /goal message saved by an earlier version.
+pub(super) fn persistent_task(content: &str) -> Option<&str> {
+    persistent_command(content)
+        .map(|(_, task)| task)
+        .filter(|task| !task.is_empty())
+}
+
+pub(super) fn normalize_request(
+    runtime: super::types::AgentRuntimeKind,
+    content: String,
+) -> Result<(String, bool), ()> {
+    if runtime != super::types::AgentRuntimeKind::Builtin {
+        return Ok((content, false));
     }
-    let task = task.trim();
-    (!task.is_empty()).then_some(task)
+    match persistent_command(&content) {
+        None => Ok((content, false)),
+        Some((_, "")) => Err(()),
+        Some((command, task)) if command.eq_ignore_ascii_case("/goal") => {
+            Ok((format!("/persistent {task}"), true))
+        }
+        Some(_) => Ok((content, true)),
+    }
 }
 
 pub(super) const PERSISTENT: &str = "<persistent_mode>For this request only, keep working through the user's task, including their latest steering. Plan, execute, verify the actual outcome and fix gaps before ending. After answering a side question, resume unfinished work unless the user changed direction. Stay within the original scope, budget and permissions. Never repeat a side effect just to check it. Stop for a user stop request, a necessary approval or missing input, an actual blocker, or verified completion. Clearly report any remaining work.</persistent_mode>";
@@ -242,6 +263,40 @@ mod tests {
                 {"id": "2", "content": "Check", "status": "in_progress"}
             ]}})),
             ..tool("todo")
+        }
+    }
+
+    #[test]
+    fn goal_is_only_a_leading_alias_and_never_steals_a_cli_command() {
+        use crate::chat::types::AgentRuntimeKind::{Builtin, Chat, External};
+        for text in [" /GOAL  检查\n并复查", "/persistent 检查\n并复查"] {
+            assert_eq!(
+                normalize_request(Builtin, text.into()).unwrap(),
+                ("/persistent 检查\n并复查".to_string(), true)
+            );
+            assert_eq!(persistent_task(text), Some("检查\n并复查"));
+            for other in [Chat, External] {
+                assert_eq!(
+                    normalize_request(other, text.into()).unwrap(),
+                    (text.to_string(), false)
+                );
+            }
+        }
+        for text in [
+            "explain /goal test",
+            "/goal/example",
+            "/goals x",
+            "> /goal x",
+            "https://host/goal",
+        ] {
+            assert_eq!(
+                normalize_request(Builtin, text.into()).unwrap(),
+                (text.to_string(), false)
+            );
+            assert_eq!(persistent_task(text), None);
+        }
+        for text in ["/goal", "/GOAL   ", "/persistent"] {
+            assert!(normalize_request(Builtin, text.into()).is_err());
         }
     }
 

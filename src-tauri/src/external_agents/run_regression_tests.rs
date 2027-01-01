@@ -606,7 +606,8 @@ fn scheduled_task_editor_routes_new_cli_threads_and_records_the_actual_reply() {
                 if mode == "error" {
                     let mut previous = conversation.clone();
                     previous.agent_runtime = Default::default();
-                    let goal = crate::chat::goal::start(&mut previous, "retained goal").unwrap();
+                    let goal =
+                        crate::chat::goal::attach_legacy_goal(&mut previous, "retained goal");
                     repository(app)
                         .mutate(app, &task.conversation_id, |thread| {
                             thread.goal_state = Some(goal);

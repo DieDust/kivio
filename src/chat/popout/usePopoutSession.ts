@@ -182,11 +182,6 @@ export function usePopoutSession(conversationId: string, lang: Lang) {
         updateComposerDraft(draftKey(activeId), (draft) => ({ ...draft, botDirectReply: message.botDirectReply }))
       }
     },
-    onPendingChange: (id, pending) => {
-      void chatApi.setGoalUserQueuePending?.(id, pending)?.catch((err) => {
-        console.error('Failed to sync goal user queue pending state:', err)
-      })
-    },
   })
   const queueCommands = messageQueue.commands
 
@@ -751,11 +746,6 @@ export function usePopoutSession(conversationId: string, lang: Lang) {
     changeExternalModel = NOOP_ASYNC,
     changeExternalSandbox = NOOP_ASYNC,
     persistApprovedExternalSandbox = NOOP_ASYNC,
-    editGoal = NOOP_ASYNC,
-    pauseGoal = NOOP_ASYNC,
-    resumeGoal = NOOP_ASYNC,
-    cancelGoal = NOOP_ASYNC,
-    clearGoal = NOOP_ASYNC,
     refreshContextStats,
     compressConversation,
     ...inputBarProps
@@ -889,11 +879,6 @@ export function usePopoutSession(conversationId: string, lang: Lang) {
     handleApprovalPolicyChange: setApprovalPolicy,
     handleSandboxChange: changeExternalSandbox,
     handleSwitchBranch,
-    editGoal,
-    pauseGoal,
-    resumeGoal,
-    cancelGoal,
-    clearGoal,
     asyncQuestionsValue,
   }
 }

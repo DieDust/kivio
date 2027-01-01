@@ -66,7 +66,6 @@ vi.mock('../api', () => ({
     cancelStream: vi.fn(),
     switchBranch: vi.fn(),
     setGroupSelection: vi.fn(),
-    setGoalUserQueuePending: vi.fn().mockResolvedValue(undefined),
     openConversationPopout: vi.fn().mockResolvedValue(undefined),
     detectExternalAgents: vi.fn().mockResolvedValue([]),
   },

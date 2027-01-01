@@ -553,7 +553,6 @@ pub const COMMAND_POLICIES: &[CommandPolicy] = &[
     session_basic("chat_pause_goal", false),
     session_basic("chat_resume_goal", false),
     session_basic("chat_cancel_goal", false),
-    session_basic("chat_clear_goal", false),
     session_basic("chat_set_goal_user_queue_pending", false),
     session_basic("chat_continue_goal", false),
     session_basic("chat_retry_failed_reply", false),

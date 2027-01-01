@@ -52,7 +52,6 @@ export interface WorkbenchTimelineSlice {
 
 export interface WorkbenchComposerSlice {
   inputBarProps: InputBarProps
-  goalSlot?: InputBarProps['goalSlot']
   isMovedReadOnly: boolean
 }
 
@@ -78,8 +77,7 @@ function sameTimelineSlice(a: WorkbenchTimelineSlice, b: WorkbenchTimelineSlice)
 
 function sameComposerSlice(a: WorkbenchComposerSlice, b: WorkbenchComposerSlice): boolean {
   if (Object.is(a, b)) return true
-  return a.goalSlot === b.goalSlot
-    && a.isMovedReadOnly === b.isMovedReadOnly
+  return a.isMovedReadOnly === b.isMovedReadOnly
     && shallowEqualRecord(a.inputBarProps, b.inputBarProps)
 }
 

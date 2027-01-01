@@ -108,8 +108,8 @@ function EmptyHeroHeading({
 }
 
 const ConnectedHeroComposer = memo(function ConnectedHeroComposer() {
-  const { inputBarProps, goalSlot } = useWorkbenchComposerSlice()
-  return <InputBar {...inputBarProps} goalSlot={goalSlot} layout="inline" />
+  const { inputBarProps } = useWorkbenchComposerSlice()
+  return <InputBar {...inputBarProps} layout="inline" />
 })
 
 const ConnectedDockedComposer = memo(function ConnectedDockedComposer({
@@ -117,9 +117,9 @@ const ConnectedDockedComposer = memo(function ConnectedDockedComposer({
 }: {
   stopBackgroundWait: (() => void) | undefined
 }) {
-  const { inputBarProps, goalSlot, isMovedReadOnly } = useWorkbenchComposerSlice()
+  const { inputBarProps, isMovedReadOnly } = useWorkbenchComposerSlice()
   const effectiveProps = isMovedReadOnly ? { ...inputBarProps, disabled: true } : inputBarProps
-  return <InputBar {...effectiveProps} goalSlot={goalSlot} onStopBackgroundWait={stopBackgroundWait} />
+  return <InputBar {...effectiveProps} onStopBackgroundWait={stopBackgroundWait} />
 })
 
 const ConnectedTimeline = memo(function ConnectedTimeline({
