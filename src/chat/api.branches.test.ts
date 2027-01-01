@@ -19,6 +19,15 @@ beforeEach(() => {
 })
 
 describe('branch command adapter', () => {
+  it('retries against the saved tail and never falls back to destructive regeneration', async () => {
+    vi.mocked(invoke).mockResolvedValueOnce({ success: true, conversation })
+      .mockResolvedValueOnce({ success: false, error: 'Retry target changed' })
+    expect(await chatApi.retryFailedReply('c1', 'm1', 'm2')).toBe(conversation)
+    expect(invoke).toHaveBeenCalledWith('chat_retry_failed_reply', { conversationId: 'c1', messageId: 'm1', tailId: 'm2' })
+    await expect(chatApi.retryFailedReply('c1', 'm1', 'm2')).rejects.toThrow('Retry target changed')
+    expect(vi.mocked(invoke).mock.calls.map(args => args[0])).toEqual(['chat_retry_failed_reply', 'chat_retry_failed_reply'])
+  })
+
   it('returns rewound attachments so they can be sent again', async () => {
     const attachments = [{ id: 'a1', type: 'image', name: 'one.png', path: 'C:/chat/att_one.png' }]
     vi.mocked(invoke).mockResolvedValue({ success: true, conversation, content: 'question', attachments })

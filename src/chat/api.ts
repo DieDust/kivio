@@ -1039,14 +1039,6 @@ const mockChatApi = {
     return conversation
   },
 
-  async retryFailedReply(conversationId: string, messageId: string, tailId: string): Promise<Conversation> {
-    const result = await invoke<{ success: boolean; conversation?: Conversation; error?: string }>(
-      'chat_retry_failed_reply', { conversationId, messageId, tailId },
-    )
-    if (!result.success || !result.conversation) throw new Error(result.error || 'Retry failed')
-    return owned(result.conversation)
-  },
-
   async regenerateMessage(conversationId: string, messageId: string, newContent?: string): Promise<Conversation> {
     const conversations = loadMockConversations()
     const index = conversations.findIndex((item) => item.id === conversationId)
@@ -2215,6 +2207,14 @@ export function chatApiFor(view?: EnvironmentView) {
     )
     if (!result.success || !result.conversation) throw new Error(result.error || 'Failed to switch branch')
     if (result.warning) notifyError(result.warning)
+    return owned(result.conversation)
+  },
+
+  async retryFailedReply(conversationId: string, messageId: string, tailId: string): Promise<Conversation> {
+    const result = await invoke<{ success: boolean; conversation?: Conversation; error?: string }>(
+      'chat_retry_failed_reply', { conversationId, messageId, tailId },
+    )
+    if (!result.success || !result.conversation) throw new Error(result.error || 'Retry failed')
     return owned(result.conversation)
   },
 
