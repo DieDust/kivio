@@ -947,6 +947,9 @@ async fn run_agent_loop_inner(
                             result.status = super::types::AgentRunStatus::Completed;
                             return Ok(result);
                         }
+                        if session.verified_wait() {
+                            state.loop_detector.break_call_streak();
+                        }
                         drop(turn);
                         // Crash-safety draft after each completed tool round. The final write
                         // replaces it (same `message_id`), so a normal finish does not duplicate.

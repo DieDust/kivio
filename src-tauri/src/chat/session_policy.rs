@@ -153,6 +153,7 @@ pub(crate) struct AppSessionPolicy<'a> {
     fallback_prompt: crate::chat::agent_preparation::PreparedChatPrompt,
     tried_skill_only_tools: bool,
     auto_plan: Option<super::auto_plan::AutoPlan>,
+    commands: std::sync::Arc<crate::native_tools::background_registry::BackgroundCommandRegistry>,
     limit_summary: bool,
     pub(crate) context: crate::chat::context_policy::ContextPolicy<'a>,
     pub(crate) recovery: crate::chat::recovery_policy::RecoveryPolicy,
@@ -174,6 +175,7 @@ impl<'a> AppSessionPolicy<'a> {
             auto_plan: config
                 .automatic_planning
                 .then(super::auto_plan::AutoPlan::default),
+            commands: config.state.background_commands_handle(),
             limit_summary: false,
             context: crate::chat::context_policy::ContextPolicy::new(config.state, config, host),
             recovery: crate::chat::recovery_policy::RecoveryPolicy::new(
@@ -390,6 +392,10 @@ impl SessionPolicy for AppSessionPolicy<'_> {
         self.limit_summary = true;
     }
 
+    fn verified_wait(&self) -> bool {
+        self.auto_plan.as_ref().is_some_and(|plan| plan.waiting())
+    }
+
     fn finish_turn<'a>(
         &'a mut self,
         run: RunSnapshot<'a>,
@@ -398,7 +404,52 @@ impl SessionPolicy for AppSessionPolicy<'_> {
         use crate::chat::agent::{content::InputKind, session::TurnDecision};
         Box::pin(async move {
             if let Some(plan) = &mut self.auto_plan {
-                plan.observe(run.tool_records);
+                let live = |id: &str| {
+                    self.commands
+                        .snapshot(id, Some(&self.conversation_id))
+                        .is_some_and(|job| {
+                            job.conversation_id.as_deref() == Some(self.conversation_id.as_str())
+                                && matches!(
+                                    job.status,
+                                    crate::native_tools::BackgroundCommandStatus::Running
+                                )
+                        })
+                };
+                let jobs = plan.observe(run.tool_records, live);
+                if !jobs.is_empty() {
+                    let elapsed = run
+                        .tool_records
+                        .iter()
+                        .rev()
+                        .take(jobs.len())
+                        .filter_map(|call| call.duration_ms)
+                        .max()
+                        .unwrap_or(0);
+                    let delay = plan.poll_interval_ms().saturating_sub(elapsed);
+                    if delay > 0 {
+                        // Subscribe before rechecking to cover exit during observation.
+                        // The SDK races finish_turn against cancellation.
+                        let mut changes = self.commands.subscribe();
+                        let deadline =
+                            tokio::time::Instant::now() + std::time::Duration::from_millis(delay);
+                        let mut running = jobs.iter().all(|id| live(id));
+                        while running {
+                            if control.has_pending(InputKind::Steer)
+                                || control.has_pending(InputKind::FollowUp)
+                            {
+                                break;
+                            }
+                            tokio::select! {
+                                _ = tokio::time::sleep_until(deadline) => break,
+                                changed = changes.changed() => {
+                                    running = changed.is_ok() && jobs.iter().all(|id| live(id));
+                                },
+                                _ = tokio::time::sleep(std::time::Duration::from_millis(250)) => {}
+                            }
+                        }
+                    }
+                    return Ok(TurnDecision::Default);
+                }
                 // Let the SDK consume pending user input before deciding to pause.
                 if plan.stalled()
                     && !control.has_pending(InputKind::Steer)
@@ -415,13 +466,16 @@ impl SessionPolicy for AppSessionPolicy<'_> {
         &'a mut self,
         _run: RunSnapshot<'a>,
         request: &'a mut crate::chat::agent::provider_runtime::ModelCall,
-        _control: AgentRunHandle,
+        control: AgentRunHandle,
     ) -> PolicyFuture<'a, Result<(), String>> {
         Box::pin(async move {
             if let Some(plan) = &self.auto_plan {
                 // Follow-ups are admitted at the answer boundary. If one is waiting
-                // behind stalled tools, summarize once to reach that boundary.
-                if plan.stalled() {
+                // behind a poll or stalled tools, summarize once to reach that boundary.
+                if plan.stalled()
+                    || (plan.waiting()
+                        && control.has_pending(crate::chat::agent::content::InputKind::FollowUp))
+                {
                     request.tools.clear();
                 }
                 if plan.stalled() || (plan.review_due() && !request.tools.is_empty()) {

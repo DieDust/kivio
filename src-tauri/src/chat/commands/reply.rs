@@ -1293,7 +1293,7 @@ fn prepare_assistant_reply<'a: 'prepare, 'state: 'a, 'prepare>(
             }
             if !jobs.is_empty() {
                 conversation_context.push_str(&format!(
-                " Restored subagent jobs: {}. Use wait for those assignments rather than dispatching them again.",
+                " Restored subagent jobs: {}. Their results are delivered automatically. Do not dispatch the same assignments again.",
                 jobs.join(", ")
             ));
             }

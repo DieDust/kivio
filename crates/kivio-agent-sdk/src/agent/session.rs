@@ -172,6 +172,12 @@ pub trait SessionPolicy: Send {
         Box::pin(async move { Ok(history.to_vec()) })
     }
 
+    /// True only if the host verified that the just-finished round exclusively
+    /// observed live work. Polling must not trip the next identical-call check.
+    fn verified_wait(&self) -> bool {
+        false
+    }
+
     /// Runs once after each complete assistant/tool turn, including tool rounds.
     /// Default follows normal scheduling; Continue requests another turn.
     fn finish_turn<'a>(
