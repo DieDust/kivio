@@ -3,7 +3,8 @@ import { act, renderHook } from '@testing-library/react'
 import { getComposerDraft, setComposerDraft } from '../composerDraft'
 import { describe, expect, it } from 'vitest'
 import type { GoalState } from '../types'
-import { composerGoal, goalCompletedAt, useComposerMode } from './goalPresentation'
+import { createChatExecutionOwner } from '../chatExecutionOwner'
+import { composerGoal, goalCompletedAt, hasPersistentRequest, persistentRestriction, useComposerMode } from './goalPresentation'
 
 const goal: GoalState = {
   id: 'g', version: 1, objective: '检查商品', status: 'completed', criteria: [],
@@ -31,8 +32,53 @@ describe('useComposerMode', () => {
     rerender(a)
     expect(result.current.persistent?.selected).toBe(false)
     act(() => setComposerDraft(a.id, { input: '/goal check', quotes: [], attachments: [] }))
-    expect(result.current.persistent).toBeUndefined()
+    expect(result.current.persistent).toMatchObject({ active: false, restriction: 'chatPersistentGoalDraft' })
     expect(result.current.goalDraft).toBe(true)
+  })
+
+  it('follows an uncommitted request across chats and restores normal effort after settlement', () => {
+    const owner = createChatExecutionOwner()
+    const a = 'persistent-running'
+    const b = 'persistent-idle'
+    const stored = [{ id: 'old', role: 'user' as const, content: 'previous turn', timestamp: 1 }]
+    const { result, rerender } = renderHook((id: string) => useComposerMode(
+      id, undefined, true, owner.snapshot(id).inFlight && hasPersistentRequest(owner.overlayMessages(id, stored)),
+    ), { initialProps: a })
+    act(() => result.current.persistent!.toggle())
+    act(() => {
+      owner.begin({ conversationId: a, kind: 'send', startedAt: 100,
+        optimistic: { content: '/persistent check', attachments: [] } })
+      result.current.persistent!.onSent()
+    })
+    expect(result.current.persistent).toMatchObject({ active: true, running: true, selected: false })
+    rerender(b)
+    expect(result.current.persistent?.active).toBe(false)
+    rerender(a)
+    expect(result.current.persistent?.running).toBe(true)
+    owner.observe({ kind: 'drop', conversationId: a })
+    rerender(a)
+    expect(result.current.persistent).toMatchObject({ active: false, running: false, selected: false })
+    stored[0].content = '/persistent old'
+    owner.begin({ conversationId: a, kind: 'send', startedAt: 200,
+      optimistic: { content: 'ordinary turn', attachments: [] } })
+    rerender(a)
+    expect(result.current.persistent?.active).toBe(false)
+    owner.observe({ kind: 'drop', conversationId: a })
+  })
+
+  it('keeps a restricted picker visible and never arms a send behind an unfinished goal', () => {
+    const { result, rerender } = renderHook((unfinished: boolean) => useComposerMode(
+      'persistent-restrict', undefined, true, false, persistentRestriction(unfinished, false, 1),
+    ), { initialProps: false })
+    act(() => result.current.persistent!.toggle())
+    rerender(true)
+    expect(result.current.persistent).toMatchObject({ active: false, selected: false, restriction: 'chatPersistentGoal' })
+    act(() => result.current.persistent!.toggle())
+    rerender(false)
+    expect(result.current.persistent?.selected).toBe(false)
+    expect(result.current.persistent?.restriction).toBeUndefined()
+    expect(persistentRestriction(false, true, 1)).toBe('chatPersistentPlan')
+    expect(persistentRestriction(false, false, 2)).toBe('chatPersistentMultiple')
   })
 
   it('mirrors a typed command and removes only the prefix, preserving image positions and quotes', () => {

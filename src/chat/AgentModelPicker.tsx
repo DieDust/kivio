@@ -873,7 +873,10 @@ function EffortSlider({
   const shownIndex = preview?.index ?? valueIndex
   const firstEnabledIndex = steps.findIndex((step) => !step.disabled)
   const tabStopIndex = shownIndex >= 0 && !steps[shownIndex]?.disabled ? shownIndex : firstEnabledIndex
-  const persistentTip = persistent?.running ? t.chatPersistentRunning : continuous ? t.chatPersistentOff : t.chatPersistentDescription
+  const persistentTip = persistent?.restriction ? t[persistent.restriction]
+    : persistent?.running ? t.chatPersistentRunning
+    : busy ? t.chatPersistentBusy
+    : continuous ? t.chatPersistentOff : t.chatPersistentDescription
   const shownTitle = continuous ? 'Persistent' : preview ? steps[preview.index].label : title
   const mark = shownIndex >= 0 ? stepRatio(shownIndex, count) : 0
   const ratio = preview?.ratio ?? mark
@@ -1061,10 +1064,14 @@ function EffortSlider({
         <span className="kv-effort__infinity">
           <IconButton shape="circle" size="sm" variant="ghost" label={t.chatPersistentToggle}
             aria-pressed={persistent.active} title={persistentTip}
-            disabled={busy || persistent.running || !!drag || (!continuous && disabled)}
+            aria-description={persistentTip}
+            disabled={!!persistent.restriction || busy || persistent.running || !!drag || (!continuous && disabled)}
             onClick={persistent.toggle}>
             <InfinityIcon aria-hidden="true" strokeWidth={2.2} />
           </IconButton>
+          {persistent.running && (
+            <InfinityIcon aria-hidden="true" size={15} strokeWidth={2.6} className="kv-effort__orbit" />
+          )}
         </span>
       )}
       {speedButton}

@@ -1052,6 +1052,25 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
     expect(onThinkingLevelChange).not.toHaveBeenCalled()
   })
 
+  it('explains the unavailable Persistent button and keeps the underlying effort accessible', async () => {
+    const persistent = { active: false, selected: false, running: false, toggle: vi.fn(), onSent: vi.fn() }
+    const { rerenderWith } = renderPicker({
+      thinkingLevel: 'high', persistent: { ...persistent, restriction: 'chatPersistentGoal' },
+    })
+    await waitFor(() => expect(trigger()).toHaveTextContent('High'))
+    openPicker()
+    const toggle = screen.getByRole('button', { name: '切换持续模式' })
+    expect(toggle).toBeDisabled()
+    expect(toggle.getAttribute('aria-description')).toContain('目标尚未完成')
+    fireEvent.click(toggle)
+    expect(persistent.toggle).not.toHaveBeenCalled()
+    expect(screen.getByRole('menuitemradio', { name: 'High' })).toBeEnabled()
+    rerenderWith({ persistent, busy: true })
+    expect(toggle.getAttribute('aria-description')).toContain('本轮结束')
+    rerenderWith({ persistent, busy: false })
+    expect(toggle).toBeEnabled()
+  })
+
   it('switches to Persistent at the track endpoint without writing a new provider effort', async () => {
     const persistent = { active: false, selected: false, running: false, toggle: vi.fn(), onSent: vi.fn() }
     const { props, rerenderWith } = renderPicker({ thinkingLevel: 'high', persistent })
@@ -1074,6 +1093,11 @@ describe('AgentModelPicker · built-in models and thinking level', () => {
     expect(props.onThinkingLevelChange).not.toHaveBeenCalled()
     rerenderWith({ persistent: { ...persistent, active: true, running: true } })
     expect(toggle).toBeDisabled()
+    expect(panel().querySelector('.kv-effort__continuous .kv-effort__progress')).not.toBeNull()
+    expect(panel().querySelector('.kv-effort__orbit')).not.toBeNull()
+    rerenderWith({ persistent })
+    expect(panel().querySelector('.kv-effort__orbit')).toBeNull()
+    expect(screen.getByRole('menuitemradio', { name: 'High' })).toHaveAttribute('aria-checked', 'true')
     rerenderWith({ agentRuntime: { kind: 'chat' } })
     expect(trigger()).not.toHaveTextContent('Persistent')
     expect(screen.queryByRole('button', { name: '切换持续模式' })).toBeNull()

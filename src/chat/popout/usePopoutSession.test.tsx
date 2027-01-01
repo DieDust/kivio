@@ -563,6 +563,31 @@ describe('usePopoutSession run settle', () => {
       .toEqual(['user-1'])
   })
 
+  it('exposes a Persistent turn before its first stream event and releases it on completion', async () => {
+    mockGetConversation.mockResolvedValueOnce(userOnly)
+    let finish!: (conversation: Conversation) => void
+    mockSendMessage.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    const { result } = renderHook(() => usePopoutSession(CONVERSATION_ID, 'zh'))
+    await flush()
+    let sending!: Promise<boolean | void>
+    const content = '/persistent check the package'
+    await act(async () => {
+      sending = Promise.resolve(result.current.inputBarProps.onSend(content, []))
+    })
+    expect(result.current.turnRunning).toBe(true)
+    expect(result.current.messageListProps.messages.at(-1)).toMatchObject({ content, optimistic: true })
+    expect(result.current.conversation?.messages).toHaveLength(1)
+    await act(async () => {
+      finish(conversationWith([
+        ...userOnly.messages,
+        { id: 'user-2', role: 'user', content, timestamp: 2 },
+        { id: TWIN_ID, role: 'assistant', content: 'done', timestamp: 3 },
+      ]))
+      await sending
+    })
+    expect(result.current.turnRunning).toBe(false)
+  })
+
   it('shows one optimistic send, rejects a duplicate, then replaces it with persisted messages', async () => {
     mockGetConversation.mockResolvedValueOnce(userOnly)
     let resolveSend: (conversation: Conversation) => void = () => {}

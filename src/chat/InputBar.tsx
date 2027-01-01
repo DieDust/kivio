@@ -23,7 +23,7 @@ import { ComposerEditor, type AttachmentInsertion, type ComposerEditorHandle } f
 import { canOptimizeComposerText } from './composer/promptOptimize'
 import { AssistantPicker } from './centers/AssistantPicker'
 import { MultiModelSelector } from './MultiModelSelector'
-import { isPersistentDraft, type PersistentPicker } from './subagents/goalPresentation'
+import { isPersistentDraft, persistentRestriction, type PersistentPicker } from './subagents/goalPresentation'
 import { AgentTodoIndicator } from './subagents/AgentTodoIndicator'
 import { Button, IconButton } from '../components/Button'
 import { TextArea } from '../settings/public/controls'
@@ -643,7 +643,8 @@ export const InputBar = memo(function InputBar({
   const agentPlanActive = agentPlanMode === 'plan'
   const builtinAgent = !usesChatRuntime && !usesExternalRuntime
   const persistentDraft = builtinAgent && isPersistentDraft(input)
-  const canPersist = builtinAgent && !agentPlanActive && !unfinishedGoal && !botId && replyModels.length < 2
+  const restriction = persistentRestriction(!!unfinishedGoal, agentPlanActive, replyModels.length)
+  const canPersist = builtinAgent && !botId && !restriction
   const persistentActive = canPersist && persistent?.running
   const persistentSelected = canPersist && persistent?.selected && !persistentDraft
   // 集：导航态选中的集（项目优先；两者在侧栏互斥）。
@@ -1264,7 +1265,7 @@ export const InputBar = memo(function InputBar({
     if (changingBranch || sendPending || (!trimmed && quotes.length === 0 && attachments.length === 0)) return
     const codexGoal = usesExternalRuntime && externalAgentName === 'codex' && isCodexGoalDraft(trimmed)
     if (persistentDraft && (!canPersist || trimmed.toLowerCase() === '/persistent')) {
-      setCommandError(canPersist ? t.chatPersistentTask : t.chatPersistentConflict)
+      setCommandError(restriction ? t[restriction] : canPersist ? t.chatPersistentTask : t.chatPersistentConflict)
       return
     }
     if (persistentSelected && !trimmed) {

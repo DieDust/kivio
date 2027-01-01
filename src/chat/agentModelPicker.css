@@ -311,7 +311,25 @@ html[data-focus-source="keyboard"] .kv-agent-picker__agent:focus-visible {
   color: var(--effort-ink);
 }
 
+.kv-effort__orbit {
+  display: none;
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  pointer-events: none;
+}
+
+@keyframes kv-effort-orbit {
+  to { stroke-dashoffset: -56; }
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  .kv-effort__orbit {
+    display: block;
+    stroke-dasharray: 14 42;
+    animation: kv-effort-orbit 1.8s linear infinite;
+  }
+
   .kv-effort__continuous {
     transition: clip-path 220ms var(--kv-ease-out);
     clip-path: inset(-6px -6px round 16px);

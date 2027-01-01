@@ -857,6 +857,7 @@ export function usePopoutSession(conversationId: string, lang: Lang) {
     inputBarProps,
     projectName,
     messageListProps,
+    turnRunning: currentInFlight || previewOwner.isStreaming(conversationId),
     streamError: streamCoarse.streamError,
     interactionSnapshot,
     cancellingInteractions,

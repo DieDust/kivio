@@ -17,10 +17,18 @@ export function hasPersistentRequest(messages: readonly ChatMessage[]): boolean 
   return false
 }
 
+/** Only unsupported runtimes omit the picker. Explain temporary restrictions in place. */
+export function persistentRestriction(unfinishedGoal: boolean, plan: boolean, modelCount: number) {
+  if (unfinishedGoal) return 'chatPersistentGoal' as const
+  if (plan) return 'chatPersistentPlan' as const
+  if (modelCount > 1) return 'chatPersistentMultiple' as const
+}
+
 export type PersistentPicker = {
   active: boolean
   running: boolean
   selected: boolean
+  restriction?: ReturnType<typeof persistentRestriction> | 'chatPersistentGoalDraft'
   toggle: () => void
   onSent: () => void
 }
@@ -31,6 +39,7 @@ export function useComposerMode(
   target: DraftTarget | undefined,
   available: boolean,
   running: boolean,
+  restriction?: ReturnType<typeof persistentRestriction>,
 ) {
   const key = draftKey(conversationId, undefined, target)
   const snapshot = useCallback(() => {
@@ -41,20 +50,21 @@ export function useComposerMode(
   }, [key])
   const command = useSyncExternalStore(subscribeComposerDraft, snapshot)
   const [armed, arm] = useState<string | null>(null)
-  const enabled = available && command !== 'goal'
-  const selected = enabled && !command && !running && armed === key
+  const blocked = restriction ?? (command === 'goal' && !running ? 'chatPersistentGoalDraft' : undefined)
+  const selected = available && !blocked && !command && !running && armed === key
   useEffect(() => {
     if (!selected) arm(null)
   }, [selected, key])
   const persistent = useMemo<PersistentPicker | undefined>(() => {
-    if (!enabled) return undefined
+    if (!available) return undefined
     return {
-      active: running || selected || command === 'persistent',
+      active: running || selected || (!blocked && command === 'persistent'),
       running,
       selected,
+      restriction: running ? undefined : blocked,
       onSent: () => arm(current => current === key ? null : current),
       toggle: () => {
-        if (running) return
+        if (running || blocked) return
         if (command !== 'persistent') {
           arm(selected ? null : key)
           return
@@ -72,7 +82,7 @@ export function useComposerMode(
         })
       },
     }
-  }, [key, enabled, command, running, selected])
+  }, [key, available, blocked, command, running, selected])
   return { goalDraft: !!command, persistent }
 }
 

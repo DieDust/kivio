@@ -11,7 +11,7 @@ import { useBackgroundTaskWait } from '../subagents/useBackgroundTaskWait'
 import { SubagentSidebar } from '../subagents/AgentHub'
 import { useDockSubagent } from '../hooks/useDockSubagent'
 import { GoalCard } from '../subagents/GoalCard'
-import { composerGoal, hasPersistentRequest, useComposerMode } from '../subagents/goalPresentation'
+import { composerGoal, hasPersistentRequest, persistentRestriction, useComposerMode } from '../subagents/goalPresentation'
 import { ChatTitlebar } from '../ChatTitlebar'
 import { usesNativeTitlebar } from '../platform'
 import { IconButton } from '../../components/Button'
@@ -60,9 +60,10 @@ function ChatPopoutBody({
   const unfinishedGoal = !!visibleGoal && !['completed', 'cancelled'].includes(visibleGoal.status)
   const { persistent } = useComposerMode(
     conversationId, undefined,
-    session.runtime.kind === 'builtin' && !!session.conversation && !session.inputBarProps.botId && !unfinishedGoal
-      && session.inputBarProps.agentPlanState?.mode !== 'plan' && (session.inputBarProps.replyModels?.length ?? 0) < 2,
-    streaming && hasPersistentRequest(session.conversation?.messages ?? []),
+    session.runtime.kind === 'builtin' && !!session.conversation && !session.inputBarProps.botId,
+    session.turnRunning && hasPersistentRequest(session.messageListProps.messages),
+    persistentRestriction(unfinishedGoal, session.inputBarProps.agentPlanState?.mode === 'plan',
+      session.inputBarProps.replyModels?.length ?? 0),
   )
   const titlebar = (
     <PopoutTitlebar

@@ -195,7 +195,7 @@ import { createDeviceNavigationProbe, onChatPerfProfiler, useChatPerfLongTaskPro
 import { ChatRouteKeepAlive } from './ChatRouteKeepAlive'
 import { ChatConversationPane } from './ChatConversationPane'
 import { GoalCard } from './subagents/GoalCard'
-import { composerGoal, hasPersistentRequest, useComposerMode } from './subagents/goalPresentation'
+import { composerGoal, hasPersistentRequest, persistentRestriction, useComposerMode } from './subagents/goalPresentation'
 import { PopoutOccupiedPlaceholder } from './popout/PopoutOccupiedPlaceholder'
 import { emptyPopoutConversation, stripConversationMessages } from './popout/conversationStub'
 import { PendingInteractionSlot } from './PendingInteractionSlot'
@@ -2523,12 +2523,19 @@ const ChatEditor = memo(function ChatEditor({
   const lastDisplayMessageId = displayMessages[displayMessageCount - 1]?.id
 
   const activeBotId = currentConversation?.bot_id ?? currentConversation?.botId ?? null
+  const currentConversationInFlight = Boolean(
+    currentConversation?.id && executionOwner.snapshot(currentConversation.id).inFlight,
+  )
+  // The user bubble can be optimistic until the host commits the whole turn.
+  // Match the transcript and its conversation, including when navigating back.
+  const currentTurnRunning = currentConversationInFlight
+    || Boolean(currentConversation?.id && previewOwner.isStreaming(currentConversation.id))
 
   const { goalDraft, persistent } = useComposerMode(
     currentConversation?.id, newDraftTarget,
-    activeAgentRuntime.kind === 'builtin' && !resuming && !activeBotId && !goalActive
-      && activeAgentPlanMode !== 'plan' && activeReplyModels.length < 2,
-    streamCoarse.streaming && hasPersistentRequest(currentConversation?.messages ?? []),
+    activeAgentRuntime.kind === 'builtin' && !resuming && !activeBotId,
+    currentTurnRunning && hasPersistentRequest(displayMessages),
+    persistentRestriction(goalActive, activeAgentPlanMode === 'plan', activeReplyModels.length),
   )
   const showEmptyHero = chatView === 'conversation'
     && !conversationOccupied
@@ -3015,19 +3022,11 @@ const ChatEditor = memo(function ChatEditor({
     refreshSidebar()
   }, [handoffConversationId, refreshSidebar, reloadConversation])
 
-  const currentConversationInFlight = Boolean(
-    currentConversation?.id && executionOwner.snapshot(currentConversation.id).inFlight,
-  )
   const currentConversationCancellationRequested = Boolean(
     currentConversation?.id && executionOwner.isCancellationRequested(currentConversation.id),
   )
-  const currentConversationBusy = Boolean(
-    currentConversation?.id && (
-      currentConversationInFlight
-      || previewOwner.isStreaming(currentConversation.id)
-      || compactingConversationIds.has(currentConversation.id)
-    ),
-  )
+  const currentConversationBusy = currentTurnRunning
+    || Boolean(currentConversation?.id && compactingConversationIds.has(currentConversation.id))
 
   const resolvePendingConversationHint = useCallback((targetId: string): PendingConversationHeaderHint | null => {
     const local = localHeaderHintsRef.current.get(targetId)
