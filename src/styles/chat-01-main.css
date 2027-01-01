@@ -760,25 +760,9 @@ button.kv-citation-row:is(:hover, :focus-visible) .kv-source-title {
 }
 
 /* 工作区菜单挂在 portal 内，沿自己的右边缘开合，避免滑到相邻 Dock 上。 */
-.chat-workspace-drawer {
-  clip-path: inset(-48px);
-  transition:
-    transform var(--kv-dur-slow) var(--kv-ease-standard),
-    clip-path var(--kv-dur-slow) var(--kv-ease-standard);
-}
-
-@starting-style {
-  .chat-workspace-drawer {
-    transform: translateX(100%);
-    clip-path: inset(0 100% 0 0);
-  }
-}
-
 .chat-workspace-drawer.is-closing {
   transform: translateX(100%);
   clip-path: inset(0 100% 0 0);
-  transition-duration: var(--kv-dur-fast);
-  transition-timing-function: var(--kv-ease-in);
   pointer-events: none;
 }
 
