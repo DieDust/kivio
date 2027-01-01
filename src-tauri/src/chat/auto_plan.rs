@@ -1,10 +1,27 @@
 //! A run-local progress check for the interactive Agent. A long task with
 //! fresh tool results does not need a model-call allowance or a checklist quota.
 
-use super::agent::content::{AgentToolCall, AgentToolStatus};
+use super::agent::content::{
+    AgentToolCall, AgentToolStatus, ContentBlock, ContentKind, ContentPhase,
+};
 use super::todo::TODO_WRITE_TOOL_NAME;
 use std::collections::HashSet;
 use std::hash::{DefaultHasher, Hash, Hasher};
+
+/// Only explicit, leading requests select this mode. Do not infer it from
+/// quoted text, skill content, earlier messages, or a model's effort setting.
+pub(super) fn persistent_task(content: &str) -> Option<&str> {
+    let text = content.trim_start();
+    let (command, task) = text.split_at_checked("/persistent".len())?;
+    if !command.eq_ignore_ascii_case("/persistent") || !task.starts_with(char::is_whitespace) {
+        return None;
+    }
+    let task = task.trim();
+    (!task.is_empty()).then_some(task)
+}
+
+pub(super) const PERSISTENT: &str = "<persistent_mode>For this request only, keep working through the user's task, including their latest steering. Plan, execute, verify the actual outcome and fix gaps before ending. After answering a side question, resume unfinished work unless the user changed direction. Stay within the original scope, budget and permissions. Never repeat a side effect just to check it. Stop for a user stop request, a necessary approval or missing input, an actual blocker, or verified completion. Clearly report any remaining work.</persistent_mode>";
+pub(super) const VERIFY: &str = "<system-reminder>Review the proposed final answer against the full request, latest guidance, outstanding todos and actual tool results. Continue only if a concrete gap remains and you can address it within scope. Otherwise give the final answer or explain the specific blocker. Do not repeat actions or add new scope.</system-reminder>";
 
 const REVIEW_AFTER: u8 = 6;
 const PAUSE_AFTER: u8 = 12;
@@ -39,10 +56,72 @@ pub(super) struct AutoPlan {
     processed: usize,
     idle: u8,
     waits: u8,
+    persistent: bool,
+    reviewed_at: Option<usize>,
+    review_pending: bool,
+    reviewed: bool,
 }
 
 impl AutoPlan {
+    pub(super) fn persistent() -> Self {
+        Self {
+            persistent: true,
+            ..Self::default()
+        }
+    }
+
+    pub(super) fn is_persistent(&self) -> bool {
+        self.persistent
+    }
+
+    /// One review per evidence change or user steer. A text-only reply,
+    /// a checklist rewrite or an identical receipt cannot keep us running.
+    pub(super) fn request_review(&mut self) -> bool {
+        if !self.persistent || self.stalled() || self.reviewed_at == Some(self.seen.len()) {
+            return false;
+        }
+        self.reviewed_at = Some(self.seen.len());
+        self.review_pending = true;
+        self.reviewed = true;
+        true
+    }
+
+    /// The SDK keeps every proposed final in its history for the next model
+    /// call. The UI also joins plain text blocks, so on success keep just the
+    /// accepted answer to this input. Preserve the user's intervening messages,
+    /// tool commentary, and the replies to earlier inputs in the same run.
+    pub(super) fn settle_review(&self, blocks: &mut Vec<ContentBlock>, answer: &str) {
+        if !self.reviewed || answer.trim().is_empty() {
+            return;
+        }
+        let candidate = |block: &ContentBlock| {
+            block.kind == ContentKind::Text
+                && matches!(block.phase, ContentPhase::Plain | ContentPhase::Synthesis)
+        };
+        let Some(last) = blocks.iter().filter(|b| candidate(b)).max_by_key(|b| b.id) else {
+            return;
+        };
+        if last.text.as_deref().map(str::trim) != Some(answer.trim()) {
+            return;
+        }
+        let final_id = last.id;
+        let last_input = blocks
+            .iter()
+            .filter(|b| matches!(b.kind, ContentKind::Input { .. }))
+            .map(|b| b.id)
+            .max();
+        blocks.retain(|b| {
+            !candidate(b) || b.id == final_id || last_input.is_some_and(|id| b.id < id)
+        });
+    }
+
+    pub(super) fn take_review(&mut self) -> bool {
+        std::mem::take(&mut self.review_pending)
+    }
+
     pub(super) fn on_input(&mut self) {
+        self.reviewed_at = None;
+        self.review_pending = false;
         self.idle = 0;
         self.waits = 0;
     }
@@ -62,6 +141,13 @@ impl AutoPlan {
         let mut waiting = Vec::new();
         let mut progress = false;
         for call in batch {
+            if matches!(
+                call.status,
+                AgentToolStatus::Cancelled | AgentToolStatus::Skipped
+            ) {
+                self.persistent = false;
+                self.review_pending = false;
+            }
             if let Some(id) = observed_job(call).filter(|id| live(id)) {
                 waiting.push(id);
                 continue;
@@ -157,6 +243,77 @@ mod tests {
             ]}})),
             ..tool("todo")
         }
+    }
+
+    #[test]
+    fn persistent_is_explicit_and_scoped_to_one_task() {
+        assert_eq!(
+            persistent_task(" /Persistent  修复\n并复查"),
+            Some("修复\n并复查")
+        );
+        for text in [
+            "/persistent",
+            "/persistent   ",
+            "/persistent/dir",
+            "explain /persistent x",
+            "`/persistent x`",
+            "这段文字不是指令",
+        ] {
+            assert_eq!(persistent_task(text), None, "{text}");
+        }
+    }
+
+    #[test]
+    fn only_new_evidence_and_steering_can_rearm_a_persistent_review() {
+        assert!(!AutoPlan::default().request_review());
+        let mut plan = AutoPlan::persistent();
+        assert!(plan.request_review());
+        assert!(plan.take_review());
+        assert!(!plan.take_review());
+        assert!(!plan.request_review());
+        let mut calls = vec![tool("a")];
+        plan.observe(&calls, |_| false);
+        assert!(plan.request_review());
+        calls.extend([tool("a"), checklist("updated")]);
+        plan.observe(&calls, |_| false);
+        assert!(!plan.request_review());
+        plan.on_input();
+        assert!(!plan.take_review());
+        assert!(plan.request_review());
+        calls.push(AgentToolCall {
+            status: AgentToolStatus::Cancelled,
+            ..tool("b")
+        });
+        plan.observe(&calls, |_| false);
+        assert!(!plan.request_review());
+        assert!(!plan.is_persistent());
+    }
+
+    #[test]
+    fn settling_only_replaces_superseded_answers_after_a_successful_review() {
+        let text = |id, phase, value: &str| ContentBlock {
+            id,
+            phase,
+            kind: ContentKind::Text,
+            step_number: Some(id),
+            round: Some(id),
+            text: Some(value.to_owned()),
+            tool_call_id: None,
+        };
+        let mut blocks = vec![
+            text(1, ContentPhase::Plain, "first draft"),
+            text(2, ContentPhase::ToolLoop, "checking the result"),
+            text(3, ContentPhase::Plain, "second draft"),
+            text(4, ContentPhase::Plain, "verified result"),
+        ];
+        let mut plan = AutoPlan::persistent();
+        plan.settle_review(&mut blocks, "verified result");
+        assert_eq!(blocks.len(), 4);
+        assert!(plan.request_review());
+        plan.settle_review(&mut blocks, "");
+        assert_eq!(blocks.len(), 4);
+        plan.settle_review(&mut blocks, "verified result");
+        assert_eq!(blocks.iter().map(|b| b.id).collect::<Vec<_>>(), vec![2, 4]);
     }
 
     #[test]

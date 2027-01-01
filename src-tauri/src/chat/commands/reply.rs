@@ -272,6 +272,11 @@ pub(super) async fn complete_assistant_reply(
         crate::bots::runtime::on_bot_turn_started(app, bot_id, conv_id);
     }
 
+    let goal_owner = conversation
+        .goal_state
+        .as_ref()
+        .filter(|goal| crate::chat::goal::is_running(goal.status))
+        .map(|goal| (goal.id.clone(), goal.version));
     let mut outcome = complete_assistant_reply_inner(
         app,
         state,
@@ -298,7 +303,7 @@ pub(super) async fn complete_assistant_reply(
         if !conversation
             .goal_state
             .as_ref()
-            .is_some_and(|goal| crate::chat::goal::is_running(goal.status))
+            .is_some_and(|goal| crate::chat::goal::owns_reply(goal, goal_owner.as_ref()))
         {
             break;
         }
@@ -336,7 +341,7 @@ pub(super) async fn complete_assistant_reply(
         if let Some(goal) = conversation
             .goal_state
             .as_ref()
-            .filter(|goal| crate::chat::goal::is_running(goal.status))
+            .filter(|goal| crate::chat::goal::owns_reply(goal, goal_owner.as_ref()))
             .cloned()
         {
             if let Ok(updated) = crate::chat::goal::pause_after_error(
@@ -874,6 +879,7 @@ fn prepare_assistant_reply<'a: 'prepare, 'state: 'a, 'prepare>(
             .find(|message| message.role == "user")
             .map(|message| message.content.as_str())
             .unwrap_or_default();
+        let persistent_request = crate::chat::auto_plan::persistent_task(user_content).is_some();
         let requested_skill = active_skill_id.or(conversation.active_skill_id.as_deref());
         let mut selected: Vec<String> = if conversation.agent_runtime.is_chat() {
             Vec::new()
@@ -1568,7 +1574,13 @@ fn prepare_assistant_reply<'a: 'prepare, 'state: 'a, 'prepare>(
             thinking_level,
             web_search_mode,
             max_output_tokens,
-            automatic_planning,
+            planning: if !automatic_planning {
+                crate::chat::session_policy::PlanningMode::Off
+            } else if persistent_request {
+                crate::chat::session_policy::PlanningMode::Persistent
+            } else {
+                crate::chat::session_policy::PlanningMode::Auto
+            },
             max_model_steps: if automatic_planning {
                 None
             } else {

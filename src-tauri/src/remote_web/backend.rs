@@ -1500,10 +1500,21 @@ async fn dispatch_direct_rust_command(
                     state,
                     req_arg(&args, "conversationId", "conversation_id")?,
                     req_arg(&args, "objective", "objective")?,
+                    opt_arg(&args, "expectedGoalId", "expected_goal_id")?,
+                    opt_arg(&args, "expectedVersion", "expected_version")?,
                 )
                 .await,
             )
         }
+        "chat_clear_goal" => ok_result(
+            crate::chat::goal::chat_clear_goal(
+                app,
+                req_arg(&args, "conversationId", "conversation_id")?,
+                req_arg(&args, "goalId", "goal_id")?,
+                req_arg(&args, "goalVersion", "goal_version")?,
+            )
+            .await,
+        ),
         "chat_pause_goal" => {
             let state = app.state::<crate::state::AppState>();
             ok_result(
@@ -1628,6 +1639,7 @@ async fn dispatch_direct_rust_command(
             let state = app.state::<crate::state::AppState>();
             ok_result(
                 crate::chat::commands::interaction::chat_steer_message(
+                    app.clone(),
                     state,
                     req_arg(&args, "conversationId", "conversation_id")?,
                     req_arg(&args, "steerId", "steer_id")?,

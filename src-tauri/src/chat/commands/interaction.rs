@@ -731,6 +731,7 @@ pub(crate) fn chat_submit_user_choice(
 /// 原始输入和附件仍归客户端持有，按普通消息准备视觉输入、目标、技能及引用。
 #[cfg_attr(feature = "desktop", tauri::command)]
 pub(crate) async fn chat_steer_message(
+    app: AppHandle,
     state: State<'_, AppState>,
     conversation_id: String,
     steer_id: String,
@@ -741,7 +742,15 @@ pub(crate) async fn chat_steer_message(
 ) -> Result<Value, String> {
     if allow_turn_handoff == Some(true)
         && (attachments.as_ref().is_some_and(|paths| !paths.is_empty())
-            || defer_command_injection(&content))
+            || defer_command_injection(&content)
+            || (crate::chat::goal::requested_revision(&content).is_some()
+                && crate::chat::storage::load_conversation(&app, &conversation_id).is_ok_and(
+                    |c| {
+                        c.goal_state
+                            .as_ref()
+                            .is_some_and(|g| crate::chat::goal::is_running(g.status))
+                    },
+                )))
         && state
             .external_live_sessions()
             .injection_control(&conversation_id)

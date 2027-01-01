@@ -827,12 +827,17 @@ const mockChatApi = {
     saveMockConversations(conversations)
     return conversations[index]
   },
-  async editGoal(conversationId: string, objective: string): Promise<Conversation> {
+  async editGoal(conversationId: string, objective: string, expected?: Pick<GoalState, 'id' | 'version'>): Promise<Conversation> {
     const conversations = loadMockConversations(); const index = conversations.findIndex((item) => item.id === conversationId)
     if (index < 0) throw new Error('Conversation not found')
     const old = conversations[index].goal_state ?? conversations[index].goalState
     if (!old) throw new Error('No Goal exists')
-    const goal: GoalState = { ...old, version: old.version + 1, objective, status: 'active', criteria: [], status_reason: null, progress_summary: null, no_progress_runs: 0, updated_at: nowSeconds() }
+    if (expected && (old.id !== expected.id || old.version !== expected.version)) throw new Error('The goal changed')
+    const goal: GoalState = {
+      ...old, version: old.version + 1, objective, status: old.status === 'paused' ? 'paused' : 'active', criteria: [],
+      status_reason: null, progress_summary: null, no_progress_runs: 0, updated_at: nowSeconds(),
+      completed_at: null, completedAt: null, completed_message_id: null, completedMessageId: null,
+    }
     conversations[index] = { ...conversations[index], goal_state: goal, goalState: goal, updated_at: nowSeconds() }; saveMockConversations(conversations); return conversations[index]
   },
   async pauseGoal(conversationId: string): Promise<Conversation> { return mockGoalStatus(conversationId, 'paused') },
@@ -843,6 +848,15 @@ const mockChatApi = {
     void pending
   },
   async cancelGoal(conversationId: string): Promise<Conversation> { return mockGoalStatus(conversationId, 'cancelled') },
+  async clearGoal(conversationId: string, goalId: string, goalVersion: number): Promise<Conversation> {
+    const conversations = loadMockConversations()
+    const index = conversations.findIndex(item => item.id === conversationId)
+    const goal = conversations[index]?.goal_state ?? conversations[index]?.goalState
+    if (goal?.id !== goalId || goal.version !== goalVersion) throw new Error('The goal changed')
+    conversations[index] = { ...conversations[index], goal_state: null, goalState: null }
+    saveMockConversations(conversations)
+    return conversations[index]
+  },
 
   async executeAgentPlan(conversationId: string, messageId?: string): Promise<Conversation> {
     void conversationId
@@ -2426,8 +2440,13 @@ export function chatApiFor(view?: EnvironmentView) {
   async startGoal(conversationId: string, objective: string): Promise<Conversation> {
     return invokeGoalMutation('chat_start_goal', conversationId, { objective })
   },
-  async editGoal(conversationId: string, objective: string): Promise<Conversation> {
-    return invokeGoalMutation('chat_edit_goal', conversationId, { objective })
+  async editGoal(conversationId: string, objective: string, expected?: Pick<GoalState, 'id' | 'version'>): Promise<Conversation> {
+    return invokeGoalMutation('chat_edit_goal', conversationId, {
+      objective, expectedGoalId: expected?.id, expectedVersion: expected?.version,
+    })
+  },
+  async clearGoal(conversationId: string, goalId: string, goalVersion: number): Promise<Conversation> {
+    return invokeGoalMutation('chat_clear_goal', conversationId, { goalId, goalVersion })
   },
   async pauseGoal(conversationId: string): Promise<Conversation> {
     return invokeGoalMutation('chat_pause_goal', conversationId)

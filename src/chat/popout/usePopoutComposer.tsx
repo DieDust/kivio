@@ -106,6 +106,7 @@ export type UsePopoutComposerResult = InputBarProps & {
   pauseGoal: () => Promise<void>
   resumeGoal: () => Promise<void>
   cancelGoal: () => Promise<void>
+  clearGoal: (id: string, version: number) => Promise<void>
   refreshContextStats: (conversationId?: string) => Promise<void>
   compressConversation: (conversationId: string) => Promise<import('../types').ContextCompactionResult>
 }
@@ -224,6 +225,7 @@ export function usePopoutComposer({
     pauseGoal,
     resumeGoal,
     cancelGoal,
+    clearGoal,
   } = useConversationMetaMutations({
     currentConversationRef,
     activeAgentRuntime: runtime,
@@ -497,6 +499,7 @@ export function usePopoutComposer({
     pauseGoal,
     resumeGoal,
     cancelGoal,
+    clearGoal,
     refreshContextStats,
     compressConversation,
     onSend: send,

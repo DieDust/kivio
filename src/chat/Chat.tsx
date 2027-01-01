@@ -195,7 +195,7 @@ import { createDeviceNavigationProbe, onChatPerfProfiler, useChatPerfLongTaskPro
 import { ChatRouteKeepAlive } from './ChatRouteKeepAlive'
 import { ChatConversationPane } from './ChatConversationPane'
 import { GoalCard } from './subagents/GoalCard'
-import { composerGoal, useGoalDraft } from './subagents/goalPresentation'
+import { composerGoal, hasPersistentRequest, useGoalDraft } from './subagents/goalPresentation'
 import { PopoutOccupiedPlaceholder } from './popout/PopoutOccupiedPlaceholder'
 import { emptyPopoutConversation, stripConversationMessages } from './popout/conversationStub'
 import { PendingInteractionSlot } from './PendingInteractionSlot'
@@ -1030,6 +1030,7 @@ const ChatEditor = memo(function ChatEditor({
     pauseGoal: handlePauseGoal,
     resumeGoal: handleResumeGoal,
     cancelGoal: handleCancelGoal,
+    clearGoal: handleClearGoal,
   } = useConversationMetaMutations({
     currentConversationRef,
     activeAgentRuntime,
@@ -3178,6 +3179,8 @@ const ChatEditor = memo(function ChatEditor({
     toolStatusHint,
     sendDisabledReason,
     agentPlanState: currentConversation?.agent_plan_state ?? currentConversation?.agentPlanState ?? null,
+    persistentRunning: streamCoarse.streaming && hasPersistentRequest(currentConversation?.messages ?? []),
+    unfinishedGoal: goalActive,
     agentTodoState: currentConversation?.agent_todo_state ?? currentConversation?.agentTodoState ?? null,
     onAgentPlanModeChange: handleAgentPlanModeChange,
     usesChatRuntime,
@@ -3233,6 +3236,7 @@ const ChatEditor = memo(function ChatEditor({
   }), [
     resuming,
     activeBotId,
+    goalActive,
     activeAgentRuntime.externalAgentId,
     activeBuiltinWebSearchSupported,
     activeReplyModels,
@@ -3494,6 +3498,7 @@ const ChatEditor = memo(function ChatEditor({
       onPause={handlePauseGoal}
       onResume={handleResumeGoal}
       onCancel={handleCancelGoal}
+      onClear={handleClearGoal}
     />
   ) : null
 

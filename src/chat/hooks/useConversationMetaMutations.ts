@@ -268,8 +268,12 @@ export function useConversationMetaMutations({
   }, [applyConversationIfCurrent, currentConversationRef, setStreamErrorForConversation])
 
   const editGoal = useCallback((objective: string) => runGoalMutation(
-    (conversationId) => chatApi.editGoal(conversationId, objective),
+    (conversationId) => chatApi.editGoal(conversationId, objective,
+      currentConversationRef.current?.goal_state ?? currentConversationRef.current?.goalState ?? undefined),
     true,
+  ), [runGoalMutation, currentConversationRef])
+  const clearGoal = useCallback((id: string, version: number) => runGoalMutation(
+    (conversationId) => chatApi.clearGoal(conversationId, id, version),
   ), [runGoalMutation])
   const pauseGoal = useCallback(() => runGoalMutation(chatApi.pauseGoal), [runGoalMutation])
   const resumeGoal = useCallback(() => runGoalMutation(chatApi.resumeGoal, true), [runGoalMutation])
@@ -293,5 +297,6 @@ export function useConversationMetaMutations({
     pauseGoal,
     resumeGoal,
     cancelGoal,
+    clearGoal,
   }
 }

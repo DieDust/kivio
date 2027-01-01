@@ -1282,6 +1282,7 @@ fn classify_rpc_command_for_shell(
         | "chat_pause_goal"
         | "chat_resume_goal"
         | "chat_cancel_goal"
+        | "chat_clear_goal"
         | "chat_continue_goal"
         | "chat_retry_failed_reply"
         | "chat_confirm_tool_call"

@@ -309,6 +309,47 @@ describe('InputBar with real command editor', () => {
     expect(reload).not.toHaveBeenCalled()
   })
 
+  it('limits the persistent command to the leading token in the built-in Agent', async () => {
+    const { rerender } = render(<InputBar onSend={vi.fn()} conversationId="persistent-picker" usesChatRuntime />)
+    paste('/persistent')
+    expect(screen.queryByRole('option', { name: /^persistent\b/ })).not.toBeInTheDocument()
+    rerender(<InputBar onSend={vi.fn()} conversationId="persistent-picker" />)
+    expect(await screen.findByRole('option', { name: /^persistent\b/ })).toHaveTextContent('在本轮持续推进')
+    rerender(<InputBar onSend={vi.fn()} conversationId="persistent-picker" unfinishedGoal />)
+    expect(screen.queryByRole('option', { name: /^persistent\b/ })).not.toBeInTheDocument()
+  })
+
+  it('removes persistent mode without losing the task', async () => {
+    const conversationId = 'remove-persistent'
+    setComposerDraft(conversationId, { input: '/persistent 验证这次修改', quotes: [], attachments: [] })
+    const send = vi.fn().mockResolvedValue(true)
+    render(<InputBar onSend={send} conversationId={conversationId} />)
+    fireEvent.click(screen.getByRole('button', { name: '取消这条消息的持续模式' }))
+    await waitFor(() => expect(screen.getByRole('textbox')).toHaveTextContent('验证这次修改'))
+    fireEvent.click(screen.getByRole('button', { name: '发送' }))
+    await waitFor(() => expect(send).toHaveBeenCalledWith('验证这次修改', [], expect.anything()))
+  })
+
+  it('preserves persistent task arguments as text and stops on an empty task', async () => {
+    const conversationId = 'send-persistent'
+    const input = '/persistent check the /reload command'
+    setComposerDraft(conversationId, { input, quotes: [], attachments: [] })
+    const send = vi.fn().mockResolvedValue(true)
+    const reload = vi.fn()
+    render(<InputBar onSend={send} onReloadSkills={reload} conversationId={conversationId} />)
+    fireEvent.click(screen.getByRole('button', { name: '发送' }))
+    await waitFor(() => expect(send).toHaveBeenCalledWith(input, [], expect.anything()))
+    expect(reload).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.getByRole('textbox')).not.toHaveTextContent('persistent'))
+    paste('/persistent')
+    fireEvent.click(await screen.findByRole('option', { name: /^persistent\b/ }))
+    await screen.findByRole('button', { name: '取消这条消息的持续模式' })
+    expect(screen.getByRole('button', { name: '发送' })).toBeEnabled()
+    fireEvent.click(screen.getByRole('button', { name: '发送' }))
+    expect(await screen.findByText('在 /persistent 后写下任务。')).toBeInTheDocument()
+    expect(send).toHaveBeenCalledOnce()
+  })
+
   it('offers Goal only in the built-in Agent, not the read-only Chat runtime', async () => {
     const { rerender } = render(<InputBar onSend={vi.fn()} conversationId="builtin-goal-picker" usesChatRuntime />)
     paste('/goal')

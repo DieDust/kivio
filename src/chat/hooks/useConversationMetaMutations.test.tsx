@@ -19,6 +19,7 @@ vi.mock('../api', () => ({
     resumeGoal: vi.fn(),
     cancelGoal: vi.fn(),
     editGoal: vi.fn(),
+    clearGoal: vi.fn(),
     continueGoal: vi.fn(),
   },
 }))
@@ -263,6 +264,34 @@ describe('useConversationMetaMutations: runtime', () => {
 })
 
 describe('useConversationMetaMutations: goal', () => {
+  it('clears only the displayed goal revision without starting a continuation', async () => {
+    const updated = conversation({ revision: 5 })
+    vi.mocked(chatApi.clearGoal).mockResolvedValue(updated)
+    const { result, applyConversationIfCurrent } = setup()
+    await act(async () => { await result.current.clearGoal('g1', 7) })
+    expect(chatApi.clearGoal).toHaveBeenCalledWith('c1', 'g1', 7)
+    expect(applyConversationIfCurrent).toHaveBeenCalledWith('c1', updated)
+    expect(mockContinue).not.toHaveBeenCalled()
+  })
+
+  it('edits the saved revision and only continues an active goal', async () => {
+    const goal = { id: 'goal', version: 7, objective: 'Old', status: 'paused' as const, criteria: [] }
+    const { result } = setup(conversation({ goal_state: goal }))
+    vi.mocked(chatApi.editGoal).mockResolvedValueOnce(conversation({
+      goal_state: { ...goal, version: 8, objective: 'New' },
+    }))
+    await act(async () => { await result.current.editGoal('New') })
+    expect(chatApi.editGoal).toHaveBeenCalledWith('c1', 'New', goal)
+    expect(mockContinue).not.toHaveBeenCalled()
+    mockContinue.mockResolvedValueOnce(conversation({ revision: 9 }))
+    vi.mocked(chatApi.editGoal).mockResolvedValueOnce(conversation({
+      goal_state: { ...goal, version: 8, objective: 'New', status: 'active' },
+    }))
+    await act(async () => { await result.current.editGoal('New') })
+    expect(mockContinue).toHaveBeenCalledOnce()
+    expect(mockContinue).toHaveBeenCalledWith('c1')
+  })
+
   it('continues the goal after resume when it is active again', async () => {
     mockResume.mockResolvedValue(conversation({ goal_state: { status: 'active' } } as Partial<Conversation>))
     mockContinue.mockResolvedValue(conversation({ revision: 5 }))

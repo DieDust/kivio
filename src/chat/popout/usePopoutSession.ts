@@ -754,6 +754,7 @@ export function usePopoutSession(conversationId: string, lang: Lang) {
     pauseGoal = NOOP_ASYNC,
     resumeGoal = NOOP_ASYNC,
     cancelGoal = NOOP_ASYNC,
+    clearGoal = NOOP_ASYNC,
     refreshContextStats,
     compressConversation,
     ...inputBarProps
@@ -889,6 +890,7 @@ export function usePopoutSession(conversationId: string, lang: Lang) {
     pauseGoal,
     resumeGoal,
     cancelGoal,
+    clearGoal,
     asyncQuestionsValue,
   }
 }

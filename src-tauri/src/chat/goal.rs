@@ -36,6 +36,13 @@ pub fn is_running(status: GoalStatus) -> bool {
     matches!(status, GoalStatus::Active | GoalStatus::Verifying)
 }
 
+/// A reply may refresh its conversation while committing the last message.
+/// Only the revision that started that reply can inherit its outcome.
+pub(super) fn owns_reply(goal: &GoalState, owner: Option<&(String, u64)>) -> bool {
+    is_running(goal.status)
+        && owner.is_some_and(|(id, version)| goal.id == *id && goal.version == *version)
+}
+
 pub fn start(conversation: &mut Conversation, objective: &str) -> Result<GoalState, String> {
     if !matches!(
         conversation.agent_runtime.kind,
@@ -46,13 +53,7 @@ pub fn start(conversation: &mut Conversation, objective: &str) -> Result<GoalSta
     if conversation.reply_models.len() >= 2 {
         return Err("Goal mode requires a single reply model".into());
     }
-    let objective = objective.trim();
-    if objective.is_empty() {
-        return Err("Goal objective cannot be empty".into());
-    }
-    if objective.chars().count() > 4000 {
-        return Err("Goal objective is limited to 4000 characters".into());
-    }
+    let objective = validated_objective(objective)?;
     // Goal owns the execution mode; entering it from Plan uses Act.
     conversation.agent_plan_state = crate::chat::plan::with_mode(
         &conversation.agent_plan_state,
@@ -88,7 +89,7 @@ pub fn start(conversation: &mut Conversation, objective: &str) -> Result<GoalSta
 pub fn format_prompt(goal: Option<&GoalState>) -> Option<String> {
     let goal = goal.filter(|g| is_running(g.status))?;
     Some(format!(
-        "Goal mode is active. Keep working autonomously toward the objective; do not stop at a plan or partial result. Use the Goal tools to maintain criteria and evidence. Only goal_complete can finish the Goal. For a blocking question the user can answer now, use ask_user and continue this run; use goal_wait only when work must pause for an approval or external event. Use goal_blocked only for a concrete impasse.\n\nSnapshot from run start; get_goal and later Goal tool results return current criteria and progress. If no criteria were initialized at run start, call initialize_goal_criteria before substantial work unless you have since initialized them; use get_goal for the current list.\n\nGoal id: {}\nGoal version: {}\nObjective: {}\n\n{}",
+        "Goal mode is active. Keep working autonomously toward the objective; do not stop at a plan or partial result. Use the Goal tools to maintain criteria and evidence. Only goal_complete can finish the Goal. The checklist is a working aid. Before completing, compare the result against the full original objective, later user guidance and any supplied reference. A file existing does not prove it meets quality requirements. Inspect the actual deliverable. Wait for dependent jobs and inspect their output. A long-running service alone does not establish progress or an unmet requirement. Append any missed requirements, gather evidence and keep working until all are met. If a required check cannot be performed, explain the concrete blocker instead of claiming success. For a blocking question the user can answer now, use ask_user and continue this run; use goal_wait only when work must pause for an approval or external event. Use goal_blocked only for a concrete impasse.\n\nSnapshot from run start; get_goal and later Goal tool results return current criteria and progress. If no criteria were initialized at run start, call initialize_goal_criteria before substantial work unless you have since initialized them; use get_goal for the current list.\n\nGoal id: {}\nGoal version: {}\nObjective: {}\n\n{}",
         goal.id, goal.version, goal.objective, format_goal_progress(goal)
     ))
 }
@@ -152,9 +153,9 @@ pub fn tool_definitions() -> Vec<ChatToolDefinition> {
     ];
     vec![
         tool(GET_GOAL_TOOL, "Read the current Goal, its exact id/version, acceptance criteria, progress, status, and usage.", serde_json::json!({"type":"object","properties":{},"additionalProperties":false}), true),
-        tool(INIT_GOAL_CRITERIA_TOOL, "Set the active Goal's acceptance criteria and required evidence for each. Use tool_result for executable checks, artifact for a required deliverable, source for a reference, and model_self_check for a qualitative review. For a legacy Goal, submit the exact existing criteria in order with their evidence kinds. Criteria must follow the user's objective.", serde_json::json!({"type":"object","properties":{"goal_id":{"type":"string"},"goal_version":{"type":"integer","minimum":1},"criteria":{"type":"array","minItems":1,"maxItems":20,"items":{"type":"object","properties":{"text":{"type":"string","minLength":1,"maxLength":500},"required_evidence_kind":{"type":"string","enum":evidence_kinds}},"required":["text","required_evidence_kind"],"additionalProperties":false}}},"required":["goal_id","goal_version","criteria"],"additionalProperties":false}), false),
+        tool(INIT_GOAL_CRITERIA_TOOL, "Set the active Goal's acceptance criteria and required evidence for each. Use tool_result for executable checks, artifact for a required deliverable, source for a reference, and model_self_check for a qualitative review. For a legacy Goal, submit the exact existing criteria in order with their evidence kinds. To cover missing requirements, submit all existing criteria unchanged and append new ones. Criteria must follow the user's objective.", serde_json::json!({"type":"object","properties":{"goal_id":{"type":"string"},"goal_version":{"type":"integer","minimum":1},"criteria":{"type":"array","minItems":1,"maxItems":20,"items":{"type":"object","properties":{"text":{"type":"string","minLength":1,"maxLength":500},"required_evidence_kind":{"type":"string","enum":evidence_kinds}},"required":["text","required_evidence_kind"],"additionalProperties":false}}},"required":["goal_id","goal_version","criteria"],"additionalProperties":false}), false),
         tool(REPORT_GOAL_PROGRESS_TOOL, "Record progress and submit evidence of the kind required by each criterion. For tool_result cite a native bash or bash_output call with a successful exit. Run related checks together after workspace changes. For other kinds, cite the artifact, source URL, or current_run for a qualitative self-check.", serde_json::json!({"type":"object","properties":{"goal_id":{"type":"string"},"goal_version":{"type":"integer","minimum":1},"summary":{"type":"string","minLength":1,"maxLength":2000},"evidence":{"type":"array","maxItems":20,"items":{"type":"object","properties":{"criterion_id":{"type":"string"},"summary":{"type":"string","minLength":1,"maxLength":2000},"kind":{"type":"string","enum":evidence_kinds},"reference":{"type":"string","minLength":1,"maxLength":2000}},"required":["criterion_id","summary","kind","reference"],"additionalProperties":false}}},"required":["goal_id","goal_version","summary"],"additionalProperties":false}), false),
-        tool(COMPLETE_GOAL_TOOL, "Complete the active Goal only after every criterion has current concrete evidence. Provide an evidence-based final summary.", serde_json::json!({"type":"object","properties":{"goal_id":{"type":"string"},"goal_version":{"type":"integer","minimum":1},"summary":{"type":"string","minLength":1,"maxLength":4000}},"required":["goal_id","goal_version","summary"],"additionalProperties":false}), false),
+        tool(COMPLETE_GOAL_TOOL, "After receiving verification results in a previous step, review the whole objective again. Complete only when all requirements have evidence and no work is outstanding. Explain how the outcome meets the original requirements.", serde_json::json!({"type":"object","properties":{"goal_id":{"type":"string"},"goal_version":{"type":"integer","minimum":1},"summary":{"type":"string","minLength":1,"maxLength":4000}},"required":["goal_id","goal_version","summary"],"additionalProperties":false}), false),
         tool(BLOCK_GOAL_TOOL, "Stop the active Goal for a concrete impasse that cannot be resolved autonomously.", serde_json::json!({"type":"object","properties":{"goal_id":{"type":"string"},"goal_version":{"type":"integer","minimum":1},"reason":{"type":"string","minLength":1,"maxLength":1000},"evidence":{"type":"string","minLength":1,"maxLength":4000}},"required":["goal_id","goal_version","reason","evidence"],"additionalProperties":false}), false),
         tool(WAIT_GOAL_TOOL, "Pause automatic Goal work because user input, approval, or an external event is required.", serde_json::json!({"type":"object","properties":{"goal_id":{"type":"string"},"goal_version":{"type":"integer","minimum":1},"reason":{"type":"string","minLength":1,"maxLength":1000}},"required":["goal_id","goal_version","reason"],"additionalProperties":false}), false),
     ]
@@ -259,47 +260,55 @@ fn initialize_criteria(
             return Err("Criterion cannot be empty".into());
         }
     }
-    if goal.criteria.is_empty() {
-        goal.criteria = criteria
-            .into_iter()
-            .enumerate()
-            .map(|(i, criterion)| GoalCriterion {
-                id: format!("c{}", i + 1),
-                text: criterion.text,
-                required_evidence_kind: Some(criterion.required_evidence_kind),
-                verified: false,
-                evidence: None,
-                evidence_kind: None,
-                evidence_ref: None,
+    let keep = goal.criteria.len();
+    if criteria.is_empty() || criteria.len() > 20 {
+        return Err("Provide between 1 and 20 acceptance criteria".into());
+    }
+    if keep > criteria.len()
+        || goal
+            .criteria
+            .iter()
+            .zip(&criteria)
+            .any(|(saved, supplied)| {
+                saved.text != supplied.text
+                    || saved
+                        .required_evidence_kind
+                        .is_some_and(|kind| kind != supplied.required_evidence_kind)
             })
-            .collect();
-    } else {
-        if goal
+    {
+        return Err("Keep the existing criteria in order. Only supply missing evidence kinds or append new criteria.".into());
+    }
+    if keep == criteria.len()
+        && goal
             .criteria
             .iter()
             .all(|c| c.required_evidence_kind.is_some())
+    {
+        return Err("Acceptance criteria are already initialized".into());
+    }
+    let mut next = keep + 1;
+    for (index, criterion) in criteria.into_iter().enumerate() {
+        if let Some(saved) = goal.criteria.get_mut(index) {
+            saved.required_evidence_kind = Some(criterion.required_evidence_kind);
+            continue;
+        }
+        while goal
+            .criteria
+            .iter()
+            .any(|item| item.id == format!("c{next}"))
         {
-            return Err("Acceptance criteria are already initialized".into());
+            next += 1;
         }
-        if goal.criteria.len() != criteria.len()
-            || goal
-                .criteria
-                .iter()
-                .zip(&criteria)
-                .any(|(saved, supplied)| {
-                    saved.text != supplied.text
-                        || saved
-                            .required_evidence_kind
-                            .is_some_and(|kind| kind != supplied.required_evidence_kind)
-                })
-        {
-            return Err(
-                "Keep the existing criteria in order and supply only missing evidence kinds".into(),
-            );
-        }
-        for (saved, supplied) in goal.criteria.iter_mut().zip(criteria) {
-            saved.required_evidence_kind = Some(supplied.required_evidence_kind);
-        }
+        goal.criteria.push(GoalCriterion {
+            id: format!("c{next}"),
+            text: criterion.text,
+            required_evidence_kind: Some(criterion.required_evidence_kind),
+            verified: false,
+            evidence: None,
+            evidence_kind: None,
+            evidence_ref: None,
+        });
+        next += 1;
     }
     goal.progress_revision += 1;
     goal.updated_at = chrono::Local::now().timestamp();
@@ -422,10 +431,8 @@ pub fn handle_conversation_tool_call<'a>(
                     COMPLETE_GOAL_TOOL => {
                         let a: SummaryArgs = serde_json::from_value(arguments.clone())
                             .map_err(|e| format!("Invalid arguments: {e}"))?;
-                        if app
-                            .state::<AppState>()
-                            .chat_runtime()
-                            .has_goal_user_queue_pending(conversation_id)
+                        if state.chat_runtime().has_goal_user_queue_pending(conversation_id)
+                            || state.chat_runtime().has_pending_for_generation(conversation_id, ctx.generation, kivio_agent_sdk::agent::events::InputKind::Steer)
                         {
                             return Err(
                                 "User input is queued and must be processed before Goal completion"
@@ -440,6 +447,12 @@ pub fn handle_conversation_tool_call<'a>(
                             },
                             &ctx.run_id,
                         )?;
+                        if state.sub_agents.jobs.has_running_in_root(conversation_id) {
+                            return Err("A delegated task is still running. Wait for its result and review it before completing the Goal.".into());
+                        }
+                        if a.summary.trim().is_empty() {
+                            return Err("Summarize the evidence for the full objective before completion".into());
+                        }
                         if g.criteria.is_empty() {
                             return Err(
                                 "Initialize acceptance criteria before completing the Goal".into(),
@@ -447,6 +460,11 @@ pub fn handle_conversation_tool_call<'a>(
                         }
                         validation_errors =
                             evidence::refresh(conversation, live.as_ref(), workspace_busy);
+                        if live.as_ref().is_some_and(|run| run.tools.iter().any(|tool| {
+                            tool.round == ctx.round && matches!(tool.name.as_str(), REPORT_GOAL_PROGRESS_TOOL | INIT_GOAL_CRITERIA_TOOL)
+                        })) {
+                            validation_errors.push("Review the verification results against the full objective in a separate step before completing.".into());
+                        }
                         if live
                             .as_ref()
                             .is_some_and(|run| !run.pending_interactions.is_empty())
@@ -534,11 +552,15 @@ fn goal_tool_result(goal: &GoalState, changed: &str) -> McpToolCallResult {
     let raw = serde_json::json!({"goalState":goal,"changed":changed});
     McpToolCallResult {
         content: format!(
-            "Goal updated: {changed}. Status: {:?}. Version: {}. Goal id: {}\n\n{}",
+            "Goal updated: {changed}. Status: {:?}. Version: {}. Goal id: {}\nObjective: {}\n\n{}{}",
             goal.status,
             goal.version,
             goal.id,
-            format_goal_progress(goal)
+            goal.objective,
+            format_goal_progress(goal),
+            if goal.status == GoalStatus::Verifying {
+                "\nReview the result against the entire objective and latest user guidance. If anything is missing, append criteria and keep working. Check the deliverable itself before declaring completion."
+            } else { "" }
         ),
         is_error: false,
         raw: raw.clone(),
@@ -559,6 +581,42 @@ pub fn emit_goal_state(app: &AppHandle, conversation: &Conversation) {
     );
 }
 
+/// A repeated short answer may still accompany a different completed result.
+/// Ignore call ids, elapsed time and polls so a live process alone cannot mask a stall.
+fn progress_signal(content: &str, tools: &[crate::chat::types::ToolCallRecord]) -> String {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut digest = DefaultHasher::new();
+    let mut found = false;
+    for tool in tools {
+        if tool.status != crate::chat::types::ToolCallStatus::Success
+            || tool.sensitive
+            || is_goal_tool_name(&tool.name)
+            || crate::chat::todo::is_agent_todo_tool_name(&tool.name)
+            || matches!(
+                tool.name.as_str(),
+                "wait" | "bash_output" | "task_status" | "user_steer" | "user_follow_up"
+            )
+        {
+            continue;
+        }
+        let preview = tool.result_preview.as_deref().unwrap_or("").trim();
+        if preview.is_empty() && tool.artifacts.is_empty() {
+            continue;
+        }
+        found = true;
+        tool.name.hash(&mut digest);
+        preview.hash(&mut digest);
+        for artifact in &tool.artifacts {
+            artifact.name.hash(&mut digest);
+        }
+    }
+    if found {
+        format!("{content} work{:x}", digest.finish())
+    } else {
+        content.to_owned()
+    }
+}
+
 pub async fn record_run(
     app: &AppHandle,
     conversation_id: &str,
@@ -572,12 +630,19 @@ pub async fn record_run(
     let persisted = crate::chat::repository::repository(app)
         .mutate(app, conversation_id, |c| {
             if let Some(g) = c.goal_state.as_mut() {
+                let signal = c
+                    .messages
+                    .iter()
+                    .rev()
+                    .find(|message| message.id == assistant_message_id)
+                    .filter(|_| automatic && is_running(g.status))
+                    .map(|m| progress_signal(content, &m.tool_calls));
                 record_run_state(
                     g,
                     goal_id,
                     run_id,
                     assistant_message_id,
-                    content,
+                    signal.as_deref().unwrap_or(content),
                     usage,
                     automatic,
                 );
@@ -770,39 +835,128 @@ pub async fn chat_start_goal(
     emit_goal_state(&app, &c);
     Ok(response(c))
 }
+fn validated_objective(objective: &str) -> Result<&str, String> {
+    let objective = objective.trim();
+    if objective.is_empty() {
+        return Err("Goal objective cannot be empty".into());
+    }
+    if objective.chars().count() > 4000 {
+        return Err("Goal objective is limited to 4000 characters".into());
+    }
+    Ok(objective)
+}
+
+/// Only an explicit, direct user instruction can replace the objective. Tool
+/// results, attachment contents, examples and general questions are not commands.
+pub(super) fn requested_revision(text: &str) -> Option<&str> {
+    static DIRECTIVE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(concat!(
+            r"(?is)^(?:",
+            r"(?:请\s*)?(?:帮我\s*)?(?:把|将)?\s*(?:当前|这个|现在的)?\s*(?:目标|goal)\s*(?:改成|改为|修改为|调整为|更新为|换成)\s*[：:]?\s*",
+            r"|(?:please\s+)?(?:change|update|set|revise)\s+(?:(?:the|my|our)\s+)?(?:current\s+)?goal\s+to(?:\s+|:\s*)",
+            r")(.+)$"
+        )).expect("valid goal edit grammar")
+    });
+    let text = text.trim();
+    if text.ends_with(['?', '？']) {
+        return None;
+    }
+    let objective = DIRECTIVE.captures(text)?.get(1)?.as_str().trim();
+    (!objective.is_empty() && !objective.starts_with([':', '：'])).then_some(objective)
+}
+
+pub(super) fn revise(
+    g: &mut GoalState,
+    objective: &str,
+    expected_id: &str,
+    expected_version: u64,
+) -> Result<(), String> {
+    if g.id != expected_id || g.version != expected_version {
+        return Err("The Goal changed. Review the latest objective before editing.".into());
+    }
+    g.objective = validated_objective(objective)?.to_owned();
+    g.version += 1;
+    if g.status != GoalStatus::Paused {
+        g.status = GoalStatus::Active;
+    }
+    g.status_reason = None;
+    g.progress_summary = None;
+    g.criteria.clear();
+    g.completed_at = None;
+    g.completed_message_id = None;
+    g.active_run_id = None;
+    g.no_progress_runs = 0;
+    g.last_response_fingerprint = None;
+    g.last_recorded_progress_revision = g.progress_revision;
+    g.updated_at = chrono::Local::now().timestamp();
+    Ok(())
+}
+
 #[cfg_attr(feature = "desktop", tauri::command)]
 pub async fn chat_edit_goal(
     app: AppHandle,
     state: State<'_, AppState>,
     conversation_id: String,
     objective: String,
+    expected_goal_id: Option<String>,
+    expected_version: Option<u64>,
 ) -> Result<Value, String> {
-    state.cancel_chat_generation(&conversation_id);
-    let obj = objective.trim().to_string();
-    if obj.is_empty() {
-        return Err("Goal objective cannot be empty".into());
-    }
+    let mut previous_run = None;
     let c = mutate_goal(&app, &conversation_id, |g| {
-        let remain_paused = matches!(g.status, GoalStatus::Paused);
-        g.version += 1;
-        g.objective = obj;
-        g.status = if remain_paused {
-            GoalStatus::Paused
-        } else {
-            GoalStatus::Active
-        };
-        g.status_reason = None;
-        g.criteria.clear();
-        g.completed_at = None;
-        g.completed_message_id = None;
-        g.active_run_id = None;
-        g.no_progress_runs = 0;
-        g.last_response_fingerprint = None;
-        g.last_recorded_progress_revision = g.progress_revision;
-        g.updated_at = chrono::Local::now().timestamp();
-        Ok(())
+        let id = expected_goal_id.unwrap_or_else(|| g.id.clone());
+        let version = expected_version.unwrap_or(g.version);
+        if is_running(g.status) {
+            previous_run = g.active_run_id.clone();
+        }
+        revise(g, &objective, &id, version)
     })
     .await?;
+    // Don't cancel a different turn, or take the generation lock inside a repository write.
+    if previous_run.is_some_and(|run| {
+        state
+            .chat_runtime()
+            .active_reply_ids(&conversation_id)
+            .contains(&run)
+    }) {
+        state.cancel_chat_generation(&conversation_id);
+    }
+    Ok(response(c))
+}
+
+/// Remove only the selected goal. A delayed click must never clear
+/// another goal or interrupt a later conversation turn.
+#[cfg_attr(feature = "desktop", tauri::command)]
+pub async fn chat_clear_goal(
+    app: AppHandle,
+    conversation_id: String,
+    goal_id: String,
+    goal_version: u64,
+) -> Result<Value, String> {
+    let mut previous_run = None;
+    let c = crate::chat::repository::repository(&app)
+        .mutate(&app, &conversation_id, |c| {
+            let goal = c.goal_state.as_ref().ok_or("No Goal exists")?;
+            if goal.id != goal_id || goal.version != goal_version {
+                return Err("The Goal changed. Review its current state before clearing.".into());
+            }
+            if is_running(goal.status) {
+                previous_run = goal.active_run_id.clone();
+            }
+            c.goal_state = None;
+            Ok(())
+        })
+        .await
+        .map_err(crate::chat::repository::repository_error)?;
+    let state = app.state::<AppState>();
+    if previous_run.is_some_and(|run| {
+        state
+            .chat_runtime()
+            .active_reply_ids(&conversation_id)
+            .contains(&run)
+    }) {
+        state.cancel_chat_generation(&conversation_id);
+    }
+    emit_goal_state(&app, &c);
     Ok(response(c))
 }
 #[cfg_attr(feature = "desktop", tauri::command)]
@@ -1052,6 +1206,112 @@ mod tests {
         assert_eq!(goal.active_run_id, None);
         assert_eq!(goal.no_progress_runs, 3);
         assert_eq!(goal.status, GoalStatus::Paused);
+    }
+
+    #[test]
+    fn direct_edits_require_an_explicit_instruction_and_keep_the_objective_verbatim() {
+        for text in [
+            "把目标改成 新要求",
+            "请将当前目标调整为：新要求",
+            "Change the goal to 新要求",
+            "Please update my current goal to 新要求",
+        ] {
+            assert_eq!(requested_revision(text), Some("新要求"));
+        }
+        for text in [
+            "把目标改成什么？",
+            "能把目标改成 A 吗？",
+            "Can you change the goal to B?",
+            "目标完成",
+            "请解释把目标改成示例",
+            "请不要把目标改成 X",
+            "`Change the goal to Y`",
+            "把目标改成：",
+            "Change the goal today",
+        ] {
+            assert_eq!(requested_revision(text), None);
+        }
+    }
+
+    #[test]
+    fn replacing_a_goal_clears_previous_proof_and_respects_pause_and_version() {
+        let mut g: GoalState = serde_json::from_value(serde_json::json!({
+            "id":"g", "version":3, "objective":"First", "status":"completed", "created_at":1, "updated_at":2,
+            "criteria":[{"id":"old","text":"old","verified":true}],"completed_at":2,
+            "progress_summary":"old completion","completed_message_id":"old","total_tokens":12
+        })).unwrap();
+        let before = g.clone();
+        assert!(revise(&mut g, "wrong", "g", 2).is_err());
+        assert!(revise(&mut g, "wrong", "other", 3).is_err());
+        assert!(revise(&mut g, &"a".repeat(4001), "g", 3).is_err());
+        assert_eq!(before, g);
+        revise(&mut g, "Second", "g", 3).unwrap();
+        assert_eq!(
+            (g.status, g.version, g.total_tokens),
+            (GoalStatus::Active, 4, Some(12))
+        );
+        assert!(
+            g.criteria.is_empty()
+                && g.progress_summary.is_none()
+                && g.completed_message_id.is_none()
+                && g.completed_at.is_none()
+        );
+        g.status = GoalStatus::Paused;
+        revise(&mut g, "Third", "g", 4).unwrap();
+        assert_eq!(g.status, GoalStatus::Paused);
+    }
+
+    #[test]
+    fn a_retiring_reply_cannot_pause_or_continue_a_revised_goal() {
+        let mut goal: GoalState = serde_json::from_value(serde_json::json!({
+            "id":"g", "version":1, "objective":"First", "status":"active",
+            "created_at":1, "updated_at":1, "criteria":[]
+        }))
+        .unwrap();
+        let owner = (goal.id.clone(), goal.version);
+        assert!(!owns_reply(&goal, None));
+        assert!(owns_reply(&goal, Some(&owner)));
+        goal.status = GoalStatus::Verifying;
+        assert!(owns_reply(&goal, Some(&owner)));
+        revise(&mut goal, "Second", "g", 1).unwrap();
+        assert!(!owns_reply(&goal, Some(&owner)));
+        assert!(!owns_reply(&goal, Some(&("other".into(), 2))));
+        goal.status = GoalStatus::Paused;
+        assert!(!owns_reply(&goal, Some(&("g".into(), 2))));
+    }
+
+    #[test]
+    fn changed_results_count_as_progress_but_repeated_polls_do_not() {
+        let result = |name: &str, preview: &str| {
+            serde_json::from_value(serde_json::json!({
+                "id":"one", "name":name, "status":"success","result_preview":preview
+            }))
+            .unwrap()
+        };
+        let one = progress_signal("checking", &[result("read", "A")]);
+        let two = progress_signal("checking", &[result("read", "B")]);
+        assert_ne!(one, two);
+        assert_eq!(one, progress_signal("checking", &[result("read", "A")]));
+        assert_eq!(
+            progress_signal("checking", &[result("bash_output", "1 second later")]),
+            "checking"
+        );
+    }
+    #[test]
+    fn reviewing_a_goal_can_append_missing_criteria_but_never_weaken_existing_checks() {
+        let mut goal: GoalState = serde_json::from_value(serde_json::json!({
+            "id":"g", "version":1, "objective":"Deliver", "status":"verifying","created_at":1,"updated_at":1,
+            "criteria":[{"id":"c1","text":"Build","verified":true,"evidence":"success","required_evidence_kind":"tool_result"}]
+        })).unwrap();
+        let item = |text: &str| CriterionArg {
+            text: text.to_owned(),
+            required_evidence_kind: GoalEvidenceKind::ToolResult,
+        };
+        assert!(initialize_criteria(&mut goal, vec![item("Skip"), item("Test")]).is_err());
+        initialize_criteria(&mut goal, vec![item("Build"), item("Test")]).unwrap();
+        assert_eq!(goal.criteria[0].evidence.as_deref(), Some("success"));
+        assert!(goal.criteria[0].verified && !goal.criteria[1].verified);
+        assert_eq!(goal.criteria[1].id, "c2");
     }
 
     #[test]

@@ -11,7 +11,7 @@ import { useBackgroundTaskWait } from '../subagents/useBackgroundTaskWait'
 import { SubagentSidebar } from '../subagents/AgentHub'
 import { useDockSubagent } from '../hooks/useDockSubagent'
 import { GoalCard } from '../subagents/GoalCard'
-import { composerGoal } from '../subagents/goalPresentation'
+import { composerGoal, hasPersistentRequest } from '../subagents/goalPresentation'
 import { ChatTitlebar } from '../ChatTitlebar'
 import { usesNativeTitlebar } from '../platform'
 import { IconButton } from '../../components/Button'
@@ -137,6 +137,8 @@ function ChatPopoutBody({
         />
       )}
       <InputBar {...session.inputBarProps} onStopBackgroundWait={stopBackgroundWait}
+        persistentRunning={streaming && hasPersistentRequest(session.conversation?.messages ?? [])}
+        unfinishedGoal={!!visibleGoal && !['completed', 'cancelled'].includes(visibleGoal.status)}
         goalSlot={visibleGoal && (
           <GoalCard
             goal={visibleGoal}
@@ -144,6 +146,7 @@ function ChatPopoutBody({
             onPause={session.pauseGoal}
             onResume={session.resumeGoal}
             onCancel={session.cancelGoal}
+            onClear={session.clearGoal}
           />
         )} />
     </>

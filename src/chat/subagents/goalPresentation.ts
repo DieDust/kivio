@@ -5,11 +5,26 @@ import type { ChatMessage, GoalState } from '../types'
 
 const goalCommands = [{ slash: '/goal' }]
 
+export function isPersistentDraft(text: string): boolean {
+  return /^\s*\/persistent(?:\s|$)/i.test(text)
+}
+
+export function hasPersistentRequest(messages: readonly ChatMessage[]): boolean {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const item = messages[i]
+    if (item.role === 'user') return isPersistentDraft(item.content)
+  }
+  return false
+}
+
 /** The pending mode is derived from the sendable draft, never a second mode state. */
 export function useGoalDraft(conversationId?: string | null, target?: DraftTarget): boolean {
   const key = draftKey(conversationId, undefined, target)
   const snapshot = useCallback(
-    () => findComposerCommands(getComposerDraft(key)?.input ?? '', goalCommands).length > 0,
+    () => {
+      const input = getComposerDraft(key)?.input ?? ''
+      return isPersistentDraft(input) || findComposerCommands(input, goalCommands).length > 0
+    },
     [key],
   )
   return useSyncExternalStore(subscribeComposerDraft, snapshot)

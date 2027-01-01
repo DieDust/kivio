@@ -34,6 +34,17 @@ pub(crate) async fn chat_continue_goal(
     state: State<'_, AppState>,
     conversation_id: String,
 ) -> Result<serde_json::Value, String> {
+    // Editing or pausing retires the generation before the previous send's
+    // reservation drops. Wait only for those retiring replies, never a new owner.
+    let runtime = state.chat_runtime();
+    let retiring = runtime.active_reply_ids(&conversation_id);
+    if !retiring.is_empty() && runtime.active_send_reservation(&conversation_id).is_none() {
+        let _ = tokio::time::timeout(
+            std::time::Duration::from_secs(8),
+            runtime.wait_for_replies(&conversation_id, &retiring),
+        )
+        .await;
+    }
     continue_turn(app, state, conversation_id, None).await
 }
 
@@ -1863,7 +1874,11 @@ async fn send_reserved(
         None
     };
 
+    let persistent = conversation.agent_runtime.kind
+        == crate::chat::types::AgentRuntimeKind::Builtin
+        && crate::chat::auto_plan::persistent_task(&content).is_some();
     let goal_started = match builtin_goal_command(conversation.agent_runtime.kind, &content) {
+        _ if persistent => None,
         Some(BuiltinGoalCommand::Start(objective)) => Some(objective),
         Some(BuiltinGoalCommand::Empty) => {
             strip_transcripts_for_frontend(&mut conversation);
@@ -1871,7 +1886,7 @@ async fn send_reserved(
         }
         None => None,
     };
-    if goal_started.is_some()
+    if (goal_started.is_some() || persistent)
         && conversation.goal_state.as_ref().is_some_and(|goal| {
             !matches!(
                 goal.status,
@@ -1880,12 +1895,49 @@ async fn send_reserved(
             )
         })
     {
+        if persistent {
+            return Err(
+                if crate::settings::resolve_chat_language(&state.settings_read()).starts_with("zh")
+                {
+                    "请先结束或清除当前目标，再开始持续模式。"
+                } else {
+                    "Finish or clear the current goal before starting persistent mode."
+                }
+                .into(),
+            );
+        }
         return Err(
             "An unfinished Goal already exists. Use the Goal card's edit action to replace it."
                 .into(),
         );
     }
-    let resumed_waiting_goal = goal_started.is_none()
+    // Only a direct user message may revise an existing objective. Parse the
+    // original input, before appending mentions, attachment data or tool output.
+    let goal_revision = if goal_started.is_none()
+        && on_user_message_saved.is_none()
+        && bot_direct_reply_to.is_none()
+        && conversation.agent_runtime.kind == crate::chat::types::AgentRuntimeKind::Builtin
+    {
+        conversation
+            .goal_state
+            .as_ref()
+            .filter(|goal| {
+                !matches!(
+                    goal.status,
+                    crate::chat::types::GoalStatus::Cancelled
+                        | crate::chat::types::GoalStatus::Completed
+                )
+            })
+            .and_then(|goal| {
+                crate::chat::goal::requested_revision(&content)
+                    .map(|text| (goal.id.clone(), goal.version, text.to_owned()))
+            })
+    } else {
+        None
+    };
+    let revising_goal = goal_revision.is_some();
+    let resumed_waiting_goal = !revising_goal
+        && goal_started.is_none()
         && conversation
             .goal_state
             .as_ref()
@@ -1974,6 +2026,16 @@ async fn send_reserved(
     };
     let plan_mode = crate::chat::plan::is_plan_mode(&conversation.agent_plan_state);
     let fan_out = reply_arms.len() >= 2 && !plan_mode && selected_plan.is_none();
+    if persistent && (plan_mode || fan_out || conversation.bot_id.is_some()) {
+        return Err(
+            if crate::settings::resolve_chat_language(&state.settings_read()).starts_with("zh") {
+                "持续模式仅支持单模型的 Kivio Agent 执行模式。"
+            } else {
+                "Persistent mode requires a single model in Kivio Agent Act mode."
+            }
+            .into(),
+        );
+    }
     // fan-out 时所有臂共享一个 group_id；用户消息也打上它，便于前端把这一问的 N 答聚成一组。
     let group_id = if fan_out {
         Some(format!("grp_{}", Uuid::new_v4()))
@@ -2121,6 +2183,9 @@ async fn send_reserved(
                         return Err("An unfinished Goal already exists. Use the Goal card's edit action to replace it.".into());
                     }
                     crate::chat::goal::start(latest, objective)?;
+                } else if let Some((id, version, objective)) = goal_revision.as_ref() {
+                    let goal = latest.goal_state.as_mut().ok_or("The Goal was cleared")?;
+                    crate::chat::goal::revise(goal, objective, id, *version)?;
                 } else if let Some((goal_id, goal_version)) = waiting_goal_guard.as_ref() {
                     let goal = latest.goal_state.as_mut().ok_or("The waiting Goal no longer exists")?;
                     if goal.id != *goal_id || goal.version != *goal_version || goal.status != crate::chat::types::GoalStatus::Waiting {
@@ -2186,7 +2251,7 @@ async fn send_reserved(
     let resumed = state
         .sub_agents
         .resume_user_turn(&conversation_id, interruption_epoch);
-    if goal_started.is_some() || resumed_waiting_goal {
+    if goal_started.is_some() || resumed_waiting_goal || revising_goal {
         crate::chat::goal::emit_goal_state(&app, &conversation);
     }
     if let Some(on_user_message_saved) = on_user_message_saved {
