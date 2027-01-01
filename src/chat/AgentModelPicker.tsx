@@ -235,19 +235,22 @@ function AgentModelPickerBase({
     readOnly,
     onModelChange: onExternalModelChange,
   })
+  // When a conversation inherits the provider's first model, use the same
+  // id for its title and effort list. A preview must not rewrite the draft.
+  const builtinModel = model || builtinCatalog.currentProvider?.enabledModels[0] || ''
   const thinking = useThinkingLevel({
     enabled: !usesExternal && !readOnly,
     value: thinkingLevel,
     currentProviderId: providerId,
-    currentModel: model,
-    onChange: onThinkingLevelChange,
+    currentModel: builtinModel,
+    onChange: model ? onThinkingLevelChange : undefined,
     lang: lang === 'zh' ? 'zh' : 'en',
   })
 
   const currentAgent = agents.find((item) => item.id === agentRuntime.externalAgentId)
   const liveModelLabel = usesExternal
     ? external.displayName
-    : providerModelLabel(model || builtinCatalog.currentProvider?.enabledModels[0] || t.chatSelectModel, builtinCatalog.currentProvider)
+    : providerModelLabel(builtinModel || t.chatSelectModel, builtinCatalog.currentProvider)
   const liveEffortLabel = usesExternal
     ? external.reasoningLabel
     : !thinking.loaded
@@ -542,7 +545,7 @@ function AgentModelPickerBase({
 
                 {hasEffortFooter && (
                   <EffortSlider
-                    key={JSON.stringify([session, environmentView().environmentId, conversationId, providerId, agentRuntime.externalAgentId, liveModelId, effortSteps.map(s => [s.value, s.disabled])])}
+                    key={JSON.stringify([session, environmentView().environmentId, conversationId, providerId, agentRuntime.externalAgentId, usesExternal ? liveModelId : builtinModel, effortSteps.map(s => [s.value, s.disabled])])}
                     steps={effortSteps}
                     persistent={persistent}
                     busy={busy}

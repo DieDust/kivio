@@ -919,6 +919,26 @@ describe('AgentModelPicker · 切换代理', () => {
 })
 
 describe('AgentModelPicker · built-in models and thinking level', () => {
+  it('reads the efforts of the displayed provider default without rewriting the pending model', async () => {
+    const five = ['low', 'medium', 'high', 'xhigh', 'max']
+    thinkingCapabilitiesForModel.mockImplementation(async (id: string) => ({
+      levels: id === 'm1' ? five : ['low', 'high', 'max'], offMode: 'unsupported',
+    }))
+    const save = vi.fn()
+    const view = renderPicker({ model: '', thinkingLevel: 'off', onThinkingLevelChange: save })
+    await waitFor(() => expect(trigger()).toHaveTextContent('m1'))
+    openPicker()
+    expect(thinkingCapabilitiesForModel).toHaveBeenCalledWith('m1', 'p1')
+    await waitFor(() => expect(screen.getByRole('menuitemradio', { name: 'XHigh' })).toBeEnabled())
+    expect(screen.getByRole('menuitemradio', { name: 'Max' })).toBeEnabled()
+    expect(save).not.toHaveBeenCalled()
+    view.rerenderWith({ model: 'm2', thinkingLevel: 'max' })
+    await waitFor(() => expect(screen.getByRole('menuitemradio', { name: 'Max' })).toBeChecked())
+    expect(screen.queryByRole('menuitemradio', { name: 'XHigh' })).toBeNull()
+    expect(screen.queryByRole('menuitemradio', { name: 'Medium' })).toBeNull()
+    expect(save).not.toHaveBeenCalled()
+  })
+
   it('previews a verified project label only on the same host session before settings arrive', async () => {
     const win = {}
     selectEnvironmentView('win', false, win)
