@@ -101,7 +101,7 @@ test('selects an advertised Antigravity command and opens the subagent roster fr
   await editor.fill('/swa')
   await page.getByRole('option', { name: /swarm/i }).click()
   const chip = editor.locator('[data-command]').filter({ hasText: 'swarm' })
-  await expect(chip).toHaveText('swarm')
+  await expect(chip).toHaveText('/swarm')
   await chip.hover()
   const hint = page.getByRole('tooltip')
   await expect(hint).toBeVisible()
