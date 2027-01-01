@@ -50,6 +50,7 @@ pub(crate) struct ReplyOptions<'a> {
     pub model: Option<&'a str>,
     pub thinking_level: Option<&'a str>,
     pub silent_on_no_change: bool,
+    pub(crate) background: bool,
     pub(crate) silent_terminal: Option<&'a SilentReplyTerminal<'a>>,
 }
 
@@ -1275,6 +1276,21 @@ fn prepare_assistant_reply<'a: 'prepare, 'state: 'a, 'prepare>(
              the recorded tool results. Do not repeat recorded tool effects. If an effect has no \
              saved result, verify its state before attempting it again.",
             );
+            if conversation
+                .messages
+                .iter()
+                .rev()
+                .take_while(|m| m.role == "assistant")
+                .any(|m| {
+                    m.degraded
+                        .as_ref()
+                        .is_some_and(|d| matches!(d.kind.as_str(), "progress_paused" | "tool_loop"))
+                })
+            {
+                conversation_context.push_str(
+                    " The user chose to continue after a pause. Review the repeated actions, choose a different approach, and report any blocker you cannot resolve.",
+                );
+            }
             if !jobs.is_empty() {
                 conversation_context.push_str(&format!(
                 " Restored subagent jobs: {}. Use wait for those assignments rather than dispatching them again.",
@@ -1292,6 +1308,29 @@ fn prepare_assistant_reply<'a: 'prepare, 'state: 'a, 'prepare>(
         }
 
         prepared_prompt.context.push_str(&conversation_context);
+        // Explicit Goal and Plan sessions own their own stopping rules.
+        let automatic_planning = conversation.agent_runtime.kind
+            == crate::chat::types::AgentRuntimeKind::Builtin
+            && !plan_mode
+            && !builder_mode
+            && !probe
+            && !options.background
+            && !is_delegated_child
+            && arm.is_none()
+            && conversation.bot_id.is_none()
+            && !conversation
+                .goal_state
+                .as_ref()
+                .is_some_and(|goal| crate::chat::goal::is_running(goal.status))
+            && tools.iter().any(|tool| {
+                tool.source == "native" && tool.name == crate::chat::todo::TODO_WRITE_TOOL_NAME
+            });
+        if automatic_planning {
+            prepared_prompt.context.push_str("\n\n");
+            prepared_prompt
+                .context
+                .push_str(crate::chat::auto_plan::INSTRUCTIONS);
+        }
         // Goal tools are absent from the provider-tools fallback, so only the tool run gets this.
         if let Some(goal_prompt) =
             crate::chat::goal::format_prompt(conversation.goal_state.as_ref())
@@ -1520,7 +1559,12 @@ fn prepare_assistant_reply<'a: 'prepare, 'state: 'a, 'prepare>(
             thinking_level,
             web_search_mode,
             max_output_tokens,
-            max_model_steps: Some(if plan_mode { 60 } else { 100 }),
+            automatic_planning,
+            max_model_steps: if automatic_planning {
+                None
+            } else {
+                Some(if plan_mode { 60 } else { 100 })
+            },
             retry_attempts,
             provider_tools_fallback_prompt,
             initial_cache_usage: super::context::conversation_cache_usage(conversation, &settings),
@@ -1683,6 +1727,26 @@ fn finish_prepared_reply<'a, 'state: 'a>(
                 });
         }
 
+        // Fixed-limit interactive modes may return a successful tool-free
+        // summary. Keep that text and expose the same continuation as a limit error.
+        if result.limit_summary
+            && result.degraded.is_none()
+            && matches!(
+                result.status,
+                crate::chat::agent::types::AgentRunStatus::Completed
+            )
+            && arm.is_none()
+            && !options.background
+            && conversation.bot_id.is_none()
+            && (plan_mode || conversation.agent_runtime.is_chat())
+        {
+            result.degraded = Some(crate::chat::recovery_policy::DegradedAnswer {
+                kind: "model_step_limit".into(),
+                reason: "Agent model step limit exceeded".into(),
+                detail: None,
+                text: String::new(),
+            });
+        }
         let refreshed = crate::chat::repository::repository(app)
             .get(app, &conversation.id)
             .await

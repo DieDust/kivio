@@ -296,6 +296,7 @@ pub(crate) async fn send_user_message_when_idle(
         None
     };
     let options = ReplyOptions {
+        background: true,
         silent_terminal: options.silent_on_no_change.then_some(&terminal),
         ..options
     };

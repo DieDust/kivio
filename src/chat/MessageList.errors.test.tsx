@@ -154,7 +154,7 @@ it('shows a visible retry button below an external CLI failure and hides it once
   expect(screen.queryByRole('button', { name: '重试' })).toBeNull()
 })
 
-it('keeps the saved limit diagnosis over a generic terminal error and only retries the failed tail', () => {
+it('continues a legacy model-step pause over a generic terminal error without regeneration', () => {
   const question = { id: 'u', role: 'user' as const, content: 'original', timestamp: 1 }
   const failed = {
     ...failedReply, stream_outcome: 'error',
@@ -172,7 +172,8 @@ it('keeps the saved limit diagnosis over a generic terminal error and only retri
     onRetryMessage={retry} onRegenerateMessage={regenerate} />)
   expect(screen.getByRole('status')).toHaveAttribute('data-degraded-kind', 'model_step_limit')
   expect(screen.queryByText('回复生成失败，请稍后重试。')).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: '重试' }))
+  expect(screen.queryByRole('button', { name: '重试' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '继续' }))
   expect(retry).toHaveBeenCalledWith('u', 'failed')
   expect(regenerate).not.toHaveBeenCalled()
   act(() => setCoarse({ streamError: '' }))
@@ -181,6 +182,7 @@ it('keeps the saved limit diagnosis over a generic terminal error and only retri
   ]} />)
   expect(screen.getByText('first correction')).toBeVisible()
   expect(screen.getByText('second addition')).toBeVisible()
+  expect(screen.queryByRole('button', { name: '继续' })).toBeNull()
   expect(screen.queryByRole('status')).toBeNull()
   expect(screen.queryByRole('button', { name: '重试' })).toBeNull()
 })
@@ -190,4 +192,26 @@ it('does not echo the generic error twice when the host provides no details', ()
   render(<MessageList conversationId="no-detail" messages={[]} />)
   expect(screen.getByRole('status')).toHaveTextContent('没有收到具体错误信息')
   expect(screen.queryByText('回复生成失败，请稍后重试。')).toBeNull()
+})
+
+it.each(['progress_paused', 'model_step_limit', 'tool_loop'])('offers Continue only for the current %s pause', kind => {
+  const resume = vi.fn(async () => {})
+  const regenerate = vi.fn(async () => {})
+  const question = { id: 'u', role: 'user' as const, content: '检查', timestamp: 1 }
+  const pause = {
+    id: 'paused', role: 'assistant' as const, content: '已保存的部分结果', timestamp: 2,
+    stream_outcome: 'completed', degraded: { kind, reason: 'pause', text: '' },
+  }
+  const view = (messages: (typeof question | typeof pause)[]) => (
+    <MessageList conversationId="paused" messages={messages} onRetryMessage={resume} onRegenerateMessage={regenerate} />
+  )
+  const { rerender } = render(view([question, pause]))
+  expect(screen.getByText(pause.content)).toBeVisible()
+  expect(screen.getByRole('status')).toHaveAttribute('data-degraded-kind', kind)
+  expect(screen.queryByRole('button', { name: '重试' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: '继续' }))
+  expect(resume).toHaveBeenCalledWith('u', 'paused')
+  expect(regenerate).not.toHaveBeenCalled()
+  rerender(view([question, pause, { ...question, id: 'new', content: '改用另一种方法', timestamp: 3 }]))
+  expect(screen.queryByRole('button', { name: '继续' })).toBeNull()
 })

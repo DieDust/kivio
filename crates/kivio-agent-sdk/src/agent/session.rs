@@ -150,6 +150,9 @@ pub trait SessionPolicy: Send {
 
     fn context_rejected(&mut self, _phase: &str, _progress: &dyn PolicyProgress) {}
 
+    /// The hard limit has reserved this response for a tool-free summary.
+    fn on_final_model_step(&mut self) {}
+
     /// Edits the next request without changing canonical history.
     fn prepare_request<'a>(
         &'a mut self,
