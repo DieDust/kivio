@@ -1,5 +1,6 @@
 import { EffortTrack } from './EffortTrack'
-import { effortPalette, trackInset as TRACK_INSET } from './effortAppearance'
+import { effortPalette, stepPosition, trackInset as TRACK_INSET } from './effortAppearance'
+import { beginEffortDrag, effortStops } from './effortDrag'
 import { environmentReadScope, environmentView, subscribeReadScope } from '../api/environmentView'
 import type { ExternalModelChange } from './externalModelEffort'
 import { providerModelLabel } from '../data/modelCatalog'
@@ -763,14 +764,6 @@ export interface EffortStep {
   disabled: boolean
 }
 
-function stepRatio(index: number, count: number): number {
-  return count > 1 ? index / (count - 1) : 1
-}
-
-function stepPosition(ratio: number): string {
-  return `calc(${TRACK_INSET}px + (100% - ${TRACK_INSET * 2}px) * ${ratio})`
-}
-
 /**
  * 思考强度滑杆（一行）：左侧档位名，中间轨道按档位等距落点，右侧速度按钮（单档开关 / 多档按两下切 Ultrafast）；
  * 拖动时保留连续位置，标题记录最后进入吸附区的可用档位。松手后向该档位弹性归位，动画不参与提交。
@@ -808,23 +801,21 @@ function EffortSlider({
   const zh = useLang() === 'zh'
   const knobRef = useRef<HTMLSpanElement>(null)
   const dotRefs = useRef<(HTMLButtonElement | null)[]>([])
-  type Point = { ratio: number; index: number }
-  type Rail = { start: number; travel: number }
-  type Drag = Point & Rail & { pointer: number; toggleAt?: number }
+  type Drag = NonNullable<ReturnType<typeof beginEffortDrag>> & { pointer: number; onMode: boolean }
   // Pointerup can arrive before React paints the last move. Retain every
   // crossing synchronously, even for a quick reversal in a single frame.
   const gesture = useRef<Drag | null>(null)
   // Keep the release pose independent of provider writes. Persistent is a
   // real stop on the rail, but it never becomes a provider thinking level.
-  const [contact, showContact] = useState<Drag | { ratio: number; cancelled: boolean } | null>(null)
+  const [contact, showContact] = useState<Drag | { ratio: number } | null>(null)
   const drag = contact && 'pointer' in contact ? contact : null
   const setDrag = (next: Drag) => {
     gesture.current = next
     showContact(next)
   }
-  const finishDrag = (ratio: number, cancelled = false) => {
+  const finishDrag = (ratio: number) => {
     gesture.current = null
-    showContact({ ratio, cancelled })
+    showContact({ ratio })
   }
   type Landing = { index: number; awaiting: (string | null)[]; write?: 'queued' | Promise<void> }
   const [landing, setLanding] = useState<Landing | null>(null)
@@ -876,14 +867,7 @@ function EffortSlider({
   const modeIndex = persistent ? steps.length : -1
   const modeLocked = !!(persistent?.restriction || busy || persistent?.running)
   const locked = disabled || !!(persistent?.active && modeLocked)
-  // Reserve the same space for ∞ even on models with only two effort levels.
-  // Paint, hit testing and release all use these same stop positions.
-  const effortEnd = persistent ? 0.8 : 1
-  const stops = steps.map((step, i) => ({
-    disabled: step.disabled,
-    ratio: stepRatio(i, steps.length) * effortEnd,
-  }))
-  if (persistent) stops.push({ disabled: modeLocked, ratio: 1 })
+  const { stops, end: effortEnd } = effortStops(steps, !!persistent, modeLocked)
   const count = stops.length
   const valueIndex = value == null ? -1 : steps.findIndex((step) => step.value === value)
   const selectedIndex = persistent?.active ? modeIndex : landing?.index ?? valueIndex
@@ -899,36 +883,7 @@ function EffortSlider({
   const mark = stops[shownIndex]?.ratio ?? 0
   const ratio = contact?.ratio ?? mark
 
-  const pointAt = (clientX: number, rail: Rail, previous: number): Point | null => {
-    const end = modeLocked ? effortEnd : 1
-    const position = count === 1 ? 1 : Math.min(end, Math.max(0, (clientX - rail.start) / rail.travel))
-    // Scale the capture zone by the particular interval being crossed.
-    const capture = (from: number, to: number) => {
-      const span = Math.abs(stops[to].ratio - stops[from].ratio)
-      return Math.min(0.3 * span, Math.max(0.2 * span, TRACK_INSET / rail.travel)) + Number.EPSILON
-    }
-    let index = stops[previous] ? previous : -1
-    if (index < 0) {
-      // A rail press starts at the nearest enabled mark. Only a drag
-      // remembers the last mark reached when reversing direction.
-      let best = Infinity
-      for (let i = 0; i < count; i++) {
-        const distance = Math.abs(stops[i].ratio - position)
-        if (stops[i].disabled || distance >= best) continue
-        index = i
-        best = distance
-      }
-    } else if (position > stops[index].ratio) {
-      for (let i = index + 1; i < count && stops[i].ratio - position <= capture(i - 1, i); i++) {
-        if (!stops[i].disabled) index = i
-      }
-    } else {
-      for (let i = index - 1; i >= 0 && position - stops[i].ratio <= capture(i + 1, i); i--) {
-        if (!stops[i].disabled) index = i
-      }
-    }
-    return index < 0 ? null : { ratio: position, index }
-  }
+  const paintLevel = continuous ? 'persistent' : steps[shownIndex]?.value
 
   const release = (index: number) => {
     if (locked || !stops[index] || stops[index].disabled) return
@@ -943,7 +898,7 @@ function EffortSlider({
   const cancelDrag = (pointer: number) => {
     const active = gesture.current
     if (!active || pointer !== active.pointer) return
-    finishDrag(active.ratio, true)
+    finishDrag(active.ratio)
   }
 
   const moveBy = (delta: number) => {
@@ -993,7 +948,7 @@ function EffortSlider({
 
   return (
     <div className="kv-agent-picker__effort" data-persistent={continuous}
-      style={effortPalette(continuous ? 'persistent' : steps[shownIndex]?.value)}>
+      style={effortPalette(paintLevel)}>
       {/* 一行：档位名（定宽，换档时轨道不跳）→ 滑杆 → 速度图标（单档开关 / 多档循环）。 */}
       <span className={`kv-effort__value${continuous || count > 0 ? '' : ' kv-effort__value--solo'}`}
         title={continuous ? persistentTip : count > 0 ? `${t.chatThinkingEffort}${zh ? '：' : ': '}${shownTitle}` : t.chatFastMode}
@@ -1011,7 +966,7 @@ function EffortSlider({
           className={`kv-effort__track${continuous ? ' kv-effort__continuous' : ''}${drag ? ' is-dragging' : ''}${locked ? ' is-disabled' : ''}`}
           onPointerDown={(event) => {
             if (gesture.current || locked || event.button !== 0) return
-            const onMode = dotRefs.current[modeIndex]?.contains(event.target as Node)
+            const onMode = !!dotRefs.current[modeIndex]?.contains(event.target as Node)
             if (onMode && modeLocked) return
             // Measure once so rapid pointer samples never force a layout.
             const rect = event.currentTarget.getBoundingClientRect()
@@ -1022,49 +977,50 @@ function EffortSlider({
             // Crossing the gap keeps pointer capture. A new press on the
             // empty surface must not accidentally enable a different mode.
             if (persistent && !grabbed && !onMode && event.clientX > rail.start + rail.travel * effortEnd + TRACK_INSET) return
-            const point = pointAt(event.clientX, rail, grabbed ? shownIndex : -1)
-            if (!point) return
+            const grip = beginEffortDrag(stops, modeIndex, rail.start, rail.travel,
+              event.clientX, event.timeStamp, grabbed ? shownIndex : -1)
+            if (!grip) return
             event.preventDefault()
             event.currentTarget.setPointerCapture?.(event.pointerId)
-            const toggleAt = onMode && persistent?.active ? event.clientX : undefined
-            setDrag({ ...point, ...rail, pointer: event.pointerId, toggleAt })
+            setDrag({ ...grip, pointer: event.pointerId, onMode })
           }}
           onPointerMove={(event) => {
             const active = gesture.current
             if (!active || event.pointerId !== active.pointer) return
             // A fast turn can cross a mark and come back in one frame.
             // Process the crossings in order and paint only the last sample.
-            let index = active.index
             for (const sample of event.nativeEvent.getCoalescedEvents?.() ?? []) {
-              index = pointAt(sample.clientX, active, index)?.index ?? index
+              active.sample(sample.clientX, sample.timeStamp ?? event.timeStamp)
             }
-            const point = pointAt(event.clientX, active, index)
-            const toggleAt = active.toggleAt != null && Math.abs(event.clientX - active.toggleAt) <= 3 ? active.toggleAt : undefined
-            if (point && (point.ratio !== active.ratio || point.index !== active.index || toggleAt !== active.toggleAt)) {
-              setDrag({ ...active, ...point, toggleAt })
-            }
+            const point = active.sample(event.clientX, event.timeStamp)
+            if (point.index !== active.index || point.ratio !== active.ratio) setDrag({ ...active, ...point })
           }}
           onPointerUp={(event) => {
             const active = gesture.current
             if (!active || event.pointerId !== active.pointer) return
-            const point = pointAt(event.clientX, active, active.index)
-            finishDrag(point?.ratio ?? active.ratio)
-            if (!point || locked) return
-            const tapped = active.toggleAt != null && Math.abs(event.clientX - active.toggleAt) <= 3
-            if (tapped && persistent?.active && point.index === modeIndex) persistent.toggle()
+            const point = active.sample(event.clientX, event.timeStamp, true)
+            finishDrag(point.ratio)
+            if (locked || stops[point.index]?.disabled) return
+            if (!point.moved && active.onMode && persistent?.active) persistent.toggle()
             else release(point.index)
             dotRefs.current[point.index]?.focus({ preventScroll: true })
           }}
           onPointerCancel={event => cancelDrag(event.pointerId)}
           onLostPointerCapture={event => cancelDrag(event.pointerId)}
           onKeyDown={(event) => {
+            if (event.key === 'Escape' && gesture.current) {
+              event.preventDefault()
+              event.stopPropagation()
+              cancelDrag(gesture.current.pointer)
+              return
+            }
             if (locked || drag) return
             if (event.key === 'ArrowRight') { event.preventDefault(); moveBy(1) }
             if (event.key === 'ArrowLeft') { event.preventDefault(); moveBy(-1) }
           }}
         >
           <EffortTrack ratio={ratio} mark={mark} held={drag != null} automatic={shownIndex < 0}
-            cancelled={!!contact && 'cancelled' in contact && contact.cancelled} steps={steps} effortEnd={effortEnd} knobRef={knobRef}
+            level={paintLevel} stops={stops} effortEnd={effortEnd} knobRef={knobRef}
             knobIcon={continuous && <>
               <InfinityIcon aria-hidden="true" size={16} strokeWidth={2.2} />
               {persistent?.running && <InfinityIcon aria-hidden="true" size={16} strokeWidth={2.6} className="kv-effort__orbit" />}
