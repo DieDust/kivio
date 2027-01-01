@@ -1004,6 +1004,30 @@ fn bash_output_wait_ms(arguments: &Value) -> u64 {
         .min(CHAT_TOOL_MAX_TIMEOUT_MS)
 }
 
+/// Only expose the tail of a registered job owned by this conversation. Reuse
+/// the shell reader so secrets split across the offset are redacted too.
+pub fn background_log_tail(
+    state: &dyn ShellToolRuntime,
+    conversation_id: &str,
+    job_id: &str,
+) -> Option<String> {
+    let job = state
+        .background_commands()
+        .snapshot(job_id, Some(conversation_id))?;
+    if job.conversation_id.as_deref() != Some(conversation_id) {
+        return None;
+    }
+    let size = std::fs::metadata(&job.log_path).ok()?.len();
+    let (_, output, _, _) = snapshot_bash_output(
+        state,
+        job_id,
+        size.saturating_sub(8192),
+        Some(conversation_id),
+    )
+    .ok()?;
+    Some(output)
+}
+
 fn snapshot_bash_output(
     state: &dyn ShellToolRuntime,
     job_id: &str,

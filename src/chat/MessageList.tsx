@@ -3165,7 +3165,7 @@ function MessageListBase({
           )
         case 'error': {
           const { degraded, retryMessageId, retryTailId } = item
-          const resume = degraded && ['progress_paused', 'model_step_limit', 'tool_loop'].includes(resolvedDegradedKind(degraded))
+          const resume = degraded && ['background_wait', 'progress_paused', 'model_step_limit', 'tool_loop'].includes(resolvedDegradedKind(degraded))
           const runAgain = retryMessageId && onRetryMessage
             ? () => void onRetryMessage(retryMessageId, retryTailId)
             : undefined
@@ -3173,7 +3173,7 @@ function MessageListBase({
           // the preview state, guards against concurrent regeneration.
           return (
             <div className="chat-motion-fade-up flex w-full min-w-0 flex-col items-start gap-2 py-3">
-              {degraded && <DegradedAnswerCard degraded={degraded} onContinue={resume ? runAgain : undefined} />}
+              {degraded && <DegradedAnswerCard conversationId={conversationId} degraded={degraded} onContinue={resume ? runAgain : undefined} />}
               {!resume && runAgain && (
                 <Button size="sm" onClick={runAgain}>
                   <RotateCcw size={13} strokeWidth={2} />

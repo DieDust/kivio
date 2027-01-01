@@ -153,6 +153,7 @@ pub(crate) struct AppSessionPolicy<'a> {
     fallback_prompt: crate::chat::agent_preparation::PreparedChatPrompt,
     tried_skill_only_tools: bool,
     auto_plan: Option<super::auto_plan::AutoPlan>,
+    wait_check: super::wait_diagnostics::WaitDiagnostics,
     commands: std::sync::Arc<crate::native_tools::background_registry::BackgroundCommandRegistry>,
     limit_summary: bool,
     pub(crate) context: crate::chat::context_policy::ContextPolicy<'a>,
@@ -175,6 +176,7 @@ impl<'a> AppSessionPolicy<'a> {
             auto_plan: config
                 .automatic_planning
                 .then(super::auto_plan::AutoPlan::default),
+            wait_check: Default::default(),
             commands: config.state.background_commands_handle(),
             limit_summary: false,
             context: crate::chat::context_policy::ContextPolicy::new(config.state, config, host),
@@ -274,6 +276,7 @@ impl SessionPolicy for AppSessionPolicy<'_> {
             let context = self.prompt_context(prompt, control).await?;
             if let Some(plan) = &mut self.auto_plan {
                 plan.on_input();
+                self.wait_check = Default::default();
             }
             let mut messages = Vec::new();
             crate::chat::workflow_hooks::inject_context(&mut messages, &context);
@@ -404,10 +407,10 @@ impl SessionPolicy for AppSessionPolicy<'_> {
         use crate::chat::agent::{content::InputKind, session::TurnDecision};
         Box::pin(async move {
             if let Some(plan) = &mut self.auto_plan {
-                let live = |id: &str| {
+                let owned = |id: &str| {
                     self.commands
                         .snapshot(id, Some(&self.conversation_id))
-                        .is_some_and(|job| {
+                        .filter(|job| {
                             job.conversation_id.as_deref() == Some(self.conversation_id.as_str())
                                 && matches!(
                                     job.status,
@@ -415,8 +418,31 @@ impl SessionPolicy for AppSessionPolicy<'_> {
                                 )
                         })
                 };
+                let live = |id: &str| owned(id).is_some();
                 let jobs = plan.observe(run.tool_records, live);
+                self.wait_check.reminder = None;
                 if !jobs.is_empty() {
+                    let pending = || {
+                        control.has_pending(InputKind::Steer)
+                            || control.has_pending(InputKind::FollowUp)
+                    };
+                    if pending() {
+                        return Ok(TurnDecision::Default);
+                    }
+                    self.wait_check
+                        .inspect(jobs.iter().filter_map(|id| owned(id)).collect())
+                        .await;
+                    if pending() || !jobs.iter().all(|id| live(id)) {
+                        self.wait_check = Default::default();
+                        return Ok(TurnDecision::Default);
+                    }
+                    if self.wait_check.paused.is_some() {
+                        return Ok(TurnDecision::Stop);
+                    }
+                    // Let the model investigate immediately when the review is due.
+                    if self.wait_check.reminder.is_some() {
+                        return Ok(TurnDecision::Default);
+                    }
                     let elapsed = run
                         .tool_records
                         .iter()
@@ -434,9 +460,7 @@ impl SessionPolicy for AppSessionPolicy<'_> {
                             tokio::time::Instant::now() + std::time::Duration::from_millis(delay);
                         let mut running = jobs.iter().all(|id| live(id));
                         while running {
-                            if control.has_pending(InputKind::Steer)
-                                || control.has_pending(InputKind::FollowUp)
-                            {
+                            if pending() {
                                 break;
                             }
                             tokio::select! {
@@ -478,7 +502,14 @@ impl SessionPolicy for AppSessionPolicy<'_> {
                 {
                     request.tools.clear();
                 }
-                if plan.stalled() || (plan.review_due() && !request.tools.is_empty()) {
+                if let Some(reminder) = &self.wait_check.reminder {
+                    if !request.tools.is_empty() {
+                        request.history.push(RuntimeMessage::text(
+                            crate::chat::model::ModelRole::User,
+                            reminder.clone(),
+                        ));
+                    }
+                } else if plan.stalled() || (plan.review_due() && !request.tools.is_empty()) {
                     request.history.push(RuntimeMessage::text(
                         crate::chat::model::ModelRole::User,
                         super::auto_plan::REVIEW.to_owned(),
@@ -697,6 +728,14 @@ fn application_result(
         policy.context.finish_run(result.history.context());
     use crate::chat::agent::types::AgentRunStatus;
     let degraded = match &result.status {
+        AgentRunStatus::Completed if policy.wait_check.paused.is_some() => {
+            Some(crate::chat::recovery_policy::DegradedAnswer {
+                kind: "background_wait".into(),
+                reason: "Background work is still running. Progress is unclear.".into(),
+                detail: policy.wait_check.paused.take(),
+                text: String::new(),
+            })
+        }
         AgentRunStatus::Completed
             if policy.auto_plan.as_ref().is_some_and(|plan| plan.stalled()) =>
         {

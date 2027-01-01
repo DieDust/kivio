@@ -1278,6 +1278,15 @@ fn prepare_assistant_reply<'a: 'prepare, 'state: 'a, 'prepare>(
             );
             if conversation
                 .messages
+                .last()
+                .and_then(|m| m.degraded.as_ref())
+                .is_some_and(|d| d.kind == "background_wait")
+            {
+                conversation_context.push_str(
+                    " The user chose to resume monitoring. Verify the original job IDs in the recorded receipts. If a job is still running, continue waiting for that job. If it exited, verify the result. If stopped or missing, report that status and do not relaunch it automatically.",
+                );
+            } else if conversation
+                .messages
                 .iter()
                 .rev()
                 .take_while(|m| m.role == "assistant")

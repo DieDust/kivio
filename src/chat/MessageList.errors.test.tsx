@@ -194,7 +194,7 @@ it('does not echo the generic error twice when the host provides no details', ()
   expect(screen.queryByText('回复生成失败，请稍后重试。')).toBeNull()
 })
 
-it.each(['progress_paused', 'model_step_limit', 'tool_loop'])('offers Continue only for the current %s pause', kind => {
+it.each(['background_wait', 'progress_paused', 'model_step_limit', 'tool_loop'])('offers Continue only for the current %s pause', kind => {
   const resume = vi.fn(async () => {})
   const regenerate = vi.fn(async () => {})
   const question = { id: 'u', role: 'user' as const, content: '检查', timestamp: 1 }

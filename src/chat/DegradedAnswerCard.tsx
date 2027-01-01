@@ -1,4 +1,5 @@
 import { AlertTriangle, Ban, CirclePause, Gauge, MessageSquareOff, Play, PlugZap, Scissors } from 'lucide-react'
+import { BackgroundWaitCard } from './BackgroundWaitCard'
 import { Button } from '../components/Button'
 import { resolvedDegradedKind } from './messageTimelineModel'
 import { useT } from '../components/i18n'
@@ -50,13 +51,17 @@ const TONE_CLASS: Record<string, { border: string; icon: string; label: string }
   },
 }
 
-export function DegradedAnswerCard({ degraded, onContinue }: {
+export function DegradedAnswerCard({ conversationId, degraded, onContinue }: {
+  conversationId?: string | null
   degraded: DegradedAnswer
   onContinue?: () => void
 }) {
   const t = useT()
   // Old framework verdicts are no longer part of collaboration.
   if (degraded.kind === 'collaboration_incomplete') return null
+  if (degraded.kind === 'background_wait') {
+    return <BackgroundWaitCard conversationId={conversationId ?? null} detail={degraded.detail} onContinue={onContinue} />
+  }
   const raw = degraded.detail?.trim() || degraded.reason.trim()
   const kind = resolvedDegradedKind(degraded)
   const localReason = kind === 'progress_paused' ? t.chatProgressPausedHint

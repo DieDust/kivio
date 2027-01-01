@@ -9,6 +9,7 @@ pub(crate) mod artifacts;
 pub mod ask_user;
 pub mod attachments;
 mod auto_plan;
+mod wait_diagnostics;
 pub mod commands;
 mod completion_notification;
 pub mod draft_journal;
