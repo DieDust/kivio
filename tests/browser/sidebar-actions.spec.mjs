@@ -175,3 +175,14 @@ test.describe('desktop classic scrollbar and theme transition regressions', () =
   })
 })
 
+
+test('the sidebar copy submenu uses the conversation worktree and deep link', async ({ page }) => {
+  await page.goto('/scripts/fixtures/sidebar-actions.html?copy')
+  for (const [label, expected] of [['复制深度链接', 'kivio://chat/conv_parent'], ['复制工作目录', 'D:/Kivio/fix']]) {
+    await page.locator('[data-reorder-id="conv_parent"]').click({ button: 'right' })
+    await page.getByRole('menuitem', { name: '复制', exact: true }).hover()
+    await page.getByRole('menuitem', { name: label }).click()
+    await expect.poll(() => page.evaluate(() => document.documentElement.dataset.copiedText)).toBe(expected)
+    await expect(page.getByRole('menu')).toHaveCount(0)
+  }
+})
