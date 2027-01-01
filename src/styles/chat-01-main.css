@@ -1329,10 +1329,12 @@ button.chat-goal-check:focus-visible { outline: 2px solid var(--accent); outline
   padding-block: 4px;
   scrollbar-gutter: stable both-edges;
 }
+@keyframes chat-goal-open {
+  from { opacity: 0; max-height: 0; }
+}
 @media (prefers-reduced-motion: no-preference) {
   .chat-goal-body {
-    transition: opacity 140ms ease-out, max-height 180ms var(--kv-ease-out);
-    @starting-style { opacity: 0; max-height: 0; }
+    animation: chat-goal-open 180ms var(--kv-ease-out);
   }
 }
 .chat-goal-objective {
