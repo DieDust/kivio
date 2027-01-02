@@ -9,6 +9,7 @@ import { shallowEqualRecord } from './sidebarProjectionStore'
 import type { Conversation } from './types'
 
 export interface WorkbenchPaneSlice {
+  skipPaneEnter?: boolean
   titlebarControls: ReactNode
   usesNativeTitlebar: boolean
   sidebarCollapsed: boolean

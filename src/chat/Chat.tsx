@@ -339,6 +339,7 @@ function sameSidebarConversationItem(
     && previous.model === next.model
     && previous.message_count === next.message_count
     && previous.created_at === next.created_at
+    && previous.updated_at === next.updated_at
     && previous.pinned === next.pinned
     && previous.folder === next.folder
     && (previous.project_id ?? previous.projectId ?? null) === (next.project_id ?? next.projectId ?? null)
@@ -385,6 +386,8 @@ export default function Chat(props: ChatProps) {
   const [panels, setPanels] = useState<WindowPanels>({ sidebar: null, drawerOpen: false })
   const [panelRow, setPanelRow] = useState<HTMLDivElement | null>(null)
   const [titlebar, setTitlebar] = useState<HTMLDivElement | null>(null)
+  const initialRevisionRef = useRef(view.revision)
+  const skipPaneEnter = view.revision !== initialRevisionRef.current
   return <DeviceInboxContext.Provider value={inbox}><SidebarDeviceProvider enabled={!!view.environmentId}>
     <div
       className={`chat-window-shell${usesNativeTitlebar ? ' chat-window-shell--native-titlebar' : ''}`}
@@ -394,14 +397,15 @@ export default function Chat(props: ChatProps) {
       <div ref={setPanelRow} className="relative flex min-h-0 w-full flex-1">
         {panels.sidebar}
         <ChatEditor navigationProbe={navigationProbe} windows={windows} key={view.revision} {...props} pendingPanel={pendingPanel}
-          titlebar={titlebar} panelRow={panelRow} setPanels={setPanels} sidebarLayout={sidebarLayout} onContentReady={emitReady} />
+          titlebar={titlebar} panelRow={panelRow} setPanels={setPanels} sidebarLayout={sidebarLayout} onContentReady={emitReady}
+          skipPaneEnter={skipPaneEnter} />
       </div>
     </div>
   </SidebarDeviceProvider></DeviceInboxContext.Provider>
 }
 
 const ChatEditor = memo(function ChatEditor({
-  lang: uiLang = 'zh', onSettingsChange, onContentReady: emitContentReady, sidebarLayout, pendingPanel, panelRow, titlebar, setPanels, windows, navigationProbe,
+  lang: uiLang = 'zh', onSettingsChange, onContentReady: emitContentReady, sidebarLayout, pendingPanel, panelRow, titlebar, setPanels, windows, navigationProbe, skipPaneEnter = false,
 }: ChatProps & {
   onContentReady: () => void
   sidebarLayout: ReturnType<typeof useSidebarLayout>
@@ -411,6 +415,7 @@ const ChatEditor = memo(function ChatEditor({
   panelRow: HTMLDivElement | null
   titlebar: HTMLDivElement | null
   setPanels: (panels: WindowPanels) => void
+  skipPaneEnter?: boolean
 }) {
   const [view] = useState(environmentView)
   const [chatApi] = useState(() => view.environmentId ? chatApiFor(view) : standaloneApi)
@@ -2891,6 +2896,8 @@ const ChatEditor = memo(function ChatEditor({
       ? optimisticConversationListItem(
         currentConversation,
         conversationLastMessageContent(currentConversation),
+        [],
+        { preserveUpdatedAt: true },
       )
       : null
     if (sameSidebarConversationItem(openSidebarConversationRef.current, next)) {
@@ -3483,6 +3490,7 @@ const ChatEditor = memo(function ChatEditor({
 
   const workbench = useStabilizedWorkbenchSlices({
     pane: {
+      skipPaneEnter,
       titlebarControls: conversationTitlebarControls,
       usesNativeTitlebar,
       sidebarCollapsed,

@@ -156,6 +156,7 @@ const ConnectedTimeline = memo(function ConnectedTimeline({
  */
 export const ChatConversationPane = memo(function ChatConversationPane() {
   const {
+    skipPaneEnter = false,
     titlebarControls,
     usesNativeTitlebar,
     sidebarCollapsed,
@@ -225,7 +226,7 @@ export const ChatConversationPane = memo(function ChatConversationPane() {
   }), [loadingTargetId, usesExternalRuntime, noopSend])
 
   return (
-    <div className="chat-motion-pane-in chat-main-pane relative flex min-w-0 flex-1 flex-col">
+    <div className={`${skipPaneEnter ? '' : 'chat-motion-pane-in '}chat-main-pane relative flex min-w-0 flex-1 flex-col`}>
       {usesNativeTitlebar && (
         <header
           className={`chat-titlebar-row ${titlebarRowClass} min-w-0 gap-2 ${

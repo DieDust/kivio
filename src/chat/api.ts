@@ -1290,7 +1290,7 @@ export function chatApiFor(view?: EnvironmentView) {
 
   return {
   async getSidebarConversations(): Promise<SidebarConversations> {
-    const limit = 80
+    const limit = 200
     if (!isTauriRuntime()) {
       return { conversations: await chatApi.getConversations(0, limit), delegatedParents: {} }
     }
