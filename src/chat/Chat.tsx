@@ -194,8 +194,7 @@ import {
 import { createDeviceNavigationProbe, onChatPerfProfiler, useChatPerfLongTaskProbe, useChatPerfRenderProbe } from './chatPerformanceProbe'
 import { ChatRouteKeepAlive } from './ChatRouteKeepAlive'
 import { ChatConversationPane } from './ChatConversationPane'
-import { GoalCard } from './subagents/GoalCard'
-import { composerGoal, useGoalDraft } from './subagents/goalPresentation'
+import { hasPersistentRequest, persistentRestriction, useComposerMode } from './composer/persistentMode'
 import { PopoutOccupiedPlaceholder } from './popout/PopoutOccupiedPlaceholder'
 import { emptyPopoutConversation, stripConversationMessages } from './popout/conversationStub'
 import { PendingInteractionSlot } from './PendingInteractionSlot'
@@ -732,11 +731,6 @@ const ChatEditor = memo(function ChatEditor({
         updateComposerDraft(draftKey(activeId), draft => ({ ...draft, botDirectReply: message.botDirectReply }))
       }
     },
-    onPendingChange: (conversationId, pending) => {
-      void chatApi.setGoalUserQueuePending(conversationId, pending).catch((err) => {
-        console.error('Failed to sync goal user queue pending state:', err)
-      })
-    },
   })
   const queueCommands = messageQueue.commands
   const handleStopCompression = useCallback(() => {
@@ -1026,10 +1020,6 @@ const ChatEditor = memo(function ChatEditor({
     changeExternalSandbox: handleExternalSandboxChange,
     changeExternalPreset: handleExternalPresetChange,
     persistApprovedExternalSandbox,
-    editGoal: handleEditGoal,
-    pauseGoal: handlePauseGoal,
-    resumeGoal: handleResumeGoal,
-    cancelGoal: handleCancelGoal,
   } = useConversationMetaMutations({
     currentConversationRef,
     activeAgentRuntime,
@@ -1039,7 +1029,7 @@ const ChatEditor = memo(function ChatEditor({
     applyConversationIfCurrent,
     setStreamErrorForConversation,
   })
-  // 底栏模式胶囊：内置 Agent = Act/Goal/Plan；Kivio Chat 无此胶囊；本地 CLI = 沙盒档位。
+  // 底栏模式胶囊：内置 Agent = Act/Plan；Kivio Chat 无此胶囊；本地 CLI = 沙盒档位。
   // CLI 没有档位时返回空表 → 胶囊隐藏。
   const { agents: detectedExternalAgents, status: agentScanStatus } = useExternalAgents(
     currentConversation?.id ?? null, true, usesExternalRuntime ? activeAgentRuntime.externalAgentId : null,
@@ -1048,15 +1038,11 @@ const ChatEditor = memo(function ChatEditor({
   const activeAgentPlanMode = currentConversation?.agent_plan_state?.mode
     ?? currentConversation?.agentPlanState?.mode
     ?? 'act'
-  const currentGoal = currentConversation?.goal_state ?? currentConversation?.goalState
-  const visibleGoal = composerGoal(currentGoal, currentConversation?.messages ?? [])
-  const goalActive = !!currentGoal && !['completed', 'cancelled'].includes(currentGoal.status)
   const newDraftTarget = useMemo(() => ({
     projectId: selectedProject?.id, setId: selectedSet?.id,
   }), [selectedProject?.id, selectedSet?.id])
   const newDraftTargetRef = useRef(newDraftTarget)
   useLayoutEffect(() => { newDraftTargetRef.current = newDraftTarget }, [newDraftTarget])
-  const goalDraft = useGoalDraft(currentConversation?.id, newDraftTarget)
   const composerModes = useMemo(
     () => derivePermissionModes({
       target: 'composer',
@@ -2484,7 +2470,7 @@ const ChatEditor = memo(function ChatEditor({
     })
   }, [runCommands])
 
-  // 底栏档位只属于本地 CLI 沙盒；内置 Agent 的计划与目标走 /plan、/goal 命令。
+  // 底栏档位只属于本地 CLI 沙盒；内置 Agent 的计划与持续模式走 /plan、/persistent 命令。
   const handleComposerModeChange = useCallback(async (value: string) => {
     if (usesExternalRuntime) await handleExternalSandboxChange(value)
   }, [handleExternalSandboxChange, usesExternalRuntime])
@@ -2524,10 +2510,22 @@ const ChatEditor = memo(function ChatEditor({
   const lastDisplayMessageId = displayMessages[displayMessageCount - 1]?.id
 
   const activeBotId = currentConversation?.bot_id ?? currentConversation?.botId ?? null
+  const currentRun = currentConversation?.id ? executionOwner.snapshot(currentConversation.id) : null
+  const currentConversationInFlight = !!currentRun?.inFlight
+  // The user bubble can be optimistic until the host commits the whole turn.
+  // Match the transcript and its conversation, including when navigating back.
+  const currentTurnRunning = currentConversationInFlight
+    || Boolean(currentConversation?.id && previewOwner.isStreaming(currentConversation.id))
 
+  const { persistent } = useComposerMode(
+    currentConversation?.id, newDraftTarget,
+    activeAgentRuntime.kind === 'builtin' && !resuming && !activeBotId,
+    currentTurnRunning && hasPersistentRequest(displayMessages),
+    persistentRestriction(activeAgentPlanMode === 'plan', activeReplyModels.length),
+    currentRun?.startedAt ?? (currentTurnRunning && currentConversation ? previewOwner.timing(currentConversation.id)?.startedAt : null),
+  )
   const showEmptyHero = chatView === 'conversation'
     && !conversationOccupied
-    && !(activeAgentRuntime.kind === 'builtin' && goalDraft) && !goalActive
     && !activeBotId
     && !(currentConversation?.forked_from ?? currentConversation?.forkedFrom)
     && isEmptyChatPresentation(displayMessages.length, streamCoarse)
@@ -3010,19 +3008,11 @@ const ChatEditor = memo(function ChatEditor({
     refreshSidebar()
   }, [handoffConversationId, refreshSidebar, reloadConversation])
 
-  const currentConversationInFlight = Boolean(
-    currentConversation?.id && executionOwner.snapshot(currentConversation.id).inFlight,
-  )
   const currentConversationCancellationRequested = Boolean(
     currentConversation?.id && executionOwner.isCancellationRequested(currentConversation.id),
   )
-  const currentConversationBusy = Boolean(
-    currentConversation?.id && (
-      currentConversationInFlight
-      || previewOwner.isStreaming(currentConversation.id)
-      || compactingConversationIds.has(currentConversation.id)
-    ),
-  )
+  const currentConversationBusy = currentTurnRunning
+    || Boolean(currentConversation?.id && compactingConversationIds.has(currentConversation.id))
 
   const resolvePendingConversationHint = useCallback((targetId: string): PendingConversationHeaderHint | null => {
     const local = localHeaderHintsRef.current.get(targetId)
@@ -3053,6 +3043,7 @@ const ChatEditor = memo(function ChatEditor({
       activeProviderId={activeProviderId}
       activeModel={activeModel}
       thinkingLevel={activeThinkingLevel}
+      persistent={persistent}
       approvalPolicy={approvalPolicy}
       dockOpen={dockOpen}
       uiLang={uiLang}
@@ -3105,6 +3096,7 @@ const ChatEditor = memo(function ChatEditor({
     activeModel,
     activeProviderId,
     activeThinkingLevel,
+    persistent,
     approvalPolicy,
     currentConversation,
     resolvePendingConversationHint,
@@ -3178,6 +3170,7 @@ const ChatEditor = memo(function ChatEditor({
     toolStatusHint,
     sendDisabledReason,
     agentPlanState: currentConversation?.agent_plan_state ?? currentConversation?.agentPlanState ?? null,
+    persistent,
     agentTodoState: currentConversation?.agent_todo_state ?? currentConversation?.agentTodoState ?? null,
     onAgentPlanModeChange: handleAgentPlanModeChange,
     usesChatRuntime,
@@ -3233,6 +3226,7 @@ const ChatEditor = memo(function ChatEditor({
   }), [
     resuming,
     activeBotId,
+    persistent,
     activeAgentRuntime.externalAgentId,
     activeBuiltinWebSearchSupported,
     activeReplyModels,
@@ -3487,16 +3481,6 @@ const ChatEditor = memo(function ChatEditor({
   }
   const [sidebarStore] = useState(() => createSidebarProjectionStore(sidebarSnapshot))
 
-  const goalSlot = !resuming && visibleGoal ? (
-    <GoalCard
-      goal={visibleGoal}
-      onEdit={handleEditGoal}
-      onPause={handlePauseGoal}
-      onResume={handleResumeGoal}
-      onCancel={handleCancelGoal}
-    />
-  ) : null
-
   const workbench = useStabilizedWorkbenchSlices({
     pane: {
       titlebarControls: conversationTitlebarControls,
@@ -3540,7 +3524,6 @@ const ChatEditor = memo(function ChatEditor({
     },
     composer: {
       inputBarProps,
-      goalSlot,
       isMovedReadOnly: Boolean(currentConversation?.moved_to ?? currentConversation?.movedTo),
     },
   })
